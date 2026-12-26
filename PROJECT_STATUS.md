@@ -202,8 +202,10 @@
 - From level 8, selected split sections become REAL tunnels or SCI-FI flyovers;
   level 15 onward enables all three. Each is a single two-lane carriageway.
   Tunnels have stone walls and a high ceiling with lights and ventilation fans;
-  repeated wall hits cost 4 points. Flyovers are elevated, railing-free, and fall for 35 points.
+  repeated wall hits cost 8 points. Flyovers are elevated, railing-free, and fall for 35 points.
   The camera eases down behind the car before each feature and back out after it.
+  Adjacent feature windows share a boundary and preserve the original world
+  across the chain, preventing rapid REAL/SCI-FI flips.
 - Leaderboard entries include date/time, and initials are requested only for
   qualifying top-10 scores. The menu has a Leaderboard button below Race,
   and cookie removal is a hyperlink below Close, with confirmation.

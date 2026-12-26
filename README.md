@@ -65,12 +65,13 @@ the branch and add damage on contact.
 From level 8, selected split roads become a single two-lane REAL tunnel or
 SCI-FI flyover; from level 15, all three split sections can feature them.
 Tunnels have stone walls and a high stone ceiling, occasional ceiling lights,
-and spaced ventilation fans. Repeated wall hits cost 4 damage points. Flyovers
+and spaced ventilation fans. Repeated wall hits cost 8 damage points. Flyovers
 are much higher, have no railings, and falling off immediately costs 35 damage
 points; the car falls outward toward the side it leaves. The camera smoothly pans down behind the car before either feature and
 returns afterward. Flyover sections switch to SCI-FI early and keep it through
 the full feature and camera transition; signed junctions outside the flyover
-still honor the selected route.
+still honor the selected route. Adjacent feature windows share a boundary
+instead of overlapping, so world changes stay stable across all levels.
 
 - Destroy enemy cars: 10 points. Collect a pickup: 50 points. Distance also
   earns points; sustained acceleration increases the scoring rate and braking

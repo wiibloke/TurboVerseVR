@@ -80,7 +80,7 @@ export const CONFIG = {
   flyoverDamage: 35,
   flyoverFallDuration: 0.9,
   flyoverFallDrift: 7,
-  tunnelWallDamage: 4,
+  tunnelWallDamage: 8,
   tunnelWallCooldown: 0.4,
   tunnelHeight: 9,
   featureCameraLead: 200,
@@ -899,16 +899,43 @@ export function featureKind(
   return environment === 'sci-fi' ? 'flyover' : 'tunnel';
 }
 
+export function featureWindow(
+  level: number,
+  zone: SplitZone,
+): { start: number; end: number } {
+  const features = splitSchedule(level).filter(
+    (item) => !!featureWorld(level, item.id),
+  );
+  const index = features.findIndex((item) => item.id === zone.id);
+  if (index < 0)
+    return {
+      start: zone.at - CONFIG.featureCameraLead,
+      end: zone.at + zone.length + CONFIG.featureCameraLead,
+    };
+  const previous = features[index - 1];
+  const next = features[index + 1];
+  const end = zone.at + zone.length;
+  const start = previous
+    ? Math.max(
+        zone.at - CONFIG.featureCameraLead,
+        (previous.at + previous.length + zone.at) / 2,
+      )
+    : zone.at - CONFIG.featureCameraLead;
+  const finish = next
+    ? Math.min(end + CONFIG.featureCameraLead, (end + next.at) / 2)
+    : end + CONFIG.featureCameraLead;
+  return { start, end: finish };
+}
+
 export function scheduledFeature(
   world: number,
   level: number,
 ): { zone: SplitZone; environment: Environment } | undefined {
-  const zone = splitSchedule(level).find(
-    (item) =>
-      world >= item.at - CONFIG.featureCameraLead &&
-      world <= item.at + item.length + CONFIG.featureCameraLead &&
-      !!featureWorld(level, item.id),
-  );
+  const zone = splitSchedule(level).find((item) => {
+    if (!featureWorld(level, item.id)) return false;
+    const window = featureWindow(level, item);
+    return world >= window.start && world <= window.end;
+  });
   if (!zone) return undefined;
   const environment = featureWorld(level, zone.id);
   return environment ? { zone, environment } : undefined;
@@ -919,12 +946,11 @@ export function roadFeature(
   level: number,
   environment: Environment,
 ): { kind: RoadFeatureKind; zone: SplitZone; core: boolean } | undefined {
-  const zone = splitSchedule(level).find(
-    (item) =>
-      world >= item.at - CONFIG.featureCameraLead &&
-      world <= item.at + item.length + CONFIG.featureCameraLead &&
-      !!featureKind(level, item.id, environment),
-  );
+  const zone = splitSchedule(level).find((item) => {
+    if (!featureKind(level, item.id, environment)) return false;
+    const window = featureWindow(level, item);
+    return world >= window.start && world <= window.end;
+  });
   if (!zone) return undefined;
   const kind = featureKind(level, zone.id, environment);
   return kind
@@ -937,15 +963,17 @@ export function featureCameraBlend(
   level: number,
   environment: Environment,
 ): number {
-  const feature = roadFeature(world, level, environment);
+  void environment;
+  const feature = scheduledFeature(world, level);
   if (!feature) return 0;
-  const start = feature.zone.at - CONFIG.featureCameraLead;
-  const end = feature.zone.at + feature.zone.length + CONFIG.featureCameraLead;
+  const { start, end } = featureWindow(level, feature.zone);
+  const entry = feature.zone.at - start;
+  const exit = end - (feature.zone.at + feature.zone.length);
   const t =
     world < feature.zone.at - 20
-      ? (world - start) / (CONFIG.featureCameraLead - 20)
+      ? (world - start) / Math.max(1, entry - 20)
       : world > feature.zone.at + feature.zone.length + 20
-        ? (end - world) / (CONFIG.featureCameraLead - 20)
+        ? (end - world) / Math.max(1, exit - 20)
         : 1;
   const blend = Math.min(1, Math.max(0, t));
   return blend * blend * (3 - 2 * blend);
@@ -1125,7 +1153,7 @@ export function junctionSchedule(level: number): Junction[] {
         (zone) =>
           !!featureKind(level, zone.id, 'sci-fi') &&
           at > zone.at + zone.length + SPLIT_TRANSITION &&
-          at <= zone.at + zone.length + CONFIG.featureCameraLead,
+          at <= featureWindow(level, zone).end,
       )
     ) &&
     !(LEVELS[level - 1]?.jumps ?? []).some(

@@ -133,7 +133,7 @@ export function getHazard(model: GameModel): Hazard | undefined {
             : 'FLYOVER AHEAD',
       detail:
         feature.kind === 'tunnel'
-          ? 'WALLS • 4% DAMAGE • NO RAILINGS'
+          ? `WALLS • ${CONFIG.tunnelWallDamage}% DAMAGE • NO RAILINGS`
           : 'NO RAILINGS • 35% FALL DAMAGE',
       icon: icons[feature.kind],
     };

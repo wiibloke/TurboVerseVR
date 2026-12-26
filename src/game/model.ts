@@ -10,6 +10,7 @@ import {
   featureCameraBlend,
   roadFeature,
   featureWorld,
+  featureWindow,
   scheduledFeature,
   splitSchedule,
   splitProfile,
@@ -1686,7 +1687,7 @@ export class GameModel {
     this.passedJunctions.add(junction.at);
     const feature = scheduledFeature(world, this.level);
     if (
-      feature?.environment === 'sci-fi' &&
+      feature &&
       world >= feature.zone.at - SPLIT_TRANSITION &&
       world <= feature.zone.at + feature.zone.length + SPLIT_TRANSITION
     )
@@ -1694,6 +1695,13 @@ export class GameModel {
     const branch =
       (route ?? junctionRoute(junction, this.playerX)) === 'branch';
     const environment = branch ? junction.branch : junction.main;
+    if (
+      feature &&
+      world < feature.zone.at - SPLIT_TRANSITION &&
+      environment !== feature.environment &&
+      this.environment === feature.environment
+    )
+      return;
     if (environment !== this.environment) {
       this.environment = environment;
       if (this.featureZone) this.featureJunctionOverride = true;
@@ -1704,11 +1712,26 @@ export class GameModel {
   private syncFeatureWorld(world: number): void {
     const feature = scheduledFeature(world, this.level);
     if (feature) {
+      const window = featureWindow(this.level, feature.zone);
+      const entryJunction = junctionSchedule(this.level).find(
+        (junction) =>
+          (junction.branch === feature.environment ||
+            junction.main === feature.environment) &&
+          junction.at >= window.start - 32 &&
+          junction.at < feature.zone.at - SPLIT_TRANSITION,
+      );
       if (this.featureZone !== feature.zone.id) {
-        this.featurePreviousEnvironment = this.environment;
+        const previous = splitSchedule(this.level).find(
+          (zone) => zone.id === this.featureZone,
+        );
+        const adjacent =
+          previous &&
+          featureWindow(this.level, previous).end >= window.start - 1;
+        if (!this.featureZone || !adjacent)
+          this.featurePreviousEnvironment = this.environment;
         this.featureZone = feature.zone.id;
         this.featureJunctionOverride = false;
-        if (this.environment !== feature.environment) {
+        if (!entryJunction && this.environment !== feature.environment) {
           this.environment = feature.environment;
           this.events.push('world');
         }

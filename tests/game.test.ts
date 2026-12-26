@@ -31,8 +31,10 @@ import {
   enemyLimit,
   healthPickupCount,
   featureKind,
+  featureWorld,
   roadFeature,
   featureCameraBlend,
+  featureWindow,
   turboSchedule,
   turboCorridors,
   roadCurvature,
@@ -2338,7 +2340,15 @@ test('every scheduled junction honors its branch and main world on every level',
         game.turboNext = Infinity;
         game.steerAssist = 'off';
         const target = route === 'branch' ? junction.branch : junction.main;
-        game.environment = target === 'real' ? 'sci-fi' : 'real';
+        const entryFeature =
+          feature &&
+          junction.at < feature.zone.at - SPLIT_TRANSITION &&
+          target !== feature.environment;
+        game.environment = entryFeature
+          ? target
+          : target === 'real'
+            ? 'sci-fi'
+            : 'real';
         game.distance = junction.at + CONFIG.playerZ - 0.1;
         game.playerX =
           route === 'branch'
@@ -3789,7 +3799,104 @@ test('feature windows switch worlds early and hold SCI-FI through flyovers', () 
   assert.equal(game.environment, 'real');
 });
 
-test('tunnel walls repeatedly cost four damage while held and shield blocks the hits', () => {
+test('level 16 entry junction and flyover do not flip worlds back and forth', () => {
+  const zone = splitSchedule(16)[1]!;
+  const junction = junctionSchedule(16).find(
+    (item) => item.branch === 'sci-fi',
+  )!;
+  assert.ok(junction.at > zone.at - CONFIG.featureCameraLead);
+  assert.ok(junction.at < zone.at - SPLIT_TRANSITION);
+  assert.equal(
+    featureCameraBlend(zone.at - CONFIG.featureCameraLead + 20, 16, 'real'),
+    featureCameraBlend(zone.at - CONFIG.featureCameraLead + 20, 16, 'sci-fi'),
+  );
+  for (const route of ['main', 'branch'] as const) {
+    const game = new GameModel(() => 0.5);
+    game.startLevel(16);
+    game.enemyTimer = Infinity;
+    game.pickupNext = Infinity;
+    game.turboNext = Infinity;
+    game.steerAssist = 'off';
+    game.distance = zone.at - CONFIG.featureCameraLead + CONFIG.playerZ;
+    game.step(0.01, emptyControls());
+    assert.equal(game.environment, 'real');
+    game.playerX =
+      route === 'branch'
+        ? junction.side * (roadWidth(junction.at) / 2 - 0.2)
+        : 0;
+    game.distance = junction.at + CONFIG.playerZ - 0.1;
+    game.step(0.05, emptyControls());
+    assert.equal(game.environment, route === 'branch' ? 'sci-fi' : 'real');
+    game.distance = zone.at - SPLIT_TRANSITION + CONFIG.playerZ;
+    game.step(0.05, emptyControls());
+    assert.equal(game.environment, 'sci-fi');
+    assert.equal(game.events.filter((event) => event === 'world').length, 1);
+  }
+  const stable = new GameModel(() => 0.5);
+  stable.startLevel(16);
+  stable.enemyTimer = Infinity;
+  stable.pickupNext = Infinity;
+  stable.turboNext = Infinity;
+  stable.environment = 'sci-fi';
+  stable.distance = zone.at - CONFIG.featureCameraLead + CONFIG.playerZ;
+  stable.step(0.01, emptyControls());
+  stable.distance = junction.at + CONFIG.playerZ - 0.1;
+  stable.playerX = 0;
+  stable.step(0.05, emptyControls());
+  assert.equal(stable.environment, 'sci-fi');
+  assert.equal(stable.events.filter((event) => event === 'world').length, 0);
+});
+
+test('feature windows never overlap and all levels avoid rapid world flips', () => {
+  for (const level of LEVELS) {
+    const features = splitSchedule(level.id).filter(
+      (zone) => !!featureWorld(level.id, zone.id),
+    );
+    for (let index = 1; index < features.length; index++) {
+      const previous = featureWindow(level.id, features[index - 1]!);
+      const current = featureWindow(level.id, features[index]!);
+      assert.ok(
+        previous.end <= current.start,
+        `level ${level.id} feature windows overlap`,
+      );
+    }
+    for (const route of ['main', 'branch'] as const) {
+      const game = new GameModel(() => 0.5);
+      game.startLevel(level.id);
+      game.enemyTimer = Infinity;
+      game.pickupNext = Infinity;
+      game.turboNext = Infinity;
+      game.steerAssist = 'off';
+      const junctions = junctionSchedule(level.id);
+      const changes: { world: number; environment: string }[] = [];
+      for (let world = 0; world < RACE_DISTANCE; world += 8) {
+        game.distance = world + CONFIG.playerZ;
+        const junction = junctions.find(
+          (item) => Math.abs(item.at - world) < 8,
+        );
+        game.playerX =
+          route === 'branch' && junction
+            ? junction.side * (roadWidth(junction.at) / 2 - 0.2)
+            : 0;
+        game.events = [];
+        game.step(0.01, emptyControls());
+        if (game.events.includes('world'))
+          changes.push({ world, environment: game.environment });
+      }
+      for (let index = 2; index < changes.length; index++) {
+        const first = changes[index - 2]!;
+        const current = changes[index]!;
+        assert.ok(
+          current.environment !== first.environment ||
+            current.world - first.world >= 100,
+          `level ${level.id} ${route} flips at ${first.world}/${current.world}`,
+        );
+      }
+    }
+  }
+});
+
+test('tunnel walls repeatedly cost eight damage while held and shield blocks the hits', () => {
   const game = new GameModel(() => 0.5);
   game.startLevel(8);
   game.enemyTimer = Infinity;
@@ -3800,16 +3907,16 @@ test('tunnel walls repeatedly cost four damage while held and shield blocks the 
   game.playerX = 4;
   game.steerAssist = 'off';
   game.step(0.05, { ...emptyControls(), right: true });
-  assert.equal(game.damage, 4);
+  assert.equal(game.damage, 8);
   for (let index = 0; index < 9; index++)
     game.step(0.05, { ...emptyControls(), right: true });
-  assert.equal(game.damage, 8);
+  assert.equal(game.damage, 16);
   assert.equal(game.status, 'playing');
   assert.ok(Math.abs(game.playerX) <= zone.lanes * 2 - 1.6);
   game.shield = 5;
   for (let index = 0; index < 10; index++)
     game.step(0.05, { ...emptyControls(), right: true });
-  assert.equal(game.damage, 8);
+  assert.equal(game.damage, 16);
 });
 
 test('flyover edge falls immediately for 35 damage and recovers at the same distance', () => {
