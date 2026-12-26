@@ -11,7 +11,7 @@
 - Enemy shots use their visible road-space paths; enemy variants take one, two
   or three hits, with brief car flashes for nonfatal hits and no health bars.
 - Polish milestone: real and sci-fi worlds with lighting, scenery, road and
-  palette changes; world-switch ripple; pickup bubbles; explosions; physical
+  palette changes; a car-centered world-switch glow; pickup bubbles; explosions; physical
   finish line with FINISH! or final-level CONGRATULATIONS; the overhead canvas sign includes confetti; original synthesized audio.
 - The campaign has twenty fixed maps, each 180 seconds at normal speed. Acceleration
   and speed pickups cover the map faster; the timer reflects distance progress.
@@ -163,7 +163,7 @@
 - Opponent ammo has three distinct levels: straight bullets 2%, guided missiles
   4%, and stationary landmines 8%. Landmines stay fixed to the road and explode
   on contact; enemy fire uses the designated REAL/SCI-FI icon-folder artwork
-  without circular glows. Bullet and missile enemies can drop beneficial ammo.
+  with a fixed red circular glow and no trails or extra animation. Bullet and missile enemies can drop beneficial ammo.
   Missile enemies fire early enough to be visible and dodgeable.
 - Enemies can approach from behind and fire from ahead or behind; enemy shots
   are distinct, dodgeable, and blocked by shield.
@@ -187,13 +187,14 @@
   reduced by 30% across the campaign; ammo drops are reduced by about 30%.
   Shield icons precede enemy-pressure waves, which increase car spawns and firing.
   Magic-spanner repair pickups remove 50 damage points: one in levels 1–5,
-  two in levels 6–12, and three in levels 13–20.
+  two in levels 6–12, and three in levels 13–20. Shield and repair icons are
+  preloaded with immediate fallback artwork.
 - Damage is a full-height colored HUD meter; pickup indicators appear in the
   icon notification list instead of the top bar, while speed and fire multiplier
   progress stay in the header. The Race button
   is a rounded black-and-white checkerboard flag with transparent text backing.
   Speed upgrades in eight half steps to ×5; fire doubles through three upgrades to ×8.
-- Enemy projectiles use thin warning underlines instead of circular warm glows;
+- Enemy projectiles use a fixed red circular glow without trails or extra animation;
   dropped bullet and missile ammo has a cyan-white road halo and an icon notification.
   Landmines remain hazards and are never beneficial ammo drops.
   Enemy projectile icons are enlarged and their relative speed is capped so

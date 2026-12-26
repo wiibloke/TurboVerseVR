@@ -42,7 +42,6 @@ import {
 } from '../player/car.ts';
 import { VisualEffects } from '../effects/visuals.ts';
 import { headlightPoint, RoadHeadlights } from '../effects/headlights.ts';
-import { WorldRipple } from '../effects/world-ripple.ts';
 import { renderQuality, type QualitySetting } from './quality.ts';
 import { cameraFraming, cameraTracking, sunPosition } from './camera.ts';
 import { headlightStrength, levelLighting } from './lighting.ts';
@@ -82,7 +81,6 @@ export class GameView {
   private currentHeadlightStrength = 0;
   private readonly roadHeadlights = new RoadHeadlights();
   private readonly effects = new VisualEffects();
-  private readonly worldRipple = new WorldRipple();
   private readonly reflectionGenerator = new PMREMGenerator(this.renderer);
   private readonly room = new RoomEnvironment();
   private readonly reflections = this.reflectionGenerator.fromScene(
@@ -232,8 +230,7 @@ export class GameView {
     this.sun.color.setHex(sciFi ? 0x72e5ff : 0xfff0c8);
     this.fill.color.setHex(sciFi ? 0x9e78ff : 0x8ccfff);
     this.applyTheme();
-    this.effects.switchWorld();
-    if (transition) this.worldRipple.start(environment, reducedMotion);
+    if (transition) this.effects.switchWorld(environment, reducedMotion);
   }
 
   update(model: GameModel, dt: number): void {
@@ -480,14 +477,13 @@ export class GameView {
       alignCarHeadlights(visual);
     }
     this.effects.update(model, dt);
-    this.worldRipple.update(dt);
-    this.worldRipple.render(this.renderer, this.scene, this.camera);
+    this.renderer.render(this.scene, this.camera);
     this.staticRenderPending = false;
   }
 
   renderStatic(): void {
     if (!this.staticRenderPending) return;
-    this.worldRipple.render(this.renderer, this.scene, this.camera);
+    this.renderer.render(this.scene, this.camera);
     this.staticRenderPending = false;
   }
 
@@ -519,7 +515,6 @@ export class GameView {
     this.reflections.dispose();
     this.reflectionGenerator.dispose();
     this.room.dispose();
-    this.worldRipple.dispose();
     this.effects.dispose();
     this.skyTexture.dispose();
     this.sciFi.nebula.dispose();

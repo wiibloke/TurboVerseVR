@@ -70,7 +70,6 @@ import {
   sciFiRoadEmissionTexture,
   surfaceTexture,
   tunnelStoneTexture,
-  enemyFireMask,
 } from '../src/environment/textures.ts';
 import {
   BoxGeometry,
@@ -133,15 +132,16 @@ import {
   pickupIconScale,
   pickupHasGoodGlow,
   enemyFireArtworkScale,
+  enemyFireGlowScale,
   finishBannerText,
   finishBannerSvg,
   celebrationDuration,
   fireworkBurst,
 } from '../src/effects/visuals.ts';
 import {
-  WorldRipple,
-  WORLD_RIPPLE_DURATION,
-} from '../src/effects/world-ripple.ts';
+  WorldTransition,
+  WORLD_TRANSITION_DURATION,
+} from '../src/effects/world-transition.ts';
 import {
   jingleNotes,
   musicNote,
@@ -591,9 +591,12 @@ test('supplied pickup and enemy fire icons have real and sci-fi variants', () =>
     assert.match(enemyFireArtworkUrl(kind, 'real'), /icons\/.*_Real\.png$/);
     assert.match(enemyFireArtworkUrl(kind, 'sci-fi'), /icons\/.*_SciFi\.png$/);
   }
-  assert.ok(enemyFireArtworkScale('bullet') >= 5);
-  assert.ok(enemyFireArtworkScale('missile') >= 5);
+  assert.ok(enemyFireArtworkScale('bullet') >= 4);
+  assert.ok(enemyFireArtworkScale('missile') >= 4);
   assert.ok(enemyFireArtworkScale('mine') >= 4);
+  assert.ok(enemyFireGlowScale('bullet') > 0);
+  assert.ok(enemyFireGlowScale('missile') > 0);
+  assert.ok(enemyFireGlowScale('mine') > 0);
 });
 
 test('pickup glow has a bright outer halo and a softer center', () => {
@@ -605,14 +608,6 @@ test('pickup glow has a bright outer halo and a softer center', () => {
   assert.ok(alpha(64, 64) > 0 && alpha(64, 64) < 100);
   assert.ok(alpha(Math.round(center + 0.68 * center), 64) > 220);
   assert.ok(alpha(0, 64) < 20);
-  for (const kind of ['bullet', 'missile', 'mine'] as const) {
-    const mask = enemyFireMask(kind).image.data;
-    assert.ok(mask);
-    const alpha = (x: number, y: number) => mask[(y * 128 + x) * 4 + 1]!;
-    assert.ok(alpha(64, kind === 'mine' ? 70 : 80) > 200);
-    assert.ok(alpha(0, 64) < 20);
-    assert.ok(alpha(64, 0) < 20);
-  }
 });
 
 test('audio settings are independent, bounded and persist safely', () => {
@@ -1009,32 +1004,36 @@ test('world transition signs are overhead and only label the changing route', ()
   assert.equal(game.upcomingJunction, undefined);
 });
 
-test('screen ripples run once per transition and restart without stale progress', () => {
-  const ripple = new WorldRipple();
-  assert.equal(ripple.active, false);
-  assert.equal(ripple.progress, 1);
-  ripple.start('sci-fi');
-  assert.equal(ripple.active, true);
-  assert.equal(ripple.progress, 0);
-  ripple.update(-1);
-  assert.equal(ripple.progress, 0);
-  ripple.update(WORLD_RIPPLE_DURATION / 2);
-  assert.equal(ripple.progress, 0.5);
-  ripple.start('real');
-  assert.equal(ripple.progress, 0);
-  ripple.update(WORLD_RIPPLE_DURATION);
-  assert.equal(ripple.active, false);
-  assert.equal(ripple.progress, 1);
-  ripple.update(1);
-  assert.equal(ripple.progress, 1);
-  ripple.start('sci-fi', true);
-  assert.equal(ripple.active, true);
-  ripple.update(WORLD_RIPPLE_DURATION / 2);
-  assert.equal(ripple.active, false);
-  ripple.start('real');
-  ripple.update(WORLD_RIPPLE_DURATION / 2);
-  assert.equal(ripple.active, true);
-  ripple.dispose();
+test('world transitions use a short car glow and respect reduced motion', () => {
+  const transition = new WorldTransition();
+  assert.equal(transition.active, false);
+  assert.equal(transition.progress, 1);
+  transition.start('sci-fi');
+  assert.equal(transition.active, true);
+  assert.equal(transition.progress, 0);
+  assert.equal(transition.color, 0x70eaff);
+  assert.equal(transition.scale, 2);
+  assert.ok(transition.opacity > 0);
+  transition.update(-1);
+  assert.equal(transition.progress, 0);
+  transition.update(WORLD_TRANSITION_DURATION / 2);
+  assert.equal(transition.progress, 0.5);
+  assert.ok(transition.scale > 2);
+  transition.start('real');
+  assert.equal(transition.progress, 0);
+  assert.equal(transition.color, 0xffc36d);
+  transition.update(WORLD_TRANSITION_DURATION);
+  assert.equal(transition.active, false);
+  assert.equal(transition.progress, 1);
+  transition.update(1);
+  assert.equal(transition.progress, 1);
+  transition.start('sci-fi', true);
+  assert.equal(transition.scale, 2.5);
+  transition.update(WORLD_TRANSITION_DURATION / 2);
+  assert.equal(transition.active, false);
+  transition.start('real');
+  transition.update(WORLD_TRANSITION_DURATION / 2);
+  assert.equal(transition.active, true);
 });
 
 test('sci-fi scenery uses original floating islands, neon strips and futuristic buildings', () => {

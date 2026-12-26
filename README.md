@@ -98,9 +98,11 @@ still honor the selected route.
   fire. Beneficial pickups, including dropped bullet and missile ammo, have a bright cyan-white halo and
   a ground ring so they stand apart from enemy bullets and missiles.
   Landmines are hazards, not beneficial pickups; enemy fire uses the designated
-  icon-folder artwork with thin warning underlines rather than circular warm
-  glows. Rear shots still approach at high speed, and front shots are capped so
+  icon-folder artwork with a transparent background and a fixed red circular
+  glow, without trails or extra animation. Rear shots still approach at high speed, and front shots are capped so
   they remain visible.
+  Shield and repair icons are preloaded and have immediate fallback artwork so
+  their pickup glows never appear without an icon.
   Speed and fire timing, pickup lanes and turbo positions vary each run; enemy
   lanes, car types and approach patterns also vary without removing required
   speed upgrades before jumps.
@@ -125,8 +127,8 @@ still honor the selected route.
   large earthy or neon lettering, positioned in front of the gantry over the
   lane that changes worlds. They appear only when the currently driven route
   changes worlds and disappear after the junction. Crossing between worlds
-  sends a short screen-wide ripple through the scene; reduced-motion settings
-  use a softer tint instead. Sci-fi keeps the neon road and hard shoulder but
+  sends a short glow outward from the car; reduced-motion settings use a
+  smaller, static glow instead. Sci-fi keeps the neon road and hard shoulder but
   replaces the landscape with an original procedural nebula, floating buildings,
   and floating tree islands lit by vertical neon strips.
 - Wide road sections reward risky outer-lane driving with bonus points; steer

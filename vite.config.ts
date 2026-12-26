@@ -4,6 +4,7 @@ export default defineConfig({
   base: './',
   build: {
     sourcemap: true,
+    assetsInlineLimit: 0,
   },
   server: {
     host: '127.0.0.1',

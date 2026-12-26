@@ -373,42 +373,6 @@ export function pickupGlowTexture(): DataTexture {
   return texture;
 }
 
-export function enemyFireMask(
-  kind: 'bullet' | 'missile' | 'mine',
-): DataTexture {
-  const size = 128;
-  const data = new Uint8Array(size * size * 4);
-  const centerY = kind === 'bullet' ? 0.65 : kind === 'missile' ? 0.62 : 0.55;
-  const halfX = kind === 'bullet' ? 0.14 : kind === 'missile' ? 0.22 : 0.28;
-  const halfY = kind === 'bullet' ? 0.23 : kind === 'missile' ? 0.28 : 0.25;
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const u = x / (size - 1);
-      const v = y / (size - 1);
-      const horizontal = Math.min(
-        1,
-        Math.max(0, (1 - Math.abs(u - 0.5) / halfX) / 0.2),
-      );
-      const vertical = Math.min(
-        1,
-        Math.max(0, (1 - Math.abs(v - centerY) / halfY) / 0.2),
-      );
-      const alpha = Math.round(horizontal * vertical * 255);
-      const index = (y * size + x) * 4;
-      data[index] = alpha;
-      data[index + 1] = alpha;
-      data[index + 2] = alpha;
-      data[index + 3] = 255;
-    }
-  }
-  const texture = new DataTexture(data, size, size, RGBAFormat);
-  texture.magFilter = LinearFilter;
-  texture.minFilter = LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.needsUpdate = true;
-  return texture;
-}
-
 export function headlightTexture(): DataTexture {
   const width = 64;
   const height = 128;
