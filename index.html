@@ -104,20 +104,17 @@
               role="meter"
               aria-label="Turbo remaining"
               aria-valuemin="0"
-              aria-valuemax="0.7"
+              aria-valuemax="3"
               aria-valuenow="0"
               hidden
               ><i class="meter-fill"></i
               ><span class="meter-label"
                 ><img id="turbo-icon" class="hud-icon" alt="" />TURBO
-                <b>×16</b></span
+                <b id="turbo-multiplier">×16</b></span
               ></span
             >
-            <span id="pickup-badge" class="pickup-badge" hidden
-              ><img id="pickup-icon" alt="" /><b id="pickup-label"></b
-            ></span>
             <span id="shield" class="hud-score" hidden
-              >SHIELD <b id="shield-time">10s</b></span
+              >SHIELD <b id="shield-time">5s</b></span
             >
           </div>
         </div>
@@ -130,65 +127,89 @@
         ></div>
         <section id="overlay" aria-label="Game menu">
           <div>
-            <h2 id="overlay-title" hidden>READY TO RACE?</h2>
-            <div class="overlay-actions">
-              <button id="play" type="button">
-                <svg viewBox="0 0 280 140" aria-hidden="true">
-                  <path
-                    d="M18 15V132"
-                    stroke="#071326"
-                    stroke-width="9"
-                    stroke-linecap="round"
-                  />
-                  <path
-                    d="M18 15V132"
-                    stroke="#b8d5e8"
-                    stroke-width="4"
-                    stroke-linecap="round"
-                  />
-                  <circle
-                    cx="18"
-                    cy="12"
-                    r="6"
-                    fill="#ffe08a"
-                    stroke="#071326"
-                    stroke-width="3"
-                  />
-                  <g class="flag-cloth">
-                    <g id="flag-cells"></g>
-                    <path
-                      id="flag-outline"
-                      fill="none"
-                      stroke="#071326"
-                      stroke-width="4"
-                      stroke-linejoin="round"
-                    />
-                  </g>
-                  <text
-                    x="142"
-                    y="79"
-                    text-anchor="middle"
-                    fill="#fff"
-                    stroke="#101b32"
-                    stroke-width="5"
-                    paint-order="stroke"
-                    font-size="38"
-                    font-weight="900"
-                    font-family="system-ui, sans-serif"
-                  >
-                    RACE
-                  </text>
-                </svg>
-                <span class="sr-only">RACE</span>
-              </button>
-              <button id="home" type="button" aria-label="Home" hidden>
-                HOME
+            <div id="result-dock" data-preview="false">
+              <div id="result-info">
+                <h2 id="overlay-title" hidden>READY TO RACE?</h2>
+                <p id="overlay-summary" hidden>
+                  3 minutes at normal speed. Twenty levels.
+                </p>
+                <div id="time-bonus" aria-live="off" hidden>
+                  <strong id="time-bonus-title">TIME BONUS</strong>
+                  <div class="time-bonus-values">
+                    <span
+                      ><b id="time-bonus-seconds">0s</b
+                      ><small>SECONDS LEFT</small></span
+                    >
+                    <span
+                      ><b id="time-bonus-points">0</b
+                      ><small>POINTS</small></span
+                    >
+                  </div>
+                  <small id="time-bonus-detail"></small>
+                </div>
+                <p id="progress">LEVEL 1/20 • OPEN ROAD</p>
+                <div class="overlay-actions">
+                  <button id="play" type="button">
+                    <svg viewBox="0 0 280 140" aria-hidden="true">
+                      <path
+                        d="M18 15V132"
+                        stroke="#071326"
+                        stroke-width="9"
+                        stroke-linecap="round"
+                      />
+                      <path
+                        d="M18 15V132"
+                        stroke="#b8d5e8"
+                        stroke-width="4"
+                        stroke-linecap="round"
+                      />
+                      <circle
+                        cx="18"
+                        cy="12"
+                        r="6"
+                        fill="#ffe08a"
+                        stroke="#071326"
+                        stroke-width="3"
+                      />
+                      <g class="flag-cloth">
+                        <g id="flag-cells"></g>
+                        <path
+                          id="flag-outline"
+                          fill="none"
+                          stroke="#071326"
+                          stroke-width="4"
+                          stroke-linejoin="round"
+                        />
+                      </g>
+                      <text
+                        x="142"
+                        y="79"
+                        text-anchor="middle"
+                        fill="#fff"
+                        stroke="#101b32"
+                        stroke-width="5"
+                        paint-order="stroke"
+                        font-size="38"
+                        font-weight="900"
+                        font-family="system-ui, sans-serif"
+                      >
+                        RACE
+                      </text>
+                    </svg>
+                    <span class="sr-only">RACE</span>
+                  </button>
+                  <button id="home" type="button" aria-label="Home" hidden>
+                    HOME
+                  </button>
+                </div>
+              </div>
+              <button id="next-level-preview" type="button" hidden>
+                <span class="next-level-label">NEXT LEVEL</span>
+                <span id="next-level-art"></span>
+                <strong id="next-level-name"></strong>
+                <small id="next-level-note"></small>
               </button>
             </div>
-            <p id="progress">LEVEL 1/10 • OPEN ROAD</p>
-            <p id="overlay-summary" hidden>
-              3 minutes at normal speed. Ten levels.
-            </p>
           </div>
         </section>
         <div id="touch-controls" data-hand="right" hidden>
@@ -210,11 +231,28 @@
               <span aria-hidden="true">↓</span>
             </button>
           </div>
-          <button id="touch-fire" type="button" aria-label="Fire">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="M13 2s2 5-2 8c-1-2-3-3-3-3s-4 5-4 8a8 8 0 0 0 16 0c0-5-7-13-7-13Zm-1 12c2 2 3 3 3 5a3 3 0 0 1-6 0c0-2 3-5 3-5Z"
-              />
+          <button
+            id="touch-fire"
+            type="button"
+            aria-label="Fire, ×1 firepower"
+            title="Fire, ×1 firepower"
+            data-tier="1"
+            data-locked="false"
+          >
+            <svg class="touch-fire-icon" viewBox="0 0 48 48" aria-hidden="true">
+              <g id="touch-fire-bullets">
+                <g transform="translate(24 23)">
+                  <path
+                    class="shoot-bullet"
+                    d="M-2-6Q-2-9 0-9Q2-9 2-6V4Q2 7 0 7Q-2 7-2 4Z"
+                  />
+                  <path class="shoot-trail" d="M0 9V13" />
+                </g>
+              </g>
+            </svg>
+            <span id="touch-fire-tier" aria-hidden="true">×1</span>
+            <svg id="touch-fire-lock" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M4 7V5a4 4 0 0 1 8 0v2M3 7h10v7H3zM8 10v2" />
             </svg>
           </button>
         </div>
@@ -311,6 +349,24 @@
               <li><kbd id="key-right">→</kbd><span>Steer right</span></li>
               <li><kbd id="key-fire">SPACE</kbd><span>Fire</span></li>
             </ul>
+            <fieldset class="steer-settings">
+              <legend>STEER ASSIST</legend>
+              <div class="control-options" aria-label="Steer assist">
+                <button id="assist-off" type="button" aria-pressed="false">
+                  OFF
+                </button>
+                <button id="assist-low" type="button" aria-pressed="false">
+                  LOW
+                </button>
+                <button id="assist-medium" type="button" aria-pressed="true">
+                  MEDIUM
+                </button>
+                <button id="assist-high" type="button" aria-pressed="false">
+                  HIGH
+                </button>
+              </div>
+              <p id="steer-assist-description" role="status"></p>
+            </fieldset>
             <fieldset class="audio-settings">
               <legend>AUDIO</legend>
               <label for="music-volume"
@@ -348,6 +404,7 @@
                 <option value="low">Low (best for Fire TV)</option>
                 <option value="medium">Medium</option>
                 <option value="high">High</option>
+                <option value="ultra">Ultra (more scenery, desktop)</option>
               </select>
             </fieldset>
             <p id="control-message" role="status"></p>
@@ -364,6 +421,8 @@
               <span style="--legend-color: #43bce8">WATER</span>
               <span style="--legend-color: #e2b46e">SAND</span>
               <span style="--legend-color: #68eaff">SPLIT</span>
+              <span style="--legend-color: #ffd27d">TUNNEL</span>
+              <span style="--legend-color: #72eaff">FLYOVER</span>
             </div>
             <div id="level-options"></div>
             <p id="level-message" role="status"></p>
@@ -393,9 +452,9 @@
             <div id="leaderboard-consent">
               <p>
                 Optional leaderboard cookie only. It stores three letters or
-                numbers, scores, the level reached, and the date/time on this
-                browser. No name, email, tracking, or other personal details are
-                stored.
+                numbers, scores, the level reached, levels played, and the
+                date/time on this browser. No name, email, tracking, or other
+                personal details are stored.
               </p>
               <p>
                 Removing cookies or choosing No deletes the current leaderboard

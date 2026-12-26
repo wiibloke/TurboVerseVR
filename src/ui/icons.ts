@@ -13,6 +13,14 @@ const icons = {
     real: new URL('../../icons/Turbo_Real.png', import.meta.url).href,
     'sci-fi': new URL('../../icons/Turbo_SciFi.png', import.meta.url).href,
   },
+  shield: {
+    real: new URL('../../icons/Shield_Real.svg', import.meta.url).href,
+    'sci-fi': new URL('../../icons/Shield_SciFi.svg', import.meta.url).href,
+  },
+  health: {
+    real: new URL('../../icons/Health_Real.svg', import.meta.url).href,
+    'sci-fi': new URL('../../icons/Health_SciFi.svg', import.meta.url).href,
+  },
   bullet: {
     real: new URL('../../icons/Bullet_Real.png', import.meta.url).href,
     'sci-fi': new URL('../../icons/Bullet_SciFi.png', import.meta.url).href,
@@ -33,6 +41,6 @@ export function iconUrl(
   ammoKind?: EnemyAmmoKind,
 ): string | undefined {
   if (kind === 'ammo') return icons[ammoKind ?? 'bullet'][environment];
-  if (kind === 'shield' || kind === 'bonus') return undefined;
+  if (kind === 'bonus') return undefined;
   return icons[kind][environment];
 }

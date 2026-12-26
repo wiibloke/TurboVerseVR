@@ -6,14 +6,14 @@
   and scenery; gentle bends and width changes; responsive steering, acceleration
   and braking; arrows/QAOP layouts; three distinct enemy cars and simple AI.
 - Combat milestone: pooled forward projectiles, continuous firing with cooldown,
-  1×/2×/4×/8× patterns, visible speed/fire pickups, speed cap 5×, 10-second shield,
+  1×/2×/4×/8× patterns, visible speed/fire pickups, speed cap 5×, 5-second shield,
   collision damage, enemy destruction, distance/bonus scoring, and restart.
 - Enemy shots use their visible road-space paths; enemy variants take one, two
   or three hits, with brief car flashes for nonfatal hits and no health bars.
 - Polish milestone: real and sci-fi worlds with lighting, scenery, road and
   palette changes; world-switch ripple; pickup bubbles; explosions; physical
   finish line; confetti capped at two seconds; original synthesized audio.
-- The campaign has ten fixed maps, each 180 seconds at normal speed. Acceleration
+- The campaign has twenty fixed maps, each 180 seconds at normal speed. Acceleration
   and speed pickups cover the map faster; the timer reflects distance progress.
   Level completion shows progress and
   cumulative score with a Next Level button; Game Over retries the current
@@ -22,7 +22,8 @@
   handedness, plus icon-only Controls and Leaderboard buttons below the top bar.
 - Level 1 has no jumps; level 2 has small ×1 jumps; level 3 uses ×2; level 4
   adds ×4 jumps and gravel; level 5 adds longer jumps and sharper bends; level
-  6 adds snow and possible 360-degree spins. Levels 7–10 escalate combinations.
+  6 adds snow and possible 360-degree spins. Levels 7–20 escalate combinations,
+  with denser traffic, sharper bends and distinct track previews.
 - Jump gaps follow the road curvature with gravel-textured rims and physical
   ramps. Warnings are large icon-led panels at the top center.
 - The TURBO VERSE LITE title stays centered in the gameplay area below the
@@ -75,7 +76,7 @@
   Danger objects and enemy projectiles have red outer glows.
 - Falling off the road adds 20% damage and uses the same explosion effect.
 - Tracks split from level 3 into two four-lane routes, narrow progressively to
-  two-lane tracks by level 10, and wrap over/under from level 5. The level selector
+  two-lane tracks by level 7, and wrap over/under from level 5. The level selector
   shows original circuit layouts with straights, hairpins and chicanes, exact
   surface sections and split branches, plus themed scenery and shorelines. The same layouts drive gameplay curvature,
   scaled across each level's full race distance.
@@ -108,13 +109,13 @@
   road-relative lanes; opponents and split barriers align to branch tangents.
 - Opponents keep their own speed; player acceleration/braking changes passing.
 - Scheduled powerups are a single speed lightning bolt and a semicircle of
-  fire bullets; supplied REAL/SCI-FI PNGs replace their road and HUD artwork.
+  fire bullets; supplied REAL/SCI-FI PNGs replace their road and notification artwork.
   Speed and fire timing, pickup lanes, turbo positions and enemy approach
   patterns vary per run while preserving required jump upgrades.
-  Turbo is a separate fixed 0.7-second 16× pickup scheduled twice per track
-  on long straights, with a large rear afterburner and a draining top HUD meter.
+  Turbo is a separate fixed 3-second 16× pickup scheduled once per track
+  on safe map corridors, with a large rear afterburner and an icon notification.
   Speed, fire and turbo artwork floats above the road ahead of the car and
-  faces the camera; the turbo road icon is twice the size of speed and fire.
+  faces the camera; the turbo road icon is only slightly larger than speed and fire.
   Bullet, missile and landmine artwork is reserved for enemy fire; all supplied
   road and enemy-fire graphics switch to the active REAL/SCI-FI variant.
   Enemy bullets, guided missiles and landmines use supplied REAL/SCI-FI artwork.
@@ -136,13 +137,13 @@
   outer driving lanes stay visible.
 - REAL mode uses intermittent lakes and beaches, with bushes, waterside fences
   and grazing animals. Scenery clearance is enforced around the track and split
-  branches, including level 10's first turn.
+  branches, including the later levels' tighter turns.
 - REAL ground and hills use environment-specific grass, sand, gravel or snow
   textures. The sun is fixed in world space and changes position naturally as
   the track turns.
 - Lighting now follows each level: mist/rain, overcast snow, bright coastal
   and tropical daylight, golden and sunset palettes, volcanic dusk, and a dark
-  starry NIGHT RUN with a moon and player/enemy headlights.
+  starry NIGHT RUN with a moon and straight-ahead player/enemy headlights.
 - Graphics upgrade: detailed asphalt aggregate/tire wear and bump detail,
   larger layered real scenery, instanced grass, world-anchored terrain and
   scenery, in-road sand/water/gravel/snow transitions, curved bridge entry ramps, and
@@ -182,15 +183,22 @@
   scores, and has a button below Race plus a deletion confirmation.
 - Normal pickups follow sparse per-level schedules; enemy ammo drops are
   limited, and only the engine sound plays during gameplay. Fire pickups are
-  reduced by 30% across the ten levels; ammo drops are reduced by about 30%.
-- Damage, speed and fire are full-height colored HUD meters; the Race button
+  reduced by 30% across the campaign; ammo drops are reduced by about 30%.
+  Shield icons precede enemy-pressure waves, which increase car spawns and firing.
+  Magic-spanner repair pickups remove 50 damage points: one in levels 1–5,
+  two in levels 6–12, and three in levels 13–20.
+- Damage is a full-height colored HUD meter; pickup indicators appear in the
+  icon notification list instead of the top bar, while speed and fire multiplier
+  progress stay in the header. The Race button
   is a rounded black-and-white checkerboard flag with transparent text backing.
-  Speed starts empty and fills over eight half-step upgrades to ×5; fire starts
-  empty and fills over its three doubling upgrades to ×8.
-  Pickup freshness fades gradually in the speed meter without changing held
-  speed; fire drains in real time as its boosts expire and stays full when locked.
-- Enemy projectiles have amber glows; dropped ammo is highlighted in red on
-  the road without notification icons.
+  Speed upgrades in eight half steps to ×5; fire doubles through three upgrades to ×8.
+- Enemy projectiles have amber glows; dropped ammo has a cyan-white road halo
+  and an icon notification.
+- From level 8, selected split sections become REAL tunnels or SCI-FI flyovers;
+  level 15 onward enables all three. Each is a single two-lane carriageway.
+  Tunnels have stone walls and a high ceiling with lights and ventilation fans;
+  repeated wall hits cost 4 points. Flyovers are elevated, railing-free, and fall for 35 points.
+  The camera eases down behind the car before each feature and back out after it.
 - Leaderboard entries include date/time, and initials are requested only for
   qualifying top-10 scores. The menu has a Leaderboard button below Race,
   and cookie removal is a hyperlink below Close, with confirmation.

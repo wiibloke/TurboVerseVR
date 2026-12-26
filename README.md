@@ -1,7 +1,7 @@
 # TURBO VERSE LITE
 
 An original top-down 3D arcade combat racer. This is a first playable
-prototype: ten 180-second levels, with no VR, external services, or paid assets.
+prototype: twenty 180-second levels, with no VR, external services, or paid assets.
 
 ## Play locally
 
@@ -24,12 +24,19 @@ while playing and press Ctrl+C to stop the server.
 Use **CONTROLS** in the HUD to switch layouts. Marked junctions switch between real and sci-fi according to
 whether you drive straight or take the signed branch. Each fixed level takes
 180 seconds (three minutes) at normal speed; acceleration and speed pickups cover it faster.
+At level completion, each second faster than the target awards 10 points; each
+second slower deducts 10. The result counts remaining seconds down and points
+up, and the race timer shows the actual time remaining against the target.
 The game ends at 100% damage; press **RETRY LEVEL** to retry, or **NEXT LEVEL** after completing a
-level. The canvas fills the screen on desktop
+level. Completion docks the result on the left and previews the next course on
+the right in equal halves; select it to continue. Game Over and final campaign
+completion center the result alone. Scores show how many levels were played in that run, even when
+starting from a later unlocked level. The canvas fills the screen on desktop
 and portrait mobile-sized screens. Mobile has a joystick and fire button;
-the steering-wheel Controls icon opens handedness and keyboard settings.
+touch controls are the default, and double-tap zoom is disabled without
+disabling pinch zoom. The steering-wheel Controls icon opens handedness and keyboard settings.
 The trophy icon at the top right opens the leaderboard.
-Click **RACE** to open a level selector and try any of the ten levels.
+Click **RACE** to open a level selector and try any of the twenty levels.
 Damage, speed and fire boosts
 carry between completed campaign levels.
 Press **Escape** during a race to pause and choose Resume or Exit Race.
@@ -50,8 +57,16 @@ branches, start markers and themed scenery to each course.
 Gameplay projects each preview's route into the visible road, including bends,
 split branches and roadside objects.
 Tracks split from level 3, narrow progressively, and wrap over/under from
-level 5; level 10 keeps two lanes per wrapped route. Barriers prevent leaving
+level 5; level 7 onward keeps two lanes per wrapped route. Barriers prevent leaving
 the branch and add damage on contact.
+From level 8, selected split roads become a single two-lane REAL tunnel or
+SCI-FI flyover; from level 15, all three split sections can feature them.
+Tunnels have stone walls and a high stone ceiling, occasional ceiling lights,
+and spaced ventilation fans. Repeated wall hits cost 4 damage points. Flyovers
+are much higher, have no railings, and falling off immediately costs 35 damage
+points; the car falls outward toward the side it leaves. The camera smoothly pans down behind the car before either feature and
+returns afterward. Flyover sections switch to SCI-FI early and keep it through
+the full feature and camera transition.
 
 - Destroy enemy cars: 10 points. Collect a pickup: 50 points. Distance also
   earns points; sustained acceleration increases the scoring rate and braking
@@ -60,22 +75,24 @@ the branch and add damage on contact.
   them are not shown; a brief car flash confirms nonfatal hits, and shots use
   their visible path even around corners.
 - The supplied bullet-fan artwork doubles firepower to 2×, 4× and 8×. The
-  lightning bolt increases speed by 0.5× each pickup, up to 5× in eight upgrades. **+** (cyan) grants a 10-second collision shield.
+  lightning bolt increases speed by 0.5× each pickup, up to 5× in eight upgrades. The cyan shield icon grants five seconds of protection from collisions and enemy fire. Shields appear ahead of enemy-pressure waves, where cars spawn and fire more often.
   **B** (gold) appears on the outer lane at wide points and awards 150 points.
   Fire boosts last 10 seconds each and drop one tier as they expire. Collect at
   least 80% of encountered fire pickups to lock ×8 while you maintain that rate.
   Fire pickups are 30% less frequent across the campaign; ammo drops are also
   reduced by about 30%.
-  The top HUD meters start empty at ×1: speed fills over eight upgrades, and
-  fire fills over its three doubling upgrades. Pickup freshness fades slowly
-  in the speed meter; held speed is unchanged. Fire drains as boosts expire
-  and stays full when locked.
-- The TURBO pickup appears twice per track, only on long straights. It gives a fixed
-  0.7-second, 16× burst with a large rear afterburner, then restores your
-  normal speed upgrades. The pickup and top HUD share the supplied REAL/SCI-FI
-  artwork, and the HUD meter drains until the burst ends before the next corner.
-  Speed, fire and turbo artwork floats above the road ahead of the car and
-  faces the camera; the turbo road icon is twice the size of speed and fire.
+  The top HUD keeps damage, score, and speed/fire multiplier progress; other
+  pickup indicators appear in the icon notification list. On touch screens, the Shoot button mirrors the
+  current bullet spread and shows ×1, ×2, ×4 or ×8; a lock appears at ×8
+  when firepower is held permanently.
+- The TURBO pickup appears once per track on safe map corridors. It ramps
+  into a 16× peak over 3 seconds, then eases back to your normal speed
+  upgrades with a large rear afterburner. The pickup and its notification share
+  the supplied REAL/SCI-FI artwork.
+  Speed, fire, turbo and shield artwork floats above the road ahead of the car and
+  faces the camera; the turbo road icon is only slightly larger than speed and
+  fire. All pickups, including dropped ammo, have a bright cyan-white halo and
+  a ground ring so they stand apart from enemy bullets and missiles.
   Speed and fire timing, pickup lanes and turbo positions vary each run; enemy
   lanes, car types and approach patterns also vary without removing required
   speed upgrades before jumps.
@@ -108,8 +125,10 @@ the branch and add damage on contact.
 - Wide road sections reward risky outer-lane driving with bonus points; steer
   back toward the center before the road narrows. Width changes are visual only;
   there are no widening or narrowing warning signs. The only scheduled powerups
-  are speed (a single lightning bolt), fire (a semicircle of bullets), and
-  turbo on qualifying straights.
+  are speed (a single lightning bolt), fire (a semicircle of bullets), shield
+  ahead of enemy waves, repair (a magic spanner), and turbo on safe straights and gentle corners.
+  Repair pickups remove 50 damage points, down to zero: one per level in levels 1–5,
+  two in levels 6–12, and three in levels 13–20.
 - The default road has four lanes. Enemies can fire from ahead or behind;
   their supplied bullet/missile artwork has amber glows and can be dodged or blocked by a shield.
   Shots travel straight from their launch point instead of bending with the road.
@@ -117,21 +136,40 @@ the branch and add damage on contact.
 - Levels progress from plain road (1), small ×1 jumps (2), ×2 jumps (3),
   ×4 jumps and gravel (4), longer jumps and sharper bends (5), snow and
   possible 360-degree spins (6), then increasingly difficult combinations
-  through level 10. Scores carry across levels. Home on the result screen
+  through level 20. The campaign starts with gentle bends and light traffic;
+  later levels add denser enemy waves and sharper, more intricate routes. Scores carry across levels. Home on the result screen
   returns to the start screen.
 - Cars use rounded procedural bodies, glass cabins and detailed wheels. The
   road and scenery use original procedural textures, softer lighting and
   immediate contact shadows. Procedural reflections, underglow, headlight halos
   and glowing road edges add detail; mobile uses adaptive resolution and shadows.
+  Graphics settings include **Ultra** for high-end desktops; Auto keeps native
+  desktop resolution and caps modern mobile rendering at 1.5×, with softer
+  desktop shadows and 30 Hz shadow updates outside Ultra. Ultra adds
+  denser trees and shrubs without changing the road or gameplay.
+  The player’s paint has a sharper clearcoat, and the road has more visible
+  tire wear and brighter markings. SCI-FI adds illuminated road circuits,
+  localized cyan edge bloom and hover pods; its darker ambient lighting makes
+  neon stand out without a full-screen blur.
   SCI-FI keeps the same car body but hides the wheels; sharp left/right
   reversals have a small, quickly recoverable steering inertia.
   A lower rear-view camera shows a longer road and a horizon about 15% down,
   with a fixed sun; shadows disable automatically on slow hardware.
+- Steering now eases into and out of turns; the car turns toward the road
+  while retaining driver-controlled yaw. In **CONTROLS → STEER ASSIST**, choose
+  **Off** (no correction and stronger corner drift), **Low** (light edge
+  recovery), **Medium** (the default, close to the original handling), or
+  **High** (stronger recovery and less corner drift). The setting is saved
+  in this browser. Assistance yields to intentional steering and does not
+  choose junction branches. Opponents follow their own branch and stay
+  inside road and bridge edges.
+- Turbo ramps up and eases back down around its 16× peak instead of switching
+  instantly; its 3-second boost and normal speed upgrades are preserved.
 - Hold accelerate for a rear afterburner that grows with speed and destroys
   cars in its flame for 10 points.
 - Overall road, enemy and projectile pacing is slowed by 35%, while steering
   remains responsive and pickup spacing preserves progression.
-- The optional TOP 10 leaderboard stores only three initials, scores, level reached, and date/time in a
+- The optional TOP 10 leaderboard stores only three initials, scores, level reached, levels played, and date/time in a
   browser cookie. Codes may use letters and numbers. It asks for consent first; no name, email, tracking, or
   other personal details are stored. Removing cookies or denying consent
   removes access to the leaderboard.
@@ -144,7 +182,9 @@ the branch and add damage on contact.
   appear at the far edge to give more reaction time.
 - Lighting follows each level: mist and rain reduce visibility, golden and
   sunset levels use warm light, and NIGHT RUN is dark with stars, a moon and
-  visible player/enemy headlights that illuminate the road.
+  visible player/enemy headlights that illuminate the road. The player has
+  two straight-ahead headlight beams that do not bend around corners; elevated bridges also activate them
+  when the level lighting is otherwise dim.
 - REAL mode has intermittent left-side lakes and beaches rather than constant
   water, plus bushes, waterside fences and grazing animals. Roadside scenery
   stays clear of the track and split branches.

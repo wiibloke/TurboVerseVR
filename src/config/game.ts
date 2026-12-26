@@ -1,7 +1,8 @@
-import { straightSections, trackCenter, trackFrame } from './tracks.ts';
+import { trackCenter, trackFrame } from './tracks.ts';
 
 export const CONFIG = {
   duration: 180,
+  timeBonusPerSecond: 10,
   roadWidth: 16,
   roadVariation: 1.5,
   roadBend: 4.6,
@@ -22,8 +23,15 @@ export const CONFIG = {
   speedStep: 0.5,
   maxSpeedMultiplier: 5,
   turboMultiplier: 16,
-  turboDuration: 0.7,
-  turboMargin: 1,
+  turboDuration: 3,
+  turboRamp: 0.16,
+  turboRelease: 0.24,
+  turboMargin: 40,
+  turboCornerDrift: 7,
+  turboSafeCurvature: 0.035,
+  turboBriefCurvature: 0.05,
+  turboHazardClearance: 60,
+  turboEndClearance: 20,
   turboAfterburnerLength: 14,
   turboAfterburnerWidth: 2.4,
   brakingSpeed: 13,
@@ -33,11 +41,18 @@ export const CONFIG = {
   steerSpeed: 11,
   steerResponse: 10,
   sciFiSteerReversal: 6,
+  steerAcceleration: 75,
+  steerRelease: 85,
+  steerAssistResponse: 7,
   cornerDrift: 6,
   enemySpawn: 1.65,
+  enemyPool: 18,
+  enemyProjectilePool: 48,
   enemyMinSpeed: 18,
   enemyMaxSpeed: 30,
   enemyLateralSpeed: 2.8,
+  enemySteerResponse: 5,
+  enemyRoadMargin: 1.6,
   enemyFireCooldown: 3,
   enemyProjectileSpeed: 34,
   enemyMissileSpeed: 12,
@@ -61,6 +76,13 @@ export const CONFIG = {
   pickupCollectionWindow: 2.3,
   offRoadMargin: 0.8,
   crashMargin: 1,
+  flyoverDamage: 35,
+  flyoverFallDuration: 0.9,
+  flyoverFallDrift: 7,
+  tunnelWallDamage: 4,
+  tunnelWallCooldown: 0.4,
+  tunnelHeight: 9,
+  featureCameraLead: 200,
   offRoadSteering: 0.42,
   offRoadDrift: 2.4,
   respawnDuration: 0.8,
@@ -73,7 +95,8 @@ export const CONFIG = {
   jumpAirFactor: 0.75,
   jumpFallDuration: 1.2,
   roadPatchDuration: 4.25,
-  shieldDuration: 10,
+  shieldDuration: 5,
+  healthRepair: 50,
   distanceScore: 3,
   accelerationScoreRate: 0.18,
   accelerationScoreCap: 1.2,
@@ -99,7 +122,7 @@ export type Terrain = 'grass' | 'sand' | 'gravel' | 'snow';
 export type Lighting =
   'day' | 'overcast' | 'mist' | 'rain' | 'golden' | 'sunset' | 'night' | 'dusk';
 
-export const LEVEL_THEMES = [
+const EARLY_LEVEL_THEMES = [
   {
     name: 'FROST FOREST',
     weather: 'snow',
@@ -272,6 +295,111 @@ export const LEVEL_THEMES = [
   },
 ] as const;
 
+export const LEVEL_THEMES = [
+  ...EARLY_LEVEL_THEMES,
+  {
+    ...EARLY_LEVEL_THEMES[4],
+    name: 'AMBER RIDGE',
+    sky: 0x725445,
+    hill: 0xa06d48,
+    ground: 0x7b6944,
+    tree: 0xb77738,
+  },
+  {
+    ...EARLY_LEVEL_THEMES[7],
+    name: 'BLUE HOUR',
+    lighting: 'dusk',
+    sky: 0x132b55,
+    horizon: 0x5e83b3,
+    ground: 0x334c60,
+    hill: 0x52677e,
+    water: 0x428cba,
+  },
+  {
+    ...EARLY_LEVEL_THEMES[5],
+    name: 'FROZEN PASS',
+    sky: 0x244c73,
+    horizon: 0x9acde5,
+    ground: 0x6c91a6,
+    hill: 0x8faec6,
+    tree: 0x327d9b,
+  },
+  {
+    ...EARLY_LEVEL_THEMES[6],
+    name: 'DESERT STORM',
+    weather: 'heat',
+    lighting: 'mist',
+    sky: 0x8c6458,
+    horizon: 0xe4a97d,
+    ground: 0x957457,
+    hill: 0xae8061,
+    sand: 0xf2c58b,
+  },
+  {
+    ...EARLY_LEVEL_THEMES[2],
+    name: 'EMERALD CANOPY',
+    weather: 'clear',
+    lighting: 'day',
+    sky: 0x245e67,
+    ground: 0x286d49,
+    hill: 0x3e855f,
+    tree: 0x23a765,
+    water: 0x32c6ba,
+  },
+  {
+    ...EARLY_LEVEL_THEMES[7],
+    name: 'MIDNIGHT CITY',
+    sky: 0x070e2b,
+    horizon: 0x28477c,
+    ground: 0x263b55,
+    hill: 0x3d4e73,
+    tree: 0x276e87,
+    water: 0x2c9acb,
+  },
+  {
+    ...EARLY_LEVEL_THEMES[8],
+    name: 'ASHEN VALLEY',
+    lighting: 'overcast',
+    sky: 0x414b65,
+    horizon: 0x9b9fb6,
+    ground: 0x595c63,
+    hill: 0x777c87,
+    tree: 0x4b6670,
+  },
+  {
+    ...EARLY_LEVEL_THEMES[6],
+    name: 'CRIMSON DUNES',
+    lighting: 'sunset',
+    sky: 0x663d67,
+    horizon: 0xff956d,
+    ground: 0x89554d,
+    hill: 0xaa625a,
+    sand: 0xf49b70,
+  },
+  {
+    ...EARLY_LEVEL_THEMES[1],
+    name: 'STORM FRONT',
+    weather: 'rain',
+    lighting: 'rain',
+    sky: 0x183b57,
+    horizon: 0x79a8c4,
+    ground: 0x31535f,
+    hill: 0x456c7d,
+    tree: 0x236c70,
+  },
+  {
+    ...EARLY_LEVEL_THEMES[9],
+    name: 'NEON HORIZON',
+    lighting: 'dusk',
+    sky: 0x28305b,
+    horizon: 0xff9d8e,
+    ground: 0x3b5268,
+    hill: 0x5b6283,
+    tree: 0x2d9b87,
+    water: 0x43d6e3,
+  },
+] as const;
+
 export type LevelTheme = (typeof LEVEL_THEMES)[number];
 
 export const JUMPS = [
@@ -338,8 +466,8 @@ const LEVEL_LAYOUTS: LevelDefinition[] = [
   {
     id: 1,
     name: 'OPEN ROAD',
-    bend: 0.7,
-    enemyFactor: 1,
+    bend: 0.35,
+    enemyFactor: 0.65,
     jumps: [],
     gravel: [],
     snow: [],
@@ -347,8 +475,8 @@ const LEVEL_LAYOUTS: LevelDefinition[] = [
   {
     id: 2,
     name: 'FIRST FLIGHT',
-    bend: 0.9,
-    enemyFactor: 1,
+    bend: 0.5,
+    enemyFactor: 0.75,
     jumps: [
       { time: 35, required: 1, length: 18 },
       { time: 68, required: 1, length: 22 },
@@ -359,8 +487,8 @@ const LEVEL_LAYOUTS: LevelDefinition[] = [
   {
     id: 3,
     name: 'LIFT OFF',
-    bend: 1,
-    enemyFactor: 1.05,
+    bend: 0.65,
+    enemyFactor: 0.85,
     jumps: [
       { time: 28, required: 2, length: 28 },
       { time: 55, required: 2, length: 32 },
@@ -372,8 +500,8 @@ const LEVEL_LAYOUTS: LevelDefinition[] = [
   {
     id: 4,
     name: 'GRAVEL RUN',
-    bend: 1.1,
-    enemyFactor: 1.1,
+    bend: 0.8,
+    enemyFactor: 0.95,
     jumps: [
       { time: 30, required: 4, length: 38 },
       { time: 65, required: 4, length: 42 },
@@ -384,8 +512,8 @@ const LEVEL_LAYOUTS: LevelDefinition[] = [
   {
     id: 5,
     name: 'LONG HAUL',
-    bend: 1.4,
-    enemyFactor: 1.15,
+    bend: 0.95,
+    enemyFactor: 1.05,
     jumps: [
       { time: 25, required: 4, length: 56 },
       { time: 55, required: 4, length: 60 },
@@ -397,8 +525,8 @@ const LEVEL_LAYOUTS: LevelDefinition[] = [
   {
     id: 6,
     name: 'WHITEOUT',
-    bend: 1.4,
-    enemyFactor: 1.2,
+    bend: 1.1,
+    enemyFactor: 1.15,
     jumps: [
       { time: 25, required: 4, length: 56 },
       { time: 55, required: 4, length: 60 },
@@ -410,7 +538,7 @@ const LEVEL_LAYOUTS: LevelDefinition[] = [
   {
     id: 7,
     name: 'CROSSWIND',
-    bend: 1.55,
+    bend: 1.25,
     enemyFactor: 1.25,
     jumps: [
       { time: 22, required: 4, length: 60 },
@@ -423,8 +551,8 @@ const LEVEL_LAYOUTS: LevelDefinition[] = [
   {
     id: 8,
     name: 'NIGHT RUN',
-    bend: 1.65,
-    enemyFactor: 1.3,
+    bend: 1.4,
+    enemyFactor: 1.35,
     jumps: [
       { time: 20, required: 4, length: 64 },
       { time: 45, required: 4, length: 68 },
@@ -436,8 +564,8 @@ const LEVEL_LAYOUTS: LevelDefinition[] = [
   {
     id: 9,
     name: 'FINAL APPROACH',
-    bend: 1.75,
-    enemyFactor: 1.35,
+    bend: 1.6,
+    enemyFactor: 1.45,
     jumps: [
       { time: 18, required: 4, length: 68 },
       { time: 40, required: 4, length: 72 },
@@ -449,9 +577,9 @@ const LEVEL_LAYOUTS: LevelDefinition[] = [
   },
   {
     id: 10,
-    name: 'TURBO FINISH',
-    bend: 1.85,
-    enemyFactor: 1.8,
+    name: 'TURBO RUN',
+    bend: 1.8,
+    enemyFactor: 1.55,
     jumps: [
       { time: 16, required: 4, length: 72 },
       { time: 36, required: 4, length: 76 },
@@ -459,6 +587,146 @@ const LEVEL_LAYOUTS: LevelDefinition[] = [
       { time: 76, required: 4, length: 80 },
     ],
     gravel: [12, 32, 52, 72],
+    snow: [22, 44, 66, 84],
+  },
+  {
+    id: 11,
+    name: 'AMBER SWITCHBACK',
+    bend: 1.95,
+    enemyFactor: 1.65,
+    jumps: [
+      { time: 18, required: 4, length: 76 },
+      { time: 40, required: 4, length: 80 },
+      { time: 62, required: 4, length: 80 },
+      { time: 80, required: 4, length: 84 },
+    ],
+    gravel: [12, 34, 56, 76],
+    snow: [],
+  },
+  {
+    id: 12,
+    name: 'BLUE HOUR',
+    bend: 2.05,
+    enemyFactor: 1.75,
+    jumps: [
+      { time: 18, required: 4, length: 80 },
+      { time: 39, required: 4, length: 80 },
+      { time: 61, required: 4, length: 84 },
+      { time: 80, required: 4, length: 84 },
+    ],
+    gravel: [12, 34, 56, 76],
+    snow: [],
+  },
+  {
+    id: 13,
+    name: 'FROZEN SWITCHES',
+    bend: 2.15,
+    enemyFactor: 1.85,
+    jumps: [
+      { time: 17, required: 4, length: 80 },
+      { time: 38, required: 4, length: 84 },
+      { time: 60, required: 4, length: 84 },
+      { time: 79, required: 4, length: 88 },
+    ],
+    gravel: [12, 34, 56, 76],
+    snow: [22, 44, 66, 84],
+  },
+  {
+    id: 14,
+    name: 'DUST DEVIL',
+    bend: 2.25,
+    enemyFactor: 1.95,
+    jumps: [
+      { time: 17, required: 4, length: 84 },
+      { time: 38, required: 4, length: 84 },
+      { time: 59, required: 4, length: 88 },
+      { time: 79, required: 4, length: 88 },
+    ],
+    gravel: [12, 34, 56, 76],
+    snow: [],
+  },
+  {
+    id: 15,
+    name: 'CANOPY RUSH',
+    bend: 2.35,
+    enemyFactor: 2.05,
+    jumps: [
+      { time: 16, required: 4, length: 84 },
+      { time: 37, required: 4, length: 88 },
+      { time: 58, required: 4, length: 88 },
+      { time: 78, required: 4, length: 92 },
+    ],
+    gravel: [12, 34, 56, 76],
+    snow: [],
+  },
+  {
+    id: 16,
+    name: 'MIDNIGHT BLITZ',
+    bend: 2.45,
+    enemyFactor: 2.15,
+    jumps: [
+      { time: 16, required: 4, length: 88 },
+      { time: 37, required: 4, length: 88 },
+      { time: 58, required: 4, length: 92 },
+      { time: 78, required: 4, length: 92 },
+    ],
+    gravel: [12, 34, 56, 76],
+    snow: [],
+  },
+  {
+    id: 17,
+    name: 'ASHEN CIRCUIT',
+    bend: 2.55,
+    enemyFactor: 2.25,
+    jumps: [
+      { time: 15, required: 4, length: 88 },
+      { time: 36, required: 4, length: 92 },
+      { time: 57, required: 4, length: 92 },
+      { time: 77, required: 4, length: 96 },
+    ],
+    gravel: [12, 34, 56, 76],
+    snow: [22, 44, 66, 84],
+  },
+  {
+    id: 18,
+    name: 'CRIMSON GAUNTLET',
+    bend: 2.65,
+    enemyFactor: 2.35,
+    jumps: [
+      { time: 15, required: 4, length: 92 },
+      { time: 36, required: 4, length: 92 },
+      { time: 57, required: 4, length: 96 },
+      { time: 77, required: 4, length: 96 },
+    ],
+    gravel: [12, 34, 56, 76],
+    snow: [],
+  },
+  {
+    id: 19,
+    name: 'STORM CHASER',
+    bend: 2.75,
+    enemyFactor: 2.45,
+    jumps: [
+      { time: 14, required: 4, length: 92 },
+      { time: 35, required: 4, length: 96 },
+      { time: 56, required: 4, length: 96 },
+      { time: 76, required: 4, length: 100 },
+    ],
+    gravel: [12, 34, 56, 76],
+    snow: [22, 44, 66, 84],
+  },
+  {
+    id: 20,
+    name: 'FINAL HORIZON',
+    bend: 2.85,
+    enemyFactor: 2.55,
+    jumps: [
+      { time: 14, required: 4, length: 96 },
+      { time: 35, required: 4, length: 96 },
+      { time: 56, required: 4, length: 100 },
+      { time: 76, required: 4, length: 100 },
+    ],
+    gravel: [12, 34, 56, 76],
     snow: [22, 44, 66, 84],
   },
 ];
@@ -583,10 +851,16 @@ export type Environment = 'real' | 'sci-fi';
 export type Layout = 'arrows' | 'qaop';
 export type GameStatus = 'ready' | 'playing' | 'over' | 'complete';
 export type PickupKind =
-  'speed' | 'fire' | 'shield' | 'bonus' | 'ammo' | 'turbo';
+  'speed' | 'fire' | 'shield' | 'health' | 'bonus' | 'ammo' | 'turbo';
 export type EnemyAmmoKind = 'bullet' | 'missile' | 'mine';
 export function enemyAmmoKind(variant: number): EnemyAmmoKind {
   return (['bullet', 'missile', 'mine'] as const)[variant % 3] ?? 'bullet';
+}
+export function enemyLimit(level: number): number {
+  return Math.min(CONFIG.enemyPool, 3 + Math.max(1, level));
+}
+export function healthPickupCount(level: number): number {
+  return level <= 5 ? 1 : level <= 12 ? 2 : 3;
 }
 export type ObstacleKind = 'hay' | 'signal' | 'sign';
 export interface RoadObstacle {
@@ -602,6 +876,78 @@ export interface SplitZone {
   length: number;
   lanes: number;
   wrap: boolean;
+}
+
+export type RoadFeatureKind = 'tunnel' | 'flyover';
+
+export function featureWorld(
+  level: number,
+  zone: number,
+): Environment | undefined {
+  const count = level >= 15 ? 3 : level >= 8 ? 2 : 0;
+  if (zone < 1 || zone > count) return undefined;
+  return zone === 2 || (zone === 3 && level % 2 === 1) ? 'sci-fi' : 'real';
+}
+
+export function featureKind(
+  level: number,
+  zone: number,
+  environment: Environment,
+): RoadFeatureKind | undefined {
+  if (featureWorld(level, zone) !== environment) return undefined;
+  return environment === 'sci-fi' ? 'flyover' : 'tunnel';
+}
+
+export function scheduledFeature(
+  world: number,
+  level: number,
+): { zone: SplitZone; environment: Environment } | undefined {
+  const zone = splitSchedule(level).find(
+    (item) =>
+      world >= item.at - CONFIG.featureCameraLead &&
+      world <= item.at + item.length + CONFIG.featureCameraLead &&
+      !!featureWorld(level, item.id),
+  );
+  if (!zone) return undefined;
+  const environment = featureWorld(level, zone.id);
+  return environment ? { zone, environment } : undefined;
+}
+
+export function roadFeature(
+  world: number,
+  level: number,
+  environment: Environment,
+): { kind: RoadFeatureKind; zone: SplitZone; core: boolean } | undefined {
+  const zone = splitSchedule(level).find(
+    (item) =>
+      world >= item.at - CONFIG.featureCameraLead &&
+      world <= item.at + item.length + CONFIG.featureCameraLead &&
+      !!featureKind(level, item.id, environment),
+  );
+  if (!zone) return undefined;
+  const kind = featureKind(level, zone.id, environment);
+  return kind
+    ? { kind, zone, core: world >= zone.at && world <= zone.at + zone.length }
+    : undefined;
+}
+
+export function featureCameraBlend(
+  world: number,
+  level: number,
+  environment: Environment,
+): number {
+  const feature = roadFeature(world, level, environment);
+  if (!feature) return 0;
+  const start = feature.zone.at - CONFIG.featureCameraLead;
+  const end = feature.zone.at + feature.zone.length + CONFIG.featureCameraLead;
+  const t =
+    world < feature.zone.at - 20
+      ? (world - start) / (CONFIG.featureCameraLead - 20)
+      : world > feature.zone.at + feature.zone.length + 20
+        ? (end - world) / (CONFIG.featureCameraLead - 20)
+        : 1;
+  const blend = Math.min(1, Math.max(0, t));
+  return blend * blend * (3 - 2 * blend);
 }
 
 export function splitSchedule(level: number): SplitZone[] {
@@ -695,6 +1041,7 @@ export function splitProfile(
   world: number,
   level: number,
   side: number,
+  environment: Environment = 'real',
 ): {
   active: boolean;
   blend: number;
@@ -719,14 +1066,33 @@ export function splitProfile(
   const smooth = blend * blend * (3 - 2 * blend);
   const progress = Math.min(1, Math.max(0, (world - zone.at) / zone.length));
   const separation = zone.lanes * 2 + 2;
-  const offset =
-    side * separation * (zone.wrap ? Math.cos(progress * Math.PI) : 1) * smooth;
+  const special = !!featureWorld(level, zone.id);
+  const offset = special
+    ? 0
+    : side *
+      separation *
+      (zone.wrap ? Math.cos(progress * Math.PI) : 1) *
+      smooth;
   const height =
     2 * smooth +
-    (zone.wrap
-      ? side * Math.sin(progress * Math.PI) * (level - 4) * 0.8 * smooth
+    (zone.wrap && !special
+      ? side *
+        Math.sin(progress * Math.PI) *
+        Math.min(8, level - 4) *
+        0.8 *
+        smooth
       : 0);
-  return { active: true, blend: smooth, offset, height, lanes: zone.lanes };
+  const flyover =
+    featureKind(level, zone.id, environment) === 'flyover'
+      ? (12 + Math.min(8, level - 8) * 0.8) * smooth
+      : 0;
+  return {
+    active: true,
+    blend: smooth,
+    offset,
+    height: height + flyover,
+    lanes: zone.lanes,
+  };
 }
 
 export function splitHeading(
@@ -744,10 +1110,19 @@ export function splitHeading(
 export function junctionSchedule(level: number): Junction[] {
   const cached = junctionSchedules.get(level);
   if (cached) return cached;
-  const safe = (at: number) =>
+  const safe = (at: number, branch: Environment) =>
     at >= 120 &&
     at <= RACE_DISTANCE - 80 &&
     !splitProfile(at, level, 1).active &&
+    !(
+      branch === 'real' &&
+      splitSchedule(level).some(
+        (zone) =>
+          !!featureKind(level, zone.id, 'sci-fi') &&
+          at > zone.at + zone.length + SPLIT_TRANSITION &&
+          at < zone.at + zone.length + CONFIG.featureCameraLead,
+      )
+    ) &&
     !(LEVELS[level - 1]?.jumps ?? []).some(
       (jump) =>
         at >= jump.time * RACE_PACE - 45 &&
@@ -756,7 +1131,7 @@ export function junctionSchedule(level: number): Junction[] {
   const scheduled: Junction[] = [];
   for (const junction of JUNCTIONS) {
     const previous = scheduled.at(-1)?.at ?? 0;
-    if (safe(junction.at) && junction.at - previous >= 120) {
+    if (safe(junction.at, junction.branch) && junction.at - previous >= 120) {
       scheduled.push({ ...junction });
       continue;
     }
@@ -766,7 +1141,7 @@ export function junctionSchedule(level: number): Junction[] {
       at <= RACE_DISTANCE - 80;
       at++
     ) {
-      if (!safe(at)) continue;
+      if (!safe(at, junction.branch)) continue;
       if (
         closest === undefined ||
         Math.abs(at - junction.at) < Math.abs(closest - junction.at)
@@ -900,6 +1275,12 @@ export function splitRibbonGeometry(
   const track = splitProfile(world, level, side);
   const base = roadWidth(world) / 2;
   const width = base * (1 - track.blend) + fullWidth * track.blend;
+  const zone = splitSchedule(level).find(
+    (item) =>
+      world >= item.at - SPLIT_TRANSITION &&
+      world <= item.at + item.length + SPLIT_TRANSITION,
+  );
+  if (zone && featureWorld(level, zone.id)) return { width, offset: 0 };
   const direction = track.offset === 0 ? side : Math.sign(track.offset);
   const offset =
     track.offset + direction * (base - width / 2) * (1 - track.blend);
@@ -934,6 +1315,50 @@ export function roadsideClear(
     return false;
   return !junctionSchedule(level).some(
     (junction) => junction.side === side && Math.abs(junction.at - world) < 18,
+  );
+}
+
+const enemyPressureSchedules = new Map<
+  number,
+  { start: number; peak: number; end: number }[]
+>();
+
+export function enemyPressureSchedule(
+  level: number,
+): { start: number; peak: number; end: number }[] {
+  const cached = enemyPressureSchedules.get(level);
+  if (cached) return cached;
+  const targets = level >= 6 ? [42, 94, 142] : [42, 112];
+  const hazards = [
+    ...levelJumpSchedule(level).map((jump) => jump.time ?? 0),
+    ...junctionSchedule(level).map((junction) => junction.at / RACE_PACE),
+  ];
+  const windows = targets.map((target) => {
+    const candidates = Array.from(
+      { length: 13 },
+      (_, index) => target - 12 + index * 2,
+    );
+    const peak = candidates.sort((a, b) => {
+      const score = (time: number) =>
+        hazards.reduce(
+          (total, hazard) =>
+            total + Math.max(0, 9 - Math.abs(hazard - time)) ** 2,
+          0,
+        ) +
+        Math.abs(time - target) * 0.15;
+      return score(a) - score(b);
+    })[0]!;
+    return { start: peak - 8, peak, end: peak + 8 };
+  });
+  enemyPressureSchedules.set(level, windows);
+  return windows;
+}
+
+export function enemyPressureAt(level: number, elapsed: number): number {
+  return enemyPressureSchedule(level).reduce(
+    (pressure, window) =>
+      Math.max(pressure, Math.max(0, 1 - Math.abs(elapsed - window.peak) / 8)),
+    0,
   );
 }
 
@@ -978,6 +1403,21 @@ export function pickupSchedule(
         kind: 'speed',
       });
   }
+  for (const window of enemyPressureSchedule(level.id)) {
+    const desired = window.peak - 5.5;
+    const candidates = [2, 1.5, 1, 0.5, 0, -0.5, -1, -1.5, -2]
+      .map((offset) => desired + offset)
+      .filter(
+        (candidate) =>
+          candidate >= window.peak - 7.5 && candidate <= window.peak - 3.5,
+      );
+    const time =
+      candidates.find(
+        (candidate) =>
+          !schedule.some((item) => Math.abs(item.time - candidate) < 1.5),
+      ) ?? desired;
+    schedule.push({ time, kind: 'shield' });
+  }
   const extras: [number, PickupKind][] = [[14 * LEVEL_TIME_SCALE, 'fire']];
   if (level.id % 3 === 1) extras.push([55 * LEVEL_TIME_SCALE, 'fire']);
   for (const [time, kind] of extras) {
@@ -985,6 +1425,45 @@ export function pickupSchedule(
     while (schedule.some((item) => Math.abs(item.time - slot) < 1.5))
       slot += 1.5;
     schedule.push({ time: Math.min(CONFIG.duration - 5, slot), kind });
+  }
+  const healthTargets =
+    healthPickupCount(level.id) === 1
+      ? [75]
+      : healthPickupCount(level.id) === 2
+        ? [65, 130]
+        : [55, 105, 155];
+  const hazards = [
+    ...level.jumps.map((jump) => jump.time),
+    ...junctionSchedule(level.id).map((junction) => junction.at / RACE_PACE),
+  ];
+  for (const target of healthTargets) {
+    const desired = target + jitter(4);
+    const candidates = Array.from(
+      { length: 15 },
+      (_, index) => target - 14 + index * 2,
+    );
+    candidates.sort((a, b) => {
+      const score = (time: number) =>
+        hazards.reduce(
+          (total, hazard) =>
+            total + Math.max(0, 8 - Math.abs(hazard - time)) ** 2,
+          0,
+        ) +
+        schedule.reduce(
+          (total, item) =>
+            total + Math.max(0, 3 - Math.abs(item.time - time)) ** 2,
+          0,
+        ) +
+        Math.abs(time - desired) * 0.15;
+      return score(a) - score(b);
+    });
+    const time =
+      candidates.find(
+        (candidate) =>
+          !schedule.some((item) => Math.abs(item.time - candidate) < 2) &&
+          !hazards.some((hazard) => Math.abs(hazard - candidate) < 4),
+      ) ?? desired;
+    schedule.push({ time, kind: 'health' });
   }
   return schedule.sort((a, b) => a.time - b.time);
 }
@@ -998,14 +1477,18 @@ export function turboSchedule(
     CONFIG.turboMultiplier *
     CONFIG.worldPace *
     CONFIG.turboDuration;
+  const hazards = [
+    ...junctionSchedule(level).map((junction) => ({
+      at: junction.at,
+      weight: 1,
+    })),
+    ...levelJumpSchedule(level).map((jump) => ({ at: jump.at, weight: 3 })),
+  ];
   const clear = (at: number, end: number): boolean =>
-    !junctionSchedule(level).some(
-      (junction) => junction.at >= at - 10 && junction.at <= end + 10,
-    ) &&
-    !(LEVELS[level - 1]?.jumps ?? []).some(
-      (jump) =>
-        jump.time * RACE_PACE + jump.length >= at - 10 &&
-        jump.time * RACE_PACE <= end + 10,
+    hazards.every(
+      (hazard) =>
+        Math.abs(hazard.at - at) >= CONFIG.turboHazardClearance &&
+        Math.abs(hazard.at - end) >= CONFIG.turboEndClearance,
     );
   const splitPenalty = (at: number, end: number): number =>
     splitSchedule(level).reduce((penalty, zone) => {
@@ -1020,8 +1503,8 @@ export function turboSchedule(
       );
       return penalty + before + after;
     }, 0);
-  const sections = straightSections(level, RACE_DISTANCE)
-    .map((section) => {
+  const candidates = turboCorridors(level)
+    .flatMap((section) => {
       const candidates: {
         at: number;
         end: number;
@@ -1043,47 +1526,91 @@ export function turboSchedule(
             at,
             end: section.end,
             time: (at - CONFIG.pickupSpawnLead) / RACE_PACE,
-            penalty: splitPenalty(at, end),
+            penalty:
+              splitPenalty(at, end) +
+              hazards.reduce(
+                (total, hazard) =>
+                  total +
+                  (hazard.at > at + CONFIG.turboHazardClearance &&
+                  hazard.at < end - CONFIG.turboEndClearance
+                    ? hazard.weight * 8
+                    : 0),
+                0,
+              ) +
+              turboCurvatureSamples(level)
+                .filter((sample) => sample.world >= at && sample.world <= end)
+                .reduce(
+                  (total, sample) =>
+                    total + Math.max(0, sample.curvature - 0.015) * 100,
+                  0,
+                ),
           });
       }
-      return candidates.sort((a, b) => a.penalty - b.penalty || a.at - b.at);
+      return candidates;
     })
-    .filter((candidates) => candidates.length > 0);
-  const choose = (candidates: (typeof sections)[number]) => {
-    const minimum = candidates[0]!.penalty;
-    const preferred = candidates.filter((item) => item.penalty === minimum);
-    return preferred[
+    .sort((a, b) => a.at - b.at);
+  const early = candidates.filter(
+    (candidate) => candidate.at <= RACE_DISTANCE / 2,
+  );
+  const choices = early.length ? early : candidates;
+  choices.sort((a, b) => a.penalty - b.penalty || a.at - b.at);
+  const best = choices[0]?.penalty;
+  const preferred = choices
+    .filter((candidate) => candidate.penalty <= (best ?? Infinity) + 8)
+    .slice(0, 24);
+  const pickup =
+    preferred[
       Math.min(preferred.length - 1, Math.floor(random() * preferred.length))
-    ]!;
-  };
-  const first = sections[0] ? choose(sections[0]) : undefined;
-  if (!first) return [];
-  const eligible = sections
-    .map((candidates) =>
-      candidates.filter((candidate) => candidate.at - first.at >= 300),
-    )
-    .filter((candidates) => candidates.length > 0);
-  const minimum = Math.min(
-    ...eligible.map((candidates) => candidates[0]!.penalty),
-  );
-  const preferred = eligible.filter(
-    (candidates) => candidates[0]!.penalty === minimum,
-  );
-  const second = preferred.length
-    ? choose(
-        preferred[
-          Math.min(
-            preferred.length - 1,
-            Math.floor(random() * preferred.length),
-          )
-        ]!,
-      )
-    : undefined;
-  return [first, ...(second ? [second] : [])].map(({ at, end, time }) => ({
-    at,
-    end,
-    time,
-  }));
+    ];
+  return pickup ? [{ at: pickup.at, end: pickup.end, time: pickup.time }] : [];
+}
+
+const turboCurvatureCache = new Map<
+  number,
+  { world: number; curvature: number }[]
+>();
+
+function turboCurvatureSamples(
+  level: number,
+): { world: number; curvature: number }[] {
+  const cached = turboCurvatureCache.get(level);
+  if (cached) return cached;
+  const samples: { world: number; curvature: number }[] = [];
+  for (let world = 0; world <= RACE_DISTANCE; world += 8)
+    samples.push({ world, curvature: Math.abs(roadCurvature(world, level)) });
+  turboCurvatureCache.set(level, samples);
+  return samples;
+}
+
+export function turboCorridors(
+  level: number,
+): { start: number; end: number }[] {
+  const samples = turboCurvatureSamples(level);
+  const corridors: { start: number; end: number }[] = [];
+  let start = 0;
+  for (let index = 0; index < samples.length;) {
+    if (samples[index]!.curvature <= CONFIG.turboSafeCurvature) {
+      index++;
+      continue;
+    }
+    const first = index;
+    let maximum = 0;
+    while (
+      index < samples.length &&
+      samples[index]!.curvature > CONFIG.turboSafeCurvature
+    ) {
+      maximum = Math.max(maximum, samples[index]!.curvature);
+      index++;
+    }
+    const length = (index - first) * 8;
+    if (length <= 24 && maximum <= CONFIG.turboBriefCurvature) continue;
+    const end = samples[first]!.world;
+    if (end - start >= 120) corridors.push({ start, end });
+    start = samples[index]?.world ?? RACE_DISTANCE;
+  }
+  if (RACE_DISTANCE - start >= 120)
+    corridors.push({ start, end: RACE_DISTANCE });
+  return corridors;
 }
 export type GameEvent =
   | 'shoot'

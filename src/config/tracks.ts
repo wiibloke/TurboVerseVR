@@ -2,36 +2,31 @@ type Point = readonly [number, number];
 
 const layouts: readonly (readonly Point[])[] = [
   [
-    [14, 18],
-    [46, 18],
-    [54, 26],
-    [54, 38],
-    [46, 46],
-    [14, 46],
-    [6, 38],
-    [6, 26],
-  ],
-  [
     [12, 18],
-    [34, 18],
-    [38, 22],
-    [44, 18],
-    [54, 26],
-    [52, 40],
-    [42, 46],
-    [16, 46],
-    [6, 36],
-    [6, 26],
+    [46, 18],
+    [54, 30],
+    [46, 42],
+    [14, 42],
+    [6, 30],
   ],
   [
     [12, 16],
     [40, 16],
-    [48, 22],
-    [54, 22],
-    [56, 34],
-    [48, 44],
-    [34, 46],
-    [24, 40],
+    [52, 24],
+    [54, 36],
+    [42, 44],
+    [14, 44],
+    [6, 34],
+    [6, 24],
+  ],
+  [
+    [12, 16],
+    [34, 16],
+    [46, 20],
+    [54, 28],
+    [52, 38],
+    [42, 44],
+    [26, 42],
     [14, 44],
     [6, 34],
     [6, 24],
@@ -132,8 +127,165 @@ const layouts: readonly (readonly Point[])[] = [
     [22, 46],
     [12, 42],
     [6, 32],
-    [8, 22],
-    [18, 22],
+    [8, 20],
+  ],
+  [
+    [10, 14],
+    [44, 14],
+    [54, 22],
+    [50, 28],
+    [56, 36],
+    [46, 42],
+    [38, 36],
+    [30, 44],
+    [20, 40],
+    [12, 46],
+    [6, 34],
+    [10, 26],
+    [6, 20],
+  ],
+  [
+    [10, 14],
+    [42, 14],
+    [50, 20],
+    [56, 28],
+    [52, 36],
+    [44, 42],
+    [36, 34],
+    [28, 42],
+    [20, 38],
+    [12, 46],
+    [6, 36],
+    [10, 28],
+    [6, 20],
+  ],
+  [
+    [10, 14],
+    [40, 14],
+    [48, 20],
+    [56, 18],
+    [54, 28],
+    [48, 34],
+    [56, 40],
+    [44, 46],
+    [34, 38],
+    [26, 44],
+    [16, 40],
+    [8, 46],
+    [6, 34],
+    [10, 26],
+  ],
+  [
+    [10, 14],
+    [38, 14],
+    [46, 20],
+    [54, 16],
+    [56, 26],
+    [50, 32],
+    [56, 40],
+    [44, 44],
+    [36, 36],
+    [28, 44],
+    [18, 40],
+    [10, 46],
+    [6, 34],
+    [10, 26],
+  ],
+  [
+    [10, 14],
+    [44, 14],
+    [52, 18],
+    [56, 24],
+    [56, 34],
+    [52, 40],
+    [44, 44],
+    [36, 38],
+    [28, 44],
+    [20, 38],
+    [12, 44],
+    [6, 34],
+    [10, 26],
+    [6, 18],
+  ],
+  [
+    [10, 14],
+    [44, 14],
+    [52, 18],
+    [56, 24],
+    [56, 34],
+    [52, 40],
+    [44, 44],
+    [36, 40],
+    [28, 44],
+    [20, 36],
+    [12, 44],
+    [6, 34],
+    [10, 26],
+    [6, 18],
+  ],
+  [
+    [10, 14],
+    [44, 14],
+    [52, 18],
+    [56, 24],
+    [56, 34],
+    [52, 40],
+    [44, 44],
+    [36, 38],
+    [28, 46],
+    [20, 38],
+    [12, 44],
+    [6, 34],
+    [10, 26],
+    [6, 18],
+  ],
+  [
+    [10, 14],
+    [44, 14],
+    [52, 18],
+    [56, 24],
+    [56, 34],
+    [52, 40],
+    [44, 44],
+    [36, 42],
+    [28, 36],
+    [20, 44],
+    [12, 38],
+    [6, 34],
+    [10, 26],
+    [6, 18],
+  ],
+  [
+    [10, 14],
+    [44, 14],
+    [52, 18],
+    [56, 24],
+    [56, 34],
+    [52, 40],
+    [44, 44],
+    [36, 38],
+    [28, 44],
+    [20, 36],
+    [12, 44],
+    [6, 34],
+    [10, 26],
+    [6, 18],
+  ],
+  [
+    [10, 14],
+    [44, 14],
+    [52, 18],
+    [56, 24],
+    [56, 34],
+    [52, 40],
+    [44, 44],
+    [36, 46],
+    [28, 36],
+    [20, 44],
+    [12, 36],
+    [6, 34],
+    [10, 24],
+    [6, 18],
   ],
 ];
 
@@ -144,6 +296,12 @@ function pointAt(from: Point, to: Point, amount: number): Point {
   ];
 }
 
+const trackLayouts = layouts.map((points) => {
+  const first = points[0]!;
+  const second = points[1]!;
+  return [pointAt(first, second, 0.25), ...points.slice(1), first];
+});
+
 function quadratic(a: Point, b: Point, c: Point, t: number): Point {
   const u = 1 - t;
   return [
@@ -152,15 +310,24 @@ function quadratic(a: Point, b: Point, c: Point, t: number): Point {
   ];
 }
 
+function cornerRound(level: number): number {
+  return level <= 3
+    ? 0.24
+    : level <= 10
+      ? 0.18
+      : Math.max(0.07, 0.18 - (level - 10) * 0.011);
+}
+
 export function trackPath(level: number): string {
-  const points = layouts[level - 1] ?? layouts[0]!;
+  const points = trackLayouts[level - 1] ?? trackLayouts[0]!;
+  const round = cornerRound(level);
   const commands: string[] = [];
   for (let i = 0; i < points.length; i++) {
     const current = points[i]!;
     const previous = points[(i + points.length - 1) % points.length]!;
     const next = points[(i + 1) % points.length]!;
-    const entry = pointAt(current, previous, 0.18);
-    const exit = pointAt(current, next, 0.18);
+    const entry = pointAt(current, previous, round);
+    const exit = pointAt(current, next, round);
     if (i === 0)
       commands.push(`M${entry[0].toFixed(1)} ${entry[1].toFixed(1)}`);
     else commands.push(`L${entry[0].toFixed(1)} ${entry[1].toFixed(1)}`);
@@ -183,18 +350,19 @@ function trackSamples(level: number): {
 } {
   const cached = samples.get(level);
   if (cached) return cached;
-  const points = layouts[level - 1] ?? layouts[0]!;
+  const points = trackLayouts[level - 1] ?? trackLayouts[0]!;
+  const round = cornerRound(level);
   const sampled: Point[] = [];
   for (let i = 0; i < points.length; i++) {
     const current = points[i]!;
     const previous = points[(i + points.length - 1) % points.length]!;
     const next = points[(i + 1) % points.length]!;
-    const entry = pointAt(current, previous, 0.18);
-    const exit = pointAt(current, next, 0.18);
+    const entry = pointAt(current, previous, round);
+    const exit = pointAt(current, next, round);
     for (let step = i === 0 ? 0 : 1; step <= 36; step++)
       sampled.push(quadratic(entry, current, exit, step / 36));
     const nextPoint = points[(i + 1) % points.length]!;
-    const nextEntry = pointAt(nextPoint, current, 0.18);
+    const nextEntry = pointAt(nextPoint, current, round);
     for (let step = 1; step <= 12; step++)
       sampled.push(pointAt(exit, nextEntry, step / 12));
   }

@@ -1,9 +1,12 @@
-export type QualitySetting = 'auto' | 'low' | 'medium' | 'high';
+export type QualitySetting = 'auto' | 'low' | 'medium' | 'high' | 'ultra';
 
 export const QUALITY_COOKIE = 'turboVerseLiteQuality';
 
 export function readQuality(value: string | undefined): QualitySetting {
-  return value === 'low' || value === 'medium' || value === 'high'
+  return value === 'low' ||
+    value === 'medium' ||
+    value === 'high' ||
+    value === 'ultra'
     ? value
     : 'auto';
 }
@@ -44,12 +47,21 @@ export function renderQuality(
       shadows: false,
       reflectionIntensity: 0.25,
     };
+  if (level === 'ultra')
+    return {
+      pixelRatio: Math.max(
+        0.5,
+        Math.min(2, Math.max(1.75, deviceRatio)) * scale,
+      ),
+      shadowSize: 2048,
+      shadows: true,
+      reflectionIntensity: 0.65,
+    };
   const mobile = level === 'medium';
   return {
     pixelRatio: Math.max(
       0.5,
-      Math.min(mobile ? 1.5 : 2, Math.max(mobile ? 1 : 1.25, deviceRatio)) *
-        scale,
+      Math.min(mobile ? 1.5 : 1.75, Math.max(1, deviceRatio)) * scale,
     ),
     shadowSize: mobile ? 1024 : 2048,
     shadows: true,

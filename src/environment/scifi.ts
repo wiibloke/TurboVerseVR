@@ -5,7 +5,6 @@ import {
   ConeGeometry,
   CylinderGeometry,
   Group,
-  IcosahedronGeometry,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -15,6 +14,7 @@ import {
 } from 'three';
 import { CONFIG, roadPoint, roadWidth } from '../config/game.ts';
 import { nebulaTexture } from './textures.ts';
+import { stoneGeometry } from './geometry.ts';
 
 const cyan = 0x5cecff;
 const violet = 0xb478ff;
@@ -72,29 +72,52 @@ export class SciFiLandscape {
         depthWrite: false,
       }),
   );
+  private readonly rock = stoneGeometry();
+  private readonly land = new CylinderGeometry(3.1, 2.6, 0.7, 12);
+  private readonly trunk = new CylinderGeometry(0.12, 0.2, 1.4, 8);
+  private readonly leaves = [
+    new ConeGeometry(0.8, 1.2, 10),
+    new ConeGeometry(0.6, 1.2, 10),
+  ];
+  private readonly tower = new BoxGeometry(2.2, 1, 2.2);
+  private readonly crown = new CylinderGeometry(0.7, 1.4, 2.2, 6);
+  private readonly fin = new BoxGeometry(0.22, 1, 0.4);
+  private readonly ring = new TorusGeometry(1.6, 0.08, 6, 24);
 
   constructor() {
     this.group.name = 'sci-fi-landscape';
     this.group.visible = false;
+    const strips = Array.from({ length: 4 }, (_, strip) => {
+      const angle = (strip / 4) * Math.PI * 2;
+      const curve = new CatmullRomCurve3([
+        new Vector3(Math.cos(angle) * 0.7, -4.3, Math.sin(angle) * 0.7),
+        new Vector3(
+          Math.cos(angle + 0.2) * 2.1,
+          -1.8,
+          Math.sin(angle + 0.2) * 1.8,
+        ),
+        new Vector3(
+          Math.cos(angle - 0.15) * 2.8,
+          0.7,
+          Math.sin(angle - 0.15) * 2.1,
+        ),
+        new Vector3(Math.cos(angle) * 2.4, 2.1, Math.sin(angle) * 1.8),
+      ]);
+      return new TubeGeometry(curve, 18, 0.065, 6, false);
+    });
     for (let index = 0; index < 8; index++) {
       const side = index % 2 === 0 ? -1 : 1;
       const island = new Group();
       island.name = `sci-fi-island-${index + 1}`;
-      const rock = new Mesh(new IcosahedronGeometry(1, 1), this.rockMaterial);
+      const rock = new Mesh(this.rock, this.rockMaterial);
       rock.scale.set(3.2 + (index % 3) * 0.4, 3.5, 2.6);
       rock.position.y = -1.3;
       island.add(rock);
-      const land = new Mesh(
-        new CylinderGeometry(3.1, 2.6, 0.7, 12),
-        this.landMaterial,
-      );
+      const land = new Mesh(this.land, this.landMaterial);
       land.position.y = 1.8;
       island.add(land);
       for (let tree = 0; tree < 4; tree++) {
-        const trunk = new Mesh(
-          new CylinderGeometry(0.12, 0.2, 1.4, 8),
-          this.rockMaterial,
-        );
+        const trunk = new Mesh(this.trunk, this.rockMaterial);
         trunk.position.set(
           Math.cos(tree * 2.1) * 1.6,
           2.8,
@@ -102,10 +125,7 @@ export class SciFiLandscape {
         );
         island.add(trunk);
         for (let crown = 0; crown < 2; crown++) {
-          const leaves = new Mesh(
-            new ConeGeometry(0.8 - crown * 0.2, 1.2, 10),
-            this.treeMaterial,
-          );
+          const leaves = new Mesh(this.leaves[crown]!, this.treeMaterial);
           leaves.position.set(
             trunk.position.x,
             3.3 + crown * 0.6,
@@ -115,26 +135,9 @@ export class SciFiLandscape {
         }
       }
       for (let strip = 0; strip < 4; strip++) {
-        const angle = (strip / 4) * Math.PI * 2 + index * 0.4;
-        const curve = new CatmullRomCurve3([
-          new Vector3(Math.cos(angle) * 0.7, -4.3, Math.sin(angle) * 0.7),
-          new Vector3(
-            Math.cos(angle + 0.2) * 2.1,
-            -1.8,
-            Math.sin(angle + 0.2) * 1.8,
-          ),
-          new Vector3(
-            Math.cos(angle - 0.15) * 2.8,
-            0.7,
-            Math.sin(angle - 0.15) * 2.1,
-          ),
-          new Vector3(Math.cos(angle) * 2.4, 2.1, Math.sin(angle) * 1.8),
-        ]);
-        const neon = new Mesh(
-          new TubeGeometry(curve, 18, 0.065, 6, false),
-          this.neon[index % 2]!,
-        );
+        const neon = new Mesh(strips[strip]!, this.neon[index % 2]!);
         neon.name = 'island-neon-strip';
+        neon.rotation.y = -index * 0.4;
         island.add(neon);
       }
       this.group.add(island);
@@ -151,30 +154,20 @@ export class SciFiLandscape {
       const building = new Group();
       building.name = `sci-fi-building-${index + 1}`;
       const height = 5 + (index % 4) * 2.5;
-      const tower = new Mesh(
-        new BoxGeometry(2.2, height, 2.2),
-        this.buildingMaterial,
-      );
+      const tower = new Mesh(this.tower, this.buildingMaterial);
+      tower.scale.y = height;
       building.add(tower);
-      const crown = new Mesh(
-        new CylinderGeometry(0.7, 1.4, 2.2, 6),
-        this.buildingMaterial,
-      );
+      const crown = new Mesh(this.crown, this.buildingMaterial);
       crown.position.y = height / 2 + 0.8;
       building.add(crown);
       for (const edge of [-1, 1]) {
-        const fin = new Mesh(
-          new BoxGeometry(0.22, height * 0.85, 0.4),
-          this.neon[index % 2]!,
-        );
+        const fin = new Mesh(this.fin, this.neon[index % 2]!);
+        fin.scale.y = height * 0.85;
         fin.position.set(edge * 1.25, 0, 1.2);
         fin.rotation.z = edge * 0.12;
         building.add(fin);
       }
-      const ring = new Mesh(
-        new TorusGeometry(1.6, 0.08, 6, 24),
-        this.neon[(index + 1) % 2]!,
-      );
+      const ring = new Mesh(this.ring, this.neon[(index + 1) % 2]!);
       ring.rotation.x = Math.PI / 2;
       ring.position.y = height / 2 - 0.4;
       building.add(ring);

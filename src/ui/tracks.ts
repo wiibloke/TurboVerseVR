@@ -8,6 +8,8 @@ import {
   shoreProfile,
   splitProfile,
   splitSchedule,
+  featureKind,
+  featureWorld,
   type RoadPatch,
 } from '../config/game.ts';
 import { trackDirection, trackPath, trackPosition } from '../config/tracks.ts';
@@ -52,7 +54,8 @@ export function trackNote(level: number): string {
     ? [...new Set(scheduled.map((patch) => patch.kind))]
     : courseSurfaces(level).filter((kind) => kind !== 'asphalt');
   const surface = kinds.length ? `asphalt/${kinds.join('/')}` : 'asphalt';
-  return `${track} • ${weather} • ${surface}`;
+  const feature = featureKind(level, 1, 'real') ? ' • tunnel/flyover' : '';
+  return `${track} • ${weather} • ${surface}${feature}`;
 }
 
 function point(level: number, world: number, offset = 0): [number, number] {
@@ -160,6 +163,15 @@ function splits(level: number): string {
   for (const zone of splitSchedule(level)) {
     const start = zone.at - SPLIT_TRANSITION;
     const end = zone.at + zone.length + SPLIT_TRANSITION;
+    const environment = featureWorld(level, zone.id);
+    if (environment) {
+      const d = rangePath(level, start, end);
+      const kind = environment === 'real' ? 'tunnel' : 'flyover';
+      items.push(
+        `<path class="course-feature" data-kind="${kind}" d="${d}" fill="none" stroke="#071326" stroke-width="6" stroke-linecap="round"/><path class="course-feature" data-kind="${kind}" d="${d}" fill="none" stroke="${kind === 'tunnel' ? '#ffd27d' : '#72eaff'}" stroke-width="3.5" stroke-linecap="round"/>`,
+      );
+      continue;
+    }
     for (const side of [-1, 1]) {
       const d = rangePath(
         level,
@@ -191,6 +203,18 @@ function junctions(level: number): string {
     .join('');
 }
 
+function features(level: number): string {
+  return splitSchedule(level)
+    .filter((zone) => !!featureWorld(level, zone.id))
+    .map((zone) => {
+      const [x, y] = point(level, zone.at + zone.length / 2);
+      return featureWorld(level, zone.id) === 'real'
+        ? `<path class="feature-marker" data-kind="tunnel" d="M${(x - 2).toFixed(2)} ${(y + 2).toFixed(2)}v-3a2 2 0 0 1 4 0v3" fill="none" stroke="#ffd27d" stroke-width="1.2"/>`
+        : `<path class="feature-marker" data-kind="flyover" d="M${(x - 3).toFixed(2)} ${(y - 2).toFixed(2)}h6m-5 0v3m4-3v3" fill="none" stroke="#72eaff" stroke-width="1.2"/>`;
+    })
+    .join('');
+}
+
 export function trackScene(level: number): string {
   const theme = LEVEL_THEMES[level - 1] ?? LEVEL_THEMES[0];
   const color = (value: number) => `#${value.toString(16).padStart(6, '0')}`;
@@ -211,5 +235,5 @@ export function trackScene(level: number): string {
                 ? '<circle cx="80" cy="12" r="7" fill="#ffd36b"/><circle cx="80" cy="12" r="10" fill="#ffd36b" opacity=".2"/>'
                 : '<path d="M8 15q5-7 10 0q6-5 10 0M68 10q5-7 10 0q6-5 10 0" fill="none" stroke="#e8f7ff" stroke-width="2" opacity=".8"/>';
   const [startX, startY] = point(level, 0, -3);
-  return `<svg viewBox="0 0 96 64" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="96" height="64" fill="${color(theme.sky)}"/><path d="M0 38 18 28 34 36 52 24 72 34 96 26V64H0Z" fill="${color(theme.hill)}" opacity=".25"/><path d="M0 44 20 38 40 46 60 38 80 44 96 40V64H0Z" fill="${color(theme.ground)}" opacity=".35"/>${weather}<g transform="translate(16 0)">${scenery(level)}<path d="${trackPath(level)}" fill="none" stroke="#071326" stroke-width="7" stroke-linejoin="round"/><path d="${trackPath(level)}" fill="none" stroke="${surfaceColors.asphalt}" stroke-width="4.5" stroke-linejoin="round"/>${splits(level)}${surfaces(level)}<path d="${trackPath(level)}" fill="none" stroke="#edf5ff" stroke-width=".65" stroke-dasharray="2 2" opacity=".75"/>${junctions(level)}<g class="start-marker" transform="translate(${startX.toFixed(2)} ${startY.toFixed(2)})"><rect x="-1.5" y="-1.5" width="3" height="3" fill="#fff" stroke="#071326" stroke-width=".4"/><path d="M0-1.5v3M-1.5 0h3" stroke="#071326" stroke-width=".7"/></g></g></svg>`;
+  return `<svg viewBox="0 0 96 64" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="96" height="64" fill="${color(theme.sky)}"/><path d="M0 38 18 28 34 36 52 24 72 34 96 26V64H0Z" fill="${color(theme.hill)}" opacity=".25"/><path d="M0 44 20 38 40 46 60 38 80 44 96 40V64H0Z" fill="${color(theme.ground)}" opacity=".35"/>${weather}<g transform="translate(16 0)">${scenery(level)}<path d="${trackPath(level)}" fill="none" stroke="#071326" stroke-width="7" stroke-linejoin="round"/><path d="${trackPath(level)}" fill="none" stroke="${surfaceColors.asphalt}" stroke-width="4.5" stroke-linejoin="round"/>${splits(level)}${surfaces(level)}<path d="${trackPath(level)}" fill="none" stroke="#edf5ff" stroke-width=".65" stroke-dasharray="2 2" opacity=".75"/>${junctions(level)}${features(level)}<g class="start-marker" transform="translate(${startX.toFixed(2)} ${startY.toFixed(2)})"><rect x="-1.5" y="-1.5" width="3" height="3" fill="#fff" stroke="#071326" stroke-width=".4"/><path d="M0-1.5v3M-1.5 0h3" stroke="#071326" stroke-width=".7"/></g></g></svg>`;
 }

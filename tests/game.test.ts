@@ -23,7 +23,16 @@ import {
   obstacleSchedule,
   WIDE_ZONES,
   pickupSchedule,
+  enemyPressureAt,
+  enemyPressureSchedule,
+  enemyLimit,
+  healthPickupCount,
+  featureKind,
+  roadFeature,
+  featureCameraBlend,
   turboSchedule,
+  turboCorridors,
+  roadCurvature,
   levelRoadPatches,
   junctionAt,
   playerBoundary,
@@ -35,6 +44,7 @@ import {
 import {
   GameModel,
   emptyControls,
+  fireOffsets,
   projectileHitsEnemy,
   projectilePosition,
 } from '../src/game/model.ts';
@@ -45,19 +55,25 @@ import {
   roadSurfaceSegment,
 } from '../src/environment/road.ts';
 import {
+  alignCarHeadlights,
   createCar,
   setCarEnvironment,
   setCarLighting,
 } from '../src/player/car.ts';
 import {
+  edgeBloomTexture,
   headlightTexture,
+  pickupGlowTexture,
+  sciFiRoadEmissionTexture,
   surfaceTexture,
+  tunnelStoneTexture,
 } from '../src/environment/textures.ts';
 import {
   BoxGeometry,
   Group,
   InstancedMesh,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   PerspectiveCamera,
   Vector3,
@@ -69,13 +85,27 @@ import {
   turboProgress,
 } from '../src/ui/meters.ts';
 import { iconUrl } from '../src/ui/icons.ts';
+import { fireButtonState } from '../src/ui/fire-button.ts';
+import {
+  formatRaceClock,
+  formatScore,
+  timeBonusAnimation,
+  timeBonusSeconds,
+} from '../src/game/time-bonus.ts';
 import {
   mergeControls,
   readControlMode,
   readHandedness,
 } from '../src/input/touch.ts';
 import { isLowPower, readQuality, renderQuality } from '../src/core/quality.ts';
-import { levelLighting } from '../src/core/lighting.ts';
+import {
+  DEFAULT_STEER_ASSIST,
+  readSteerAssist,
+  steerAssistCorrection,
+  steerAssistDrift,
+} from '../src/game/assist.ts';
+import { headlightStrength, levelLighting } from '../src/core/lighting.ts';
+import { headlightPoint, RoadHeadlights } from '../src/effects/headlights.ts';
 import {
   cameraFraming,
   cameraTracking,
@@ -95,6 +125,7 @@ import { remoteDiagram } from '../src/ui/remotes.ts';
 import {
   pickupArtwork,
   pickupFloatHeight,
+  pickupGlowScale,
   pickupIconScale,
   celebrationDuration,
   fireworkBurst,
@@ -174,7 +205,7 @@ test('straights stay stable and steering counters gentle outward corner drift', 
     model.start();
     model.enemyTimer = Infinity;
     model.pickupNext = Infinity;
-    setRaceTime(model, 42);
+    setRaceTime(model, 54);
   }
   advance(coasting, 6);
   advance(steering, 0.3, { ...emptyControls(), right: true });
@@ -185,7 +216,75 @@ test('straights stay stable and steering counters gentle outward corner drift', 
   assert.equal(coasting.crashes, 0);
 });
 
-test('sci-fi hides only the wheels and keeps the same car body', () => {
+test('steer assist defaults to medium, scales corner drift and respects driver input', () => {
+  assert.equal(DEFAULT_STEER_ASSIST, 'medium');
+  assert.equal(readSteerAssist(undefined), 'medium');
+  assert.equal(readSteerAssist('invalid'), 'medium');
+  for (const value of ['off', 'low', 'medium', 'high'] as const)
+    assert.equal(readSteerAssist(value), value);
+  assert.ok(steerAssistDrift('off') > steerAssistDrift('low'));
+  assert.ok(steerAssistDrift('low') > steerAssistDrift('medium'));
+  assert.ok(steerAssistDrift('medium') > steerAssistDrift('high'));
+  assert.equal(steerAssistCorrection('off', 7, 8, 0), 0);
+  assert.ok(steerAssistCorrection('low', 7, 8, 0) < 0);
+  assert.ok(
+    steerAssistCorrection('medium', 7, 8, 0) <
+      steerAssistCorrection('low', 7, 8, 0),
+  );
+  assert.ok(
+    steerAssistCorrection('high', 7, 8, 0) <
+      steerAssistCorrection('medium', 7, 8, 0),
+  );
+  assert.equal(steerAssistCorrection('high', 7, 8, 1), 0);
+  assert.equal(steerAssistCorrection('high', 7, 8, 0, false), 0);
+  assert.equal(steerAssistCorrection('high', 0, 8, 0), 0);
+  assert.ok(steerAssistCorrection('high', -7, 8, 0) > 0);
+});
+
+test('steering builds lateral grip, releases smoothly and retains the chosen assist between runs', () => {
+  const game = new GameModel(() => 0.5);
+  game.start();
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  game.turboNext = Infinity;
+  game.steerAssist = 'high';
+  game.step(0.05, { ...emptyControls(), right: true });
+  assert.ok(
+    game.steeringVelocity > 0 && game.steeringVelocity < CONFIG.steerSpeed,
+  );
+  advance(game, 0.3, { ...emptyControls(), right: true });
+  const velocity = game.steeringVelocity;
+  game.step(0.05, emptyControls());
+  assert.ok(game.steeringVelocity > 0 && game.steeringVelocity < velocity);
+  game.retryLevel();
+  assert.equal(game.steerAssist, 'high');
+  assert.equal(game.steeringVelocity, 0);
+  assert.equal(game.assistVelocity, 0);
+});
+
+test('off assist leaves corner correction to the player while high assistance reduces drift', () => {
+  const off = new GameModel(() => 0.5);
+  const medium = new GameModel(() => 0.5);
+  const high = new GameModel(() => 0.5);
+  for (const [game, assist] of [
+    [off, 'off'],
+    [medium, 'medium'],
+    [high, 'high'],
+  ] as const) {
+    game.start();
+    game.enemyTimer = Infinity;
+    game.pickupNext = Infinity;
+    game.turboNext = Infinity;
+    game.steerAssist = assist;
+    setRaceTime(game, 72);
+    advance(game, 2);
+  }
+  assert.ok(Math.abs(off.playerX) > Math.abs(medium.playerX));
+  assert.ok(Math.abs(high.playerX) < Math.abs(medium.playerX));
+  assert.equal(off.crashes, 0);
+});
+
+test('sci-fi hides the wheels and keeps the same car body', () => {
   const car = createCar();
   const body = car.group.getObjectByName('car-body');
   assert.equal(car.wheels.children.length, 4);
@@ -196,6 +295,86 @@ test('sci-fi hides only the wheels and keeps the same car body', () => {
   assert.equal(body?.visible, true);
   setCarEnvironment(car, 'real');
   assert.equal(car.wheels.visible, true);
+});
+
+test('car paint, hover pods and underglow change between worlds without changing the body', () => {
+  const car = createCar(1);
+  const body = car.group.getObjectByName('car-body');
+  assert.equal(car.body.clearcoat, 1);
+  assert.ok(car.body.clearcoatRoughness < 0.2);
+  assert.equal(car.hover.visible, false);
+  assert.equal(car.hover.children.length, 8);
+  assert.equal(car.accent.emissive.getHex(), 0);
+  const realGlow = car.underglow.color.getHex();
+  const realOpacity = car.underglow.opacity;
+  setCarEnvironment(car, 'sci-fi');
+  assert.equal(car.group.getObjectByName('car-body'), body);
+  assert.equal(car.hover.visible, true);
+  assert.ok(car.accent.emissiveIntensity > 0);
+  assert.equal(car.underglow.color.getHex(), realGlow);
+  assert.ok(car.underglow.opacity > realOpacity);
+  setCarEnvironment(car, 'real');
+  assert.equal(car.hover.visible, false);
+  assert.equal(car.underglow.color.getHex(), realGlow);
+  assert.equal(car.underglow.opacity, realOpacity);
+});
+
+test('sci-fi road uses localized bloom and circuit lighting while real markings stay readable', () => {
+  const road = new Road();
+  const strips = road.group.children.filter(
+    (child): child is Mesh =>
+      child instanceof Mesh && child.name === 'road-strip',
+  );
+  const blooms = road.group.children.filter(
+    (child): child is Mesh =>
+      child instanceof Mesh && child.name === 'road-edge-bloom',
+  );
+  const split = road.group
+    .getObjectByName('split-road-1')
+    ?.getObjectByName('split-road-surface');
+  assert.equal(blooms.length, 2);
+  assert.ok(blooms.every((mesh) => !mesh.visible));
+  const material = strips[0]!.material;
+  assert.ok(material instanceof MeshStandardMaterial);
+  assert.equal(material.emissiveMap, null);
+  assert.equal(material.color.getHex(), 0x485563);
+  const bloomMaterial = blooms[0]!.material;
+  assert.ok(bloomMaterial instanceof MeshBasicMaterial);
+  assert.ok(bloomMaterial.alphaMap);
+  road.setEnvironment('sci-fi');
+  assert.ok(blooms.every((mesh) => mesh.visible));
+  assert.ok(material.emissiveMap);
+  assert.ok(material.emissiveIntensity > 0);
+  assert.ok(
+    split instanceof Mesh && split.material instanceof MeshStandardMaterial,
+  );
+  assert.equal(split.material.emissiveMap, material.emissiveMap);
+  road.update(100, [], 1, [], 0, [], 1);
+  for (const bloom of blooms) {
+    const positions = bloom.geometry.getAttribute('position');
+    assert.ok(positions.getX(0) !== 0 || positions.getX(1) !== 0);
+  }
+  road.setEnvironment('real');
+  assert.ok(blooms.every((mesh) => !mesh.visible));
+  assert.equal(material.emissiveMap, null);
+  assert.equal(split.material.emissiveMap, null);
+});
+
+test('road bloom and circuit textures have a soft falloff and distinct cyan and violet marks', () => {
+  const bloom = edgeBloomTexture();
+  const bloomPixels = bloom.image.data;
+  assert.ok(bloomPixels);
+  assert.equal(bloomPixels[1], 0);
+  assert.ok(bloomPixels[61]! > 230);
+  assert.ok(bloomPixels[125]! < 5);
+  const emission = sciFiRoadEmissionTexture();
+  const pixels = emission.image.data;
+  assert.ok(pixels);
+  const pixel = (x: number, y: number) => (y * emission.image.width + x) * 4;
+  assert.equal(pixels[pixel(0, 0)], 0);
+  assert.ok(pixels[pixel(1, 10) + 1]! > 200);
+  assert.ok(pixels[pixel(10, 2)]! > 150);
+  assert.equal(pixels[pixel(10, 2) + 1], 70);
 });
 
 test('sci-fi adds only a small steering reversal inertia', () => {
@@ -256,6 +435,69 @@ test('opponents and pickups keep their road-relative lanes through bends', () =>
   assert.ok(Math.abs(game.distance - pickup.z - pickupWorld) < 0.001);
 });
 
+test('opponents ease into lane changes and remain fully inside narrow bridge branches', () => {
+  const game = new GameModel(() => 0.5);
+  game.start();
+  game.level = 10;
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  game.turboNext = Infinity;
+  const zone = splitSchedule(10)[0]!;
+  game.distance = zone.at + CONFIG.playerZ + 20;
+  const enemy = game.enemies[0]!;
+  enemy.active = true;
+  enemy.branch = -1;
+  enemy.x = 0;
+  enemy.target = 6;
+  enemy.z = 8;
+  enemy.speed = 0;
+  enemy.timer = Infinity;
+  enemy.fireTimer = Infinity;
+  game.step(0.05, emptyControls());
+  assert.ok(enemy.steering > 0 && enemy.steering < 1);
+  assert.ok(enemy.x > 0 && enemy.x < CONFIG.enemyLateralSpeed * 0.05);
+  const geometry = splitRibbonGeometry(
+    game.distance - enemy.z,
+    10,
+    -1,
+    zone.lanes * 4,
+  );
+  const limit = geometry.width / 2 - CONFIG.enemyRoadMargin;
+  assert.ok(Math.abs(enemy.x) <= limit);
+  advance(game, 2);
+  assert.ok(Math.abs(enemy.x) <= limit);
+  assert.ok(Math.abs(enemy.target) <= limit);
+  assert.ok(enemy.x > 0);
+});
+
+test('opponents on the opposite split do not collide with the player', () => {
+  const game = new GameModel(() => 0.5);
+  game.start();
+  game.level = 3;
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  game.turboNext = Infinity;
+  const zone = splitSchedule(3)[0]!;
+  game.distance = zone.at + CONFIG.playerZ + 20;
+  game.splitBranch = 1;
+  game.playerX = 0;
+  const enemy = game.enemies[0]!;
+  enemy.active = true;
+  enemy.branch = -1;
+  enemy.x = 0;
+  enemy.target = 0;
+  enemy.z = CONFIG.playerZ;
+  enemy.speed = CONFIG.baseSpeed;
+  enemy.timer = Infinity;
+  enemy.fireTimer = Infinity;
+  game.step(0.05, emptyControls());
+  assert.equal(enemy.active, true);
+  assert.equal(game.damage, 0);
+  assert.ok(
+    game.enemyPoint(enemy).x < roadCenter(game.distance - CONFIG.playerZ, 1, 3),
+  );
+});
+
 test('speed and fire pickups show only their distinct road icons', () => {
   assert.deepEqual(pickupArtwork('speed'), {
     speed: true,
@@ -278,7 +520,12 @@ test('speed and fire pickups show only their distinct road icons', () => {
   });
   assert.equal(pickupArtwork('ammo').label, false);
   assert.equal(pickupArtwork('ammo').ammo, false);
-  assert.equal(pickupArtwork('shield').ring, true);
+  assert.equal(pickupArtwork('shield').ring, false);
+  assert.equal(pickupArtwork('shield').gem, false);
+  assert.equal(pickupArtwork('shield').label, false);
+  assert.equal(pickupArtwork('health').ring, false);
+  assert.equal(pickupArtwork('health').gem, false);
+  assert.equal(pickupArtwork('health').label, false);
 });
 
 test('supplied pickup and enemy fire icons have real and sci-fi variants', () => {
@@ -288,6 +535,10 @@ test('supplied pickup and enemy fire icons have real and sci-fi variants', () =>
   assert.match(iconUrl('fire', 'sci-fi') ?? '', /Fire_SciFi\.png$/);
   assert.match(iconUrl('turbo', 'real') ?? '', /Turbo_Real\.png$/);
   assert.match(iconUrl('turbo', 'sci-fi') ?? '', /Turbo_SciFi\.png$/);
+  assert.match(iconUrl('shield', 'real') ?? '', /Shield_Real\.svg$/);
+  assert.match(iconUrl('shield', 'sci-fi') ?? '', /Shield_SciFi\.svg$/);
+  assert.match(iconUrl('health', 'real') ?? '', /Health_Real\.svg$/);
+  assert.match(iconUrl('health', 'sci-fi') ?? '', /Health_SciFi\.svg$/);
   assert.match(iconUrl('bullet', 'real') ?? '', /Bullet_Real\.png$/);
   assert.match(iconUrl('bullet', 'sci-fi') ?? '', /Bullet_SciFi\.png$/);
   assert.match(iconUrl('ammo', 'real', 'bullet') ?? '', /Bullet_Real\.png$/);
@@ -308,16 +559,32 @@ test('supplied pickup and enemy fire icons have real and sci-fi variants', () =>
     'speed',
     'fire',
     'turbo',
+    'shield',
+    'health',
     'bullet',
     'missile',
     'mine',
   ] as const)
     assert.notEqual(iconUrl(kind, 'real'), iconUrl(kind, 'sci-fi'));
-  for (const kind of ['speed', 'fire', 'turbo'] as const)
+  for (const kind of ['speed', 'fire', 'turbo', 'shield', 'health'] as const)
     assert.ok(pickupFloatHeight(kind, 0, 0) >= 1.1);
   assert.ok(pickupFloatHeight('ammo', 0, 0) >= 1.1);
   assert.ok(pickupFloatHeight('ammo', 0, 0, 'real', 'mine') >= 1.1);
-  assert.equal(pickupIconScale('turbo'), pickupIconScale('speed') * 2);
+  assert.equal(pickupIconScale('turbo'), 4);
+  assert.equal(pickupIconScale('speed'), 3.1);
+  assert.ok(pickupIconScale('turbo') < pickupIconScale('speed') * 1.5);
+  assert.ok(pickupGlowScale('turbo') > pickupGlowScale('speed'));
+});
+
+test('pickup glow has a bright outer halo and a softer center', () => {
+  const texture = pickupGlowTexture();
+  const data = texture.image.data;
+  assert.ok(data);
+  const center = 63.5;
+  const alpha = (x: number, y: number) => data[(y * 128 + x) * 4 + 3]!;
+  assert.ok(alpha(64, 64) > 0 && alpha(64, 64) < 100);
+  assert.ok(alpha(Math.round(center + 0.68 * center), 64) > 220);
+  assert.ok(alpha(0, 64) < 20);
 });
 
 test('audio settings are independent, bounded and persist safely', () => {
@@ -368,7 +635,8 @@ test('campaign wins use staggered large fireworks instead of only confetti', () 
   assert.equal(fireworkBurst(0, 2), undefined);
 });
 
-test('each track has two turbo pickups on long straights and each expires before the corner', () => {
+test('each track has one three-second turbo pickup in a safe map corridor', () => {
+  assert.equal(CONFIG.turboDuration, 3);
   const travel =
     CONFIG.baseSpeed *
     CONFIG.turboMultiplier *
@@ -376,28 +644,33 @@ test('each track has two turbo pickups on long straights and each expires before
     CONFIG.turboDuration;
   for (const level of LEVELS) {
     const turbos = turboSchedule(level.id);
-    assert.equal(turbos.length, 2, `level ${level.id}`);
-    assert.ok(turbos[1]!.at - turbos[0]!.at >= 300);
+    assert.equal(turbos.length, 1, `level ${level.id}`);
     for (const turbo of turbos) {
       assert.ok(turbo.at - CONFIG.pickupSpawnLead >= 0);
       assert.ok(turbo.at + travel + CONFIG.turboMargin <= turbo.end);
       assert.ok(
-        level.jumps.every(
-          (jump) =>
-            turbo.at + travel < jump.time * RACE_PACE - 10 ||
-            turbo.at > jump.time * RACE_PACE + jump.length + 10,
+        turboCorridors(level.id).some(
+          (corridor) =>
+            turbo.at >= corridor.start && turbo.at + travel <= corridor.end,
+        ),
+      );
+      assert.ok(
+        junctionSchedule(level.id).every(
+          (junction) =>
+            Math.abs(junction.at - turbo.at) >= CONFIG.turboHazardClearance,
         ),
       );
     }
   }
 });
 
-test('turbo scheduling spawns exactly twice and stops after the second pickup', () => {
+test('turbo scheduling spawns exactly once and stops after the pickup', () => {
   const game = new GameModel(() => 0.5);
   game.start();
   game.enemyTimer = Infinity;
   game.pickupNext = Infinity;
   const schedule = turboSchedule(game.level);
+  assert.equal(schedule.length, 1);
   for (const [index, turbo] of schedule.entries()) {
     setRaceTime(game, turbo.time);
     game.step(0.01, emptyControls());
@@ -420,11 +693,12 @@ test('turbo scheduling spawns exactly twice and stops after the second pickup', 
   );
 });
 
-test('turbo gives a fixed 16x burst and large afterburner without replacing speed upgrades', () => {
+test('turbo ramps to 16x and eases down without replacing speed upgrades', () => {
   const game = new GameModel(() => 0.5);
   game.start();
   game.enemyTimer = Infinity;
   game.pickupNext = Infinity;
+  game.turboNext = Infinity;
   game.speedMultiplier = 3;
   const pickup = game.pickups[0]!;
   pickup.active = true;
@@ -434,24 +708,97 @@ test('turbo gives a fixed 16x burst and large afterburner without replacing spee
   game.step(0.01, emptyControls());
   assert.equal(game.turboActive, true);
   assert.equal(game.turboRemaining, CONFIG.turboDuration);
-  assert.equal(game.effectiveSpeedMultiplier, 16);
-  assert.equal(game.raceSpeed, CONFIG.baseSpeed * 16 * CONFIG.worldPace);
-  assert.equal(game.afterburnerLength, CONFIG.turboAfterburnerLength);
-  assert.equal(game.afterburnerWidth, CONFIG.turboAfterburnerWidth);
+  assert.equal(game.turboPower, 0);
+  assert.equal(game.effectiveSpeedMultiplier, 3);
   assert.equal(game.lastPickup?.kind, 'turbo');
   assert.equal(game.speedMultiplier, 3);
   assert.equal(turboProgress(game.turboRemaining), 100);
   const start = game.distance;
-  for (let i = 0; i < 41; i++) game.step(1 / 60, emptyControls());
+  for (let i = 0; i < 4; i++) game.step(1 / 60, emptyControls());
+  assert.ok(game.turboPower > 0 && game.turboPower < 1);
+  assert.ok(
+    game.effectiveSpeedMultiplier > 3 && game.effectiveSpeedMultiplier < 16,
+  );
+  for (let i = 0; i < 14; i++) game.step(1 / 60, emptyControls());
+  assert.equal(game.turboPower, 1);
+  assert.equal(game.effectiveSpeedMultiplier, 16);
+  assert.equal(game.raceSpeed, CONFIG.baseSpeed * 16 * CONFIG.worldPace);
+  assert.equal(game.afterburnerLength, CONFIG.turboAfterburnerLength);
+  assert.equal(game.afterburnerWidth, CONFIG.turboAfterburnerWidth);
+  for (let i = 0; i < 150; i++) {
+    game.playerX = 0;
+    game.step(1 / 60, emptyControls());
+  }
   assert.equal(game.turboActive, true);
   assert.ok(turboProgress(game.turboRemaining) > 0);
-  assert.ok(game.distance - start > 150);
-  game.step(1 / 60, emptyControls());
+  assert.ok(game.turboPower > 0 && game.turboPower < 1);
+  assert.ok(game.distance - start > 500);
+  advance(game, 0.3);
   assert.equal(game.turboActive, false);
   assert.equal(game.turboRemaining, 0);
+  assert.equal(game.turboPower, 0);
   assert.equal(game.effectiveSpeedMultiplier, 3);
   assert.equal(turboProgress(game.turboRemaining), 0);
   assert.ok(game.afterburnerLength < CONFIG.turboAfterburnerLength);
+});
+
+test('turbo duration uses wall time when simulation frames are capped', () => {
+  const game = new GameModel(() => 0.5);
+  game.start();
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  game.turboNext = Infinity;
+  const pickup = game.pickups[0]!;
+  pickup.active = true;
+  pickup.kind = 'turbo';
+  pickup.x = 0;
+  pickup.z = CONFIG.playerZ;
+  game.step(0.01, emptyControls());
+  game.step(0.05, emptyControls(), 2);
+  assert.equal(game.turboRemaining, 1);
+  assert.equal(game.turboActive, true);
+  game.step(0.05, emptyControls(), 1);
+  assert.equal(game.turboRemaining, 0);
+  assert.equal(game.turboActive, false);
+});
+
+test('turbo caps corner drift so sharp map corners remain steerable', () => {
+  const game = new GameModel(() => 0.5);
+  game.start();
+  game.level = 20;
+  game.steerAssist = 'off';
+  let sharpest = 0;
+  for (let world = 0; world < RACE_DISTANCE; world += 8)
+    if (
+      splitProfile(world, 20, 1).blend < 0.1 &&
+      Math.abs(roadCurvature(world, 20)) > Math.abs(roadCurvature(sharpest, 20))
+    )
+      sharpest = world;
+  game.distance = sharpest + CONFIG.playerZ;
+  game.turboPower = 1;
+  assert.ok(Math.abs(game.cornerDrift) > 0);
+  assert.ok(Math.abs(game.cornerDrift) <= CONFIG.turboCornerDrift);
+  game.turboPower = 0;
+  assert.ok(Math.abs(game.cornerDrift) > CONFIG.turboCornerDrift);
+});
+
+test('turbo provides enough speed for jumps when acceleration is held', () => {
+  const game = new GameModel(() => 0.5);
+  game.start();
+  game.level = 4;
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  game.turboNext = Infinity;
+  const jump = game.levelJumps[0]!;
+  assert.ok(jump.time !== undefined);
+  beforeJump(game, jump.time);
+  game.speedMultiplier = 1;
+  game.speed = CONFIG.baseSpeed;
+  game.turboPower = 1;
+  game.turboRemaining = CONFIG.turboDuration;
+  game.step(0.05, { ...emptyControls(), accelerate: true });
+  assert.ok(game.jump);
+  assert.equal(game.status, 'playing');
 });
 
 test('turbo is reset between levels and does not consume normal pickup scheduling', () => {
@@ -575,6 +922,7 @@ test('every level has reachable SCI-FI and REAL junctions without split supports
     assert.ok(
       !road.group.children.some(
         (child) =>
+          child.visible &&
           child instanceof InstancedMesh &&
           child.geometry instanceof BoxGeometry,
       ),
@@ -679,6 +1027,18 @@ test('sci-fi scenery uses original floating islands, neon strips and futuristic 
   landscape.group.visible = true;
   landscape.update(100, 1, 1, 1);
   assert.ok(Number.isFinite(island?.position.x));
+});
+
+test('sci-fi lighting contrasts with real lighting without hiding road detail', () => {
+  for (const theme of LEVEL_THEMES) {
+    const real = levelLighting(theme, 'real');
+    const sciFi = levelLighting(theme, 'sci-fi');
+    assert.ok(sciFi.sun - sciFi.ambient > real.sun - real.ambient);
+    assert.ok(sciFi.fill > real.fill);
+    assert.ok(sciFi.headlights >= 0.2);
+    assert.ok(sciFi.reflection >= 0.7);
+    assert.ok(sciFi.fogFar > 250);
+  }
 });
 
 test('split ribbons meet without overlapping and scenery clears roadside objects', () => {
@@ -1064,6 +1424,107 @@ test('levels use matching lighting and the night level has stars and headlights'
   assert.ok(data.some((value, index) => index % 4 === 3 && value > 100));
 });
 
+test('headlights boost on elevated roads and projected beams follow bridge elevation', () => {
+  assert.equal(headlightStrength(0), 0);
+  assert.equal(headlightStrength(0, 2), 0.45);
+  assert.equal(headlightStrength(1, 2), 1);
+  assert.equal(headlightStrength(0.2, 0.5), 0.2);
+  const game = new GameModel(() => 0.5);
+  game.start();
+  const beams = new RoadHeadlights();
+  assert.equal(beams.group.children.length, 2);
+  const left = beams.group.getObjectByName('road-headlight-left');
+  const right = beams.group.getObjectByName('road-headlight-right');
+  assert.ok(left instanceof Mesh && right instanceof Mesh);
+  assert.ok(left.material instanceof MeshBasicMaterial);
+  beams.update(game, 0);
+  assert.equal(beams.group.visible, false);
+  beams.update(game, 1);
+  assert.equal(beams.group.visible, true);
+  assert.ok(left.material.opacity > 0.6);
+  assert.ok(
+    Math.abs(left.geometry.getAttribute('position').getY(0) - 0.08) < 0.001,
+  );
+  game.level = 6;
+  const zone = splitSchedule(6)[0]!;
+  game.distance = zone.at + zone.length / 2 + CONFIG.playerZ;
+  game.splitBranch = 1;
+  const world = game.distance - CONFIG.playerZ;
+  beams.update(game, 1);
+  const height = splitProfile(world + 1.8, 6, 1).height;
+  assert.ok(height > 2);
+  assert.ok(
+    Math.abs(left.geometry.getAttribute('position').getY(0) - (height + 0.08)) <
+      0.001,
+  );
+  assert.ok(
+    left.geometry.getAttribute('position').getX(0) !==
+      right.geometry.getAttribute('position').getX(0),
+  );
+  const texture = headlightTexture();
+  assert.ok(texture.image.data);
+  assert.ok(texture.image.data[32 * 4 + 3]! > 0);
+});
+
+test('headlights stay straight ahead across corners and steering changes', () => {
+  const game = new GameModel(() => 0.5);
+  game.start();
+  game.level = 20;
+  let world = 0;
+  for (let candidate = 0; candidate < RACE_DISTANCE; candidate += 8)
+    if (
+      Math.abs(roadCurvature(candidate, 20)) >
+      Math.abs(roadCurvature(world, 20))
+    )
+      world = candidate;
+  assert.ok(Math.abs(roadCurvature(world, 20)) > 0.05);
+  game.distance = world + CONFIG.playerZ;
+  game.playerX = 2.5;
+  game.steeringVelocity = 11;
+  const beams = new RoadHeadlights();
+  beams.update(game, 1);
+  for (const [name, side] of [
+    ['left', -1],
+    ['right', 1],
+  ] as const) {
+    const mesh = beams.group.getObjectByName(`road-headlight-${name}`);
+    assert.ok(mesh instanceof Mesh);
+    const positions = mesh.geometry.getAttribute('position');
+    for (let index = 0; index < positions.count; index += 2) {
+      assert.ok(
+        Math.abs(
+          (positions.getX(index) + positions.getX(index + 1)) / 2 - side * 0.72,
+        ) < 0.001,
+      );
+      assert.equal(positions.getZ(index), positions.getZ(index + 1));
+      if (index > 0)
+        assert.ok(positions.getZ(index) < positions.getZ(index - 2));
+    }
+    assert.equal(
+      headlightPoint(game, 0, side).x,
+      headlightPoint(game, 22, side).x,
+    );
+    assert.equal(
+      headlightPoint(game, 22, side).z,
+      headlightPoint(game, 0, side).z - 22,
+    );
+  }
+  assert.equal(
+    beams.group.position.x,
+    roadCenter(world, game.levelConfig.bend, game.level) +
+      game.playerX +
+      game.playerOffset,
+  );
+  const before = headlightPoint(game, 22, 1);
+  game.steeringVelocity = -11;
+  beams.update(game, 1);
+  assert.deepEqual(headlightPoint(game, 22, 1), before);
+  const car = createCar();
+  car.group.rotation.y = 0.6;
+  alignCarHeadlights(car);
+  assert.equal(car.headlights.rotation.y, -car.group.rotation.y);
+});
+
 test('terrain hills are radial mounds without flat square surfaces over the road', () => {
   const road = new Road();
   const hills = road.group.getObjectByName('real-hills');
@@ -1112,7 +1573,7 @@ test('acceleration and braking respond independently', () => {
 test('spawns three different enemies and moves them toward the player', () => {
   const game = new GameModel(() => 0.5);
   game.start();
-  advance(game, 5);
+  advance(game, 7);
   assert.deepEqual(
     new Set(
       game.enemies
@@ -1241,11 +1702,12 @@ test('pickup multipliers double, cap, and award points for every pickup', () => 
   assert.equal(game.bullets.filter((bullet) => bullet.active).length, 8);
 });
 
-test('shield blocks collision damage for exactly ten seconds', () => {
+test('shield blocks collision damage for exactly five seconds', () => {
   const game = new GameModel(() => 0.5);
   game.start();
   game.enemyTimer = 1000;
   game.pickupNext = Infinity;
+  game.turboNext = Infinity;
   const pickup = game.pickups[0];
   const enemy = game.enemies[0];
   assert.ok(pickup);
@@ -1264,7 +1726,7 @@ test('shield blocks collision damage for exactly ten seconds', () => {
   enemy.speed = CONFIG.baseSpeed;
   game.step(1 / 60, emptyControls());
   assert.equal(game.damage, 0);
-  for (let i = 0; i < 600; i++) {
+  for (let i = 0; i < 300; i++) {
     game.playerX = 0;
     game.step(1 / 60, emptyControls());
   }
@@ -1276,6 +1738,158 @@ test('shield blocks collision damage for exactly ten seconds', () => {
   game.collisionCooldown = 0;
   game.step(1 / 60, emptyControls());
   assert.ok(game.damage >= 1 && game.damage <= 10);
+});
+
+test('shield duration uses wall time when simulation frames are capped', () => {
+  const game = new GameModel(() => 0.5);
+  game.start();
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  game.turboNext = Infinity;
+  game.shield = CONFIG.shieldDuration;
+  game.step(0.05, emptyControls(), 4);
+  assert.equal(game.shield, 1);
+  game.step(0.05, emptyControls(), 1);
+  assert.equal(game.shield, 0);
+});
+
+test('health pickups repair 50 damage points and never go below zero', () => {
+  for (const [damage, expected] of [
+    [80, 30],
+    [50, 0],
+    [20, 0],
+    [0, 0],
+  ]) {
+    const game = new GameModel(() => 0.5);
+    game.start();
+    game.enemyTimer = Infinity;
+    game.pickupNext = Infinity;
+    game.turboNext = Infinity;
+    game.damage = damage!;
+    const pickup = game.pickups[0]!;
+    pickup.active = true;
+    pickup.kind = 'health';
+    pickup.x = 0;
+    pickup.z = CONFIG.playerZ;
+    game.step(0.01, emptyControls());
+    assert.equal(game.damage, expected);
+    assert.equal(game.lastPickup?.kind, 'health');
+    assert.equal(game.bonusScore, CONFIG.pickupScore);
+    assert.ok(game.events.includes('pickup'));
+  }
+});
+
+test('health pickups increase from one to three and avoid other pickups and hazards', () => {
+  for (const level of LEVELS) {
+    const expected = level.id <= 5 ? 1 : level.id <= 12 ? 2 : 3;
+    assert.equal(healthPickupCount(level.id), expected);
+    for (const random of [() => 0, () => 0.5, () => 0.99]) {
+      const schedule = pickupSchedule(level, random);
+      const health = schedule.filter((item) => item.kind === 'health');
+      assert.equal(health.length, expected, `level ${level.id}`);
+      for (const item of health) {
+        assert.ok(
+          schedule.every(
+            (other) => other === item || Math.abs(other.time - item.time) >= 2,
+          ),
+        );
+        assert.ok(
+          level.jumps.every((jump) => Math.abs(jump.time - item.time) >= 4),
+        );
+        assert.ok(
+          junctionSchedule(level.id).every(
+            (junction) => Math.abs(junction.at / RACE_PACE - item.time) >= 4,
+          ),
+        );
+      }
+    }
+  }
+});
+
+test('enemy pressure peaks and shield pickups lead each wave on every level', () => {
+  for (const level of LEVELS) {
+    const windows = enemyPressureSchedule(level.id);
+    const shields = pickupSchedule(level).filter(
+      (item) => item.kind === 'shield',
+    );
+    assert.equal(windows.length, level.id >= 6 ? 3 : 2);
+    assert.equal(shields.length, windows.length);
+    assert.equal(enemyPressureAt(level.id, 0), 0);
+    for (const [index, window] of windows.entries()) {
+      assert.equal(enemyPressureAt(level.id, window.peak), 1);
+      assert.ok(enemyPressureAt(level.id, window.start) < 0.01);
+      assert.ok(enemyPressureAt(level.id, window.end) < 0.01);
+      assert.ok(
+        enemyPressureAt(
+          level.id,
+          shields[index]!.time + CONFIG.pickupSpawnLead / RACE_PACE,
+        ) > 0,
+      );
+      assert.ok(
+        shields[index]!.time + CONFIG.pickupSpawnLead / RACE_PACE < window.peak,
+      );
+    }
+    for (const random of [() => 0, () => 0.99]) {
+      const schedule = pickupSchedule(level, random);
+      for (const [index, shield] of schedule
+        .filter((item) => item.kind === 'shield')
+        .entries()) {
+        assert.ok(
+          schedule.every(
+            (item) =>
+              item === shield || Math.abs(item.time - shield.time) >= 1.5,
+          ),
+        );
+        assert.ok(
+          shield.time +
+            CONFIG.pickupSpawnLead / RACE_PACE +
+            CONFIG.shieldDuration >
+            windows[index]!.peak,
+        );
+      }
+    }
+  }
+});
+
+test('enemy pressure increases spawning and enemy fire during shield windows', () => {
+  for (const [elapsed, pressure] of [
+    [0, 0],
+    [enemyPressureSchedule(1)[0]!.peak, 1],
+  ]) {
+    const game = new GameModel(() => 0.5);
+    game.start();
+    game.elapsed = elapsed!;
+    game.distance = elapsed! * RACE_PACE + CONFIG.playerZ;
+    game.pickupNext = Infinity;
+    game.turboNext = Infinity;
+    game.enemyTimer = 0;
+    game.step(0.01, emptyControls());
+    assert.ok(Math.abs(game.enemyPressure - pressure!) < 0.002);
+    assert.ok(
+      Math.abs(
+        game.enemyTimer -
+          CONFIG.enemySpawn /
+            game.levelConfig.enemyFactor /
+            (1 + game.enemyPressure * 0.65),
+      ) < 0.001,
+    );
+    const enemy = game.enemies.find((item) => item.active)!;
+    assert.ok(
+      Math.abs(enemy.fireTimer - (1.5 / (1 + pressure! * 0.75) - 0.01)) < 0.001,
+    );
+    enemy.z = CONFIG.playerZ - 10;
+    enemy.timer = Infinity;
+    enemy.fireTimer = 0;
+    game.step(0.01, emptyControls());
+    assert.equal(game.events.includes('enemy-shoot'), true);
+    assert.ok(
+      Math.abs(
+        enemy.fireTimer -
+          (CONFIG.enemyFireCooldown / game.levelConfig.enemyFactor + 0.4) /
+            (1 + game.enemyPressure * 0.75),
+      ) < 0.001,
+    );
+  }
 });
 
 test('damage reaches 100, ends gameplay, and restart resets all state', () => {
@@ -1515,14 +2129,14 @@ test('bridge jumps require their speed threshold and failures land in a recovera
 test('pickup schedules are sparse but provide enough speed before each level jump', () => {
   const easy = pickupSchedule(LEVELS[0]!);
   const hard = pickupSchedule(LEVELS[3]!);
-  assert.equal(easy.length, 4);
-  assert.equal(hard.length, 10);
+  assert.equal(easy.length, 7);
+  assert.equal(hard.length, 13);
   assert.equal(hard.filter((item) => item.kind === 'speed').length, 8);
   assert.equal(
     LEVELS.flatMap((level) => pickupSchedule(level)).filter(
       (item) => item.kind === 'fire',
     ).length,
-    14,
+    LEVELS.length + LEVELS.filter((level) => level.id % 3 === 1).length,
   );
   assert.ok(
     hard.filter((item) => item.kind === 'speed' && item.time < 55).length >= 6,
@@ -1534,6 +2148,7 @@ test('pickup schedules are sparse but provide enough speed before each level jum
 });
 
 test('boost timing and turbo positions vary without dropping required upgrades', () => {
+  const turboPositions = new Set<number>();
   for (const level of LEVELS) {
     const early = pickupSchedule(level, () => 0);
     const late = pickupSchedule(level, () => 0.99);
@@ -1559,10 +2174,10 @@ test('boost timing and turbo positions vary without dropping required upgrades',
     }
     const first = turboSchedule(level.id, () => 0);
     const second = turboSchedule(level.id, () => 0.99);
-    assert.equal(first.length, 2);
-    assert.equal(second.length, 2);
-    assert.ok(first[1]!.at - first[0]!.at >= 300);
-    assert.ok(second[1]!.at - second[0]!.at >= 300);
+    assert.equal(first.length, 1);
+    assert.equal(second.length, 1);
+    turboPositions.add(first[0]!.at);
+    turboPositions.add(second[0]!.at);
     for (const turbo of [...first, ...second]) {
       assert.ok(turbo.at >= CONFIG.pickupSpawnLead);
       assert.ok(
@@ -1576,6 +2191,7 @@ test('boost timing and turbo positions vary without dropping required upgrades',
       );
     }
   }
+  assert.ok(turboPositions.size > 1);
 });
 
 test('each run keeps its randomized schedule and varies pickup and enemy lanes', () => {
@@ -1837,6 +2453,32 @@ test('cars use curved body and cabin geometry rather than box-only silhouettes',
   assert.ok(cabin.geometry.getAttribute('position').count > 20);
 });
 
+test('Vector One has a distinct low wedge, wide wheels and integrated sci-fi lights', () => {
+  const player = createCar(0, 0x176a78, 'vector');
+  const enemy = createCar(1);
+  assert.equal(player.group.name, 'vector-one');
+  assert.equal(enemy.group.name, '');
+  assert.ok(player.group.getObjectByName('vector-front-light-left'));
+  assert.ok(player.group.getObjectByName('vector-rear-light'));
+  assert.ok(player.group.getObjectByName('vector-wheel-arch-left-front'));
+  assert.ok(!enemy.group.getObjectByName('vector-front-light-left'));
+  assert.equal(player.wheels.children.length, 4);
+  assert.ok(player.wheels.children[0]!.position.x < 0);
+  assert.equal(enemy.wheels.children[0]!.position.x, 0);
+  assert.equal(player.hover.children.length, 8);
+  assert.equal(player.vectorLights?.emissiveIntensity, 0.45);
+  setCarEnvironment(player, 'sci-fi');
+  assert.equal(player.wheels.visible, false);
+  assert.equal(player.hover.visible, true);
+  assert.equal(player.vectorArches?.visible, false);
+  assert.equal(player.vectorLights?.emissiveIntensity, 1.3);
+  setCarEnvironment(player, 'real');
+  assert.equal(player.wheels.visible, true);
+  assert.equal(player.hover.visible, false);
+  assert.equal(player.vectorArches?.visible, true);
+  assert.equal(player.vectorLights?.emissiveIntensity, 0.45);
+});
+
 test('enemies can approach from behind and fire toward the player from either direction', () => {
   const game = new GameModel(() => 0.5);
   game.start();
@@ -1955,7 +2597,7 @@ test('guided missiles turn gradually toward the player and stay slower than bull
   missile.z = -20;
   missile.vx = 0;
   missile.vz = CONFIG.enemyMissileSpeed * CONFIG.worldPace;
-  game.playerX = 4;
+  game.playerX = 5;
   game.step(0.05, emptyControls());
   assert.ok(missile.vx > 0);
   assert.ok(missile.vx <= CONFIG.enemyMissileTurnRate * 0.05);
@@ -2093,6 +2735,26 @@ test('touch controls merge with keyboard and handedness defaults safely', () => 
   );
 });
 
+test('the touch fire icon mirrors the current projectile spread and lock state', () => {
+  assert.deepEqual(fireOffsets(1), [0]);
+  assert.deepEqual(fireOffsets(2), [-0.5, 0.5]);
+  assert.deepEqual(fireOffsets(4), [-1.2, -0.4, 0.4, 1.2]);
+  assert.deepEqual(
+    fireOffsets(8),
+    [-1.8, -1.25, -0.7, -0.2, 0.2, 0.7, 1.25, 1.8],
+  );
+  assert.deepEqual(fireButtonState(1), {
+    count: 1,
+    offsets: [0],
+    label: 'Fire, ×1 firepower',
+    locked: false,
+  });
+  assert.equal(fireButtonState(4).count, 4);
+  assert.equal(fireButtonState(4, true).locked, false);
+  assert.equal(fireButtonState(8, true).label, 'Fire, ×8 firepower, locked');
+  assert.equal(fireButtonState(8, true).locked, true);
+});
+
 test('mobile and TV devices choose appropriate controls and remote keys rotate correctly', () => {
   assert.equal(
     detectDevice({ userAgent: 'Mozilla/5.0 iPhone', maxTouchPoints: 5 }),
@@ -2119,6 +2781,10 @@ test('mobile and TV devices choose appropriate controls and remote keys rotate c
     'desktop',
   );
   assert.equal(preferredControlMode('mobile'), 'touch');
+  assert.equal(
+    readControlMode(undefined, preferredControlMode('mobile')),
+    'touch',
+  );
   assert.equal(preferredControlMode('fire-tv'), 'remote');
   assert.equal(preferredControlMode('apple-tv'), 'remote');
   assert.equal(readControlMode('remote', 'keyboard'), 'remote');
@@ -2166,8 +2832,8 @@ test('trees have immediate contact shadows as well as real shadow casting', () =
   assert.equal(shadows, 40);
 });
 
-test('campaign has ten 180-second levels with progressive hazards', () => {
-  assert.equal(LEVELS.length, 10);
+test('campaign has twenty 180-second levels with progressive hazards', () => {
+  assert.equal(LEVELS.length, 20);
   assert.equal(CONFIG.duration, 180);
   assert.equal(LEVELS[0]!.jumps.length, 0);
   assert.equal(LEVELS[1]!.jumps[0]!.required, 1);
@@ -2177,6 +2843,45 @@ test('campaign has ten 180-second levels with progressive hazards', () => {
   assert.ok(LEVELS[4]!.jumps[0]!.length > LEVELS[3]!.jumps[0]!.length);
   assert.ok(LEVELS[5]!.snow.length > 0);
   assert.ok(LEVELS[9]!.enemyFactor > LEVELS[5]!.enemyFactor);
+  for (let index = 1; index < LEVELS.length; index++) {
+    assert.ok(LEVELS[index]!.bend > LEVELS[index - 1]!.bend);
+    assert.ok(LEVELS[index]!.enemyFactor > LEVELS[index - 1]!.enemyFactor);
+  }
+});
+
+test('all twenty tracks and themes have distinct previews and late tracks are sharper', () => {
+  assert.equal(LEVEL_THEMES.length, 20);
+  assert.equal(new Set(LEVELS.map((level) => trackPath(level.id))).size, 20);
+  assert.equal(new Set(LEVELS.map((level) => trackScene(level.id))).size, 20);
+  const maximum = (level: number) => {
+    let result = 0;
+    for (let world = 0; world < RACE_DISTANCE; world += 8)
+      result = Math.max(result, Math.abs(roadCurvature(world, level)));
+    return result;
+  };
+  assert.ok(maximum(1) < maximum(10));
+  assert.ok(maximum(10) < maximum(20));
+});
+
+test('enemy traffic grows from gentle early levels to a larger late-game pool', () => {
+  assert.equal(enemyLimit(1), 4);
+  assert.equal(enemyLimit(10), 13);
+  assert.equal(enemyLimit(20), CONFIG.enemyPool);
+  for (const level of [1, 10, 20]) {
+    const game = new GameModel(() => 0.5);
+    game.startLevel(level);
+    game.pickupNext = Infinity;
+    game.turboNext = Infinity;
+    for (let index = 0; index < CONFIG.enemyPool + 2; index++) {
+      game.enemyTimer = 0;
+      game.step(0.01, emptyControls());
+    }
+    assert.equal(game.enemies.length, CONFIG.enemyPool);
+    assert.equal(
+      game.enemies.filter((enemy) => enemy.active).length,
+      enemyLimit(level),
+    );
+  }
 });
 
 test('level completion banks score and next level resets the run without resetting progress', () => {
@@ -2200,6 +2905,80 @@ test('level completion banks score and next level resets the run without resetti
   game.retryLevel();
   assert.equal(game.level, 2);
   assert.equal(game.score, total);
+});
+
+test('levels played counts attempts in a run independently from the selected level', () => {
+  const game = new GameModel(() => 0.5);
+  assert.equal(game.levelsPlayed, 0);
+  game.startLevel(8);
+  assert.equal(game.level, 8);
+  assert.equal(game.levelsPlayed, 1);
+  assert.equal(game.nextLevelConfig?.id, 9);
+  game.status = 'complete';
+  game.nextLevel();
+  assert.equal(game.level, 9);
+  assert.equal(game.levelsPlayed, 2);
+  assert.equal(game.nextLevelConfig?.id, 10);
+  game.status = 'over';
+  game.retryLevel();
+  assert.equal(game.levelsPlayed, 2);
+  game.status = 'complete';
+  game.nextLevel();
+  assert.equal(game.levelsPlayed, 3);
+  assert.equal(game.nextLevelConfig?.id, 11);
+  game.startLevel(20);
+  assert.equal(game.levelsPlayed, 1);
+  assert.equal(game.nextLevelConfig, undefined);
+  game.status = 'complete';
+  game.nextLevel();
+  assert.equal(game.level, 20);
+  game.startLevel(4);
+  assert.equal(game.levelsPlayed, 1);
+  game.exit();
+  assert.equal(game.levelsPlayed, 0);
+});
+
+test('time bonuses use actual active time and animate seconds down while points count up', () => {
+  assert.equal(timeBonusSeconds(180, 150), 30);
+  assert.equal(timeBonusSeconds(180, 210), -30);
+  assert.equal(timeBonusSeconds(180, 180), 0);
+  assert.equal(formatRaceClock(180), '3:00');
+  assert.equal(formatRaceClock(-5), '-0:05');
+  assert.equal(formatScore(-10), '-000010');
+  assert.deepEqual(timeBonusAnimation(10, 0), {
+    remaining: 10,
+    points: 0,
+    complete: false,
+  });
+  assert.ok(timeBonusAnimation(10, 0.6).remaining < 10);
+  assert.ok(timeBonusAnimation(10, 0.6).points > 0);
+  assert.deepEqual(timeBonusAnimation(10, 2), {
+    remaining: 0,
+    points: 100,
+    complete: true,
+  });
+  assert.deepEqual(timeBonusAnimation(-10, 2), {
+    remaining: 0,
+    points: -100,
+    complete: true,
+  });
+  const game = new GameModel(() => 0.5);
+  game.start();
+  game.elapsed = CONFIG.duration - 0.01;
+  game.realElapsed = 150;
+  game.bonusScore = 50;
+  game.step(0.05, emptyControls(), 0.05);
+  assert.equal(game.status, 'complete');
+  assert.equal(game.timeBonusSeconds, 30);
+  assert.equal(game.timeBonusPoints, 300);
+  assert.equal(game.timeBonusDisplay.points, 0);
+  assert.equal(game.score, game.levelBaseScore + 300);
+  game.advanceTimeBonus(1);
+  assert.ok(game.timeBonusDisplay.points > 0);
+  assert.ok(game.timeBonusDisplay.remaining < 30);
+  game.advanceTimeBonus(5);
+  assert.equal(game.timeBonusDisplay.points, 300);
+  assert.equal(game.displayedScore, game.score);
 });
 
 test('damage, speed and fire carry across campaign levels', () => {
@@ -2314,7 +3093,7 @@ test('road markings follow the local track heading', () => {
 
 test('the visible road follows the preview turns in both directions', () => {
   const reference = RACE_DISTANCE * 0.24;
-  const corner = RACE_DISTANCE * 0.295;
+  const corner = RACE_DISTANCE * 0.32;
   const frame = trackFrame(corner, reference, 1, RACE_DISTANCE);
   assert.ok(Math.abs(frame.x) > 20);
   assert.ok(Math.abs(frame.heading) > 0.3);
@@ -2448,13 +3227,15 @@ test('leaderboard is cookie-only, opt-in, validated and limited to ten', () => {
   assert.equal(board.allow(), true);
   assert.equal(writes, 1);
   assert.equal(board.save('ab', 100), false);
-  assert.equal(board.save('abc', 100, 1700000000000, 3), true);
+  assert.equal(board.save('abc', 100, 1700000000000, 3, 1), true);
   assert.equal(board.entries[0]?.initials, 'ABC');
   assert.equal(board.entries[0]?.achievedAt, 1700000000000);
   assert.equal(board.entries[0]?.level, 3);
+  assert.equal(board.entries[0]?.levelsPlayed, 1);
   const restored = new Leaderboard(cookies);
   restored.load();
   assert.equal(restored.entries[0]?.level, 3);
+  assert.equal(restored.entries[0]?.levelsPlayed, 1);
   assert.equal(board.save('A1B', 150), true);
   assert.equal(
     board.entries.some((entry) => entry.initials === 'A1B'),
@@ -2575,12 +3356,12 @@ test('graphics quality caps mobile resolution and shadows while retaining deskto
     reflectionIntensity: 0.35,
   });
   assert.deepEqual(renderQuality(1280, 3, false), {
-    pixelRatio: 2,
+    pixelRatio: 1.75,
     shadowSize: 2048,
     shadows: true,
     reflectionIntensity: 0.5,
   });
-  assert.equal(renderQuality(1280, 1, false).pixelRatio, 1.25);
+  assert.equal(renderQuality(1280, 1, false).pixelRatio, 1);
   const low = renderQuality(1920, 2, false, 'auto', true);
   assert.equal(low.pixelRatio, 1);
   assert.equal(low.shadows, false);
@@ -2588,10 +3369,52 @@ test('graphics quality caps mobile resolution and shadows while retaining deskto
     renderQuality(1920, 2, false, 'auto', true, 0.6).pixelRatio,
     0.6,
   );
-  assert.equal(renderQuality(1920, 2, false, 'high', true).pixelRatio, 2);
+  assert.equal(renderQuality(1920, 2, false, 'high', true).pixelRatio, 1.75);
+  assert.equal(renderQuality(1920, 2, false, 'ultra', true).pixelRatio, 2);
+  assert.equal(readQuality('ultra'), 'ultra');
   assert.equal(readQuality('bogus'), 'auto');
   assert.equal(isLowPower({ fireTv: true }), true);
   assert.equal(isLowPower({ fireTv: false, cores: 8, memory: 8 }), false);
+});
+
+test('static car details are batched without hiding the body or wheel groups', () => {
+  const car = createCar();
+  assert.ok(
+    car.group.children.some((child) => child.name === 'car-merged-parts'),
+  );
+  assert.ok(car.group.getObjectByName('car-body'));
+  assert.ok(car.group.getObjectByName('car-cabin'));
+  assert.ok(car.group.getObjectByName('car-contact-shadow'));
+  assert.equal(car.wheels.children.length, 4);
+  assert.ok(car.wheels.children[0]!.children.length < 10);
+});
+
+test('Ultra adds instanced trees and shrubs without affecting standard scenery', () => {
+  const road = new Road();
+  const trees = road.group.children.find(
+    (child) =>
+      child instanceof InstancedMesh && child.instanceMatrix.count === 216,
+  );
+  const grass = road.group.getObjectByName('roadside-grass');
+  const shrubs = road.group.getObjectByName('roadside-ultra-shrubs');
+  assert.ok(trees instanceof InstancedMesh);
+  assert.ok(grass instanceof InstancedMesh && shrubs instanceof InstancedMesh);
+  assert.equal(trees.count, 144);
+  assert.equal(grass.count, 120);
+  assert.equal(shrubs.visible, false);
+  road.setDetail('ultra');
+  assert.equal(trees.count, 216);
+  assert.equal(grass.count, 180);
+  assert.equal(shrubs.count, 64);
+  assert.equal(shrubs.visible, true);
+  road.setEnvironment('sci-fi');
+  assert.equal(shrubs.visible, false);
+  road.setEnvironment('real');
+  assert.equal(shrubs.visible, true);
+  road.setDetail('standard');
+  assert.equal(trees.count, 144);
+  assert.equal(grass.count, 120);
+  assert.equal(shrubs.visible, false);
 });
 
 test('roadside obstacles damage the player and 100 percent triggers a dramatic explosion', () => {
@@ -2613,7 +3436,7 @@ test('roadside obstacles damage the player and 100 percent triggers a dramatic e
   assert.ok(game.bursts.some((burst) => burst.kind === 'explosion'));
   advance(game, 1.3);
   assert.equal(game.showGameOver, true);
-  assert.equal(LEVEL_THEMES.length, 10);
+  assert.equal(LEVEL_THEMES.length, 20);
 });
 
 test('level selection starts any campaign level without carrying a prior score', () => {
@@ -2650,7 +3473,7 @@ test('tracks split progressively and wrap over and under with circular previews'
   assert.equal(splitSchedule(6)[0]?.lanes, 3);
   assert.equal(splitSchedule(8)[0]?.lanes, 2);
   assert.equal(splitSchedule(10)[0]?.lanes, 2);
-  const zone = splitSchedule(10)[0]!;
+  const zone = splitSchedule(10)[2]!;
   const middle = zone.at + zone.length / 2;
   assert.ok(splitProfile(middle, 10, 1).height > 0);
   assert.ok(splitProfile(middle, 10, -1).height < 0);
@@ -2704,16 +3527,228 @@ test('rear opponents keep their speed when the player accelerates or brakes', ()
 test('split barriers keep the car on the branch and apply damage', () => {
   const game = new GameModel(() => 0.5);
   game.start();
-  game.level = 10;
+  game.level = 6;
   game.enemyTimer = Infinity;
   game.pickupNext = Infinity;
-  const zone = splitSchedule(10)[0]!;
+  const zone = splitSchedule(6)[0]!;
   game.distance = zone.at + CONFIG.playerZ + 10;
-  game.playerX = 4;
+  game.playerX = 5;
   game.step(0.05, emptyControls());
   assert.equal(game.status, 'playing');
-  assert.ok(Math.abs(game.playerX) <= zone.lanes * 2 - 1.1);
+  assert.ok(Math.abs(game.playerX) <= zone.lanes * 2 - 1.6);
   assert.equal(game.damage, 8);
+});
+
+test('special roads are world-specific and camera pans start early and ease back out', () => {
+  assert.equal(featureKind(7, 1, 'real'), undefined);
+  assert.equal(featureKind(8, 1, 'real'), 'tunnel');
+  assert.equal(featureKind(8, 1, 'sci-fi'), undefined);
+  assert.equal(featureKind(8, 2, 'sci-fi'), 'flyover');
+  assert.equal(featureKind(14, 3, 'sci-fi'), undefined);
+  assert.equal(featureKind(15, 3, 'sci-fi'), 'flyover');
+  assert.equal(featureKind(16, 3, 'real'), 'tunnel');
+  const zone = splitSchedule(15)[1]!;
+  assert.equal(
+    roadFeature(zone.at - CONFIG.featureCameraLead, 15, 'sci-fi')?.kind,
+    'flyover',
+  );
+  assert.equal(roadFeature(zone.at, 15, 'sci-fi')?.core, true);
+  assert.equal(
+    roadFeature(
+      zone.at + zone.length + CONFIG.featureCameraLead + 1,
+      15,
+      'sci-fi',
+    ),
+    undefined,
+  );
+  assert.equal(
+    featureCameraBlend(zone.at - CONFIG.featureCameraLead, 15, 'sci-fi'),
+    0,
+  );
+  assert.ok(featureCameraBlend(zone.at - 80, 15, 'sci-fi') > 0);
+  assert.equal(featureCameraBlend(zone.at, 15, 'sci-fi'), 1);
+  assert.equal(featureCameraBlend(zone.at + zone.length, 15, 'sci-fi'), 1);
+  assert.equal(
+    featureCameraBlend(
+      zone.at + zone.length + CONFIG.featureCameraLead,
+      15,
+      'sci-fi',
+    ),
+    0,
+  );
+  const world = zone.at + zone.length / 2;
+  assert.ok(
+    splitProfile(world, 15, 1, 'sci-fi').height -
+      splitProfile(world, 15, 1, 'real').height >=
+      12,
+  );
+  assert.equal(splitProfile(world, 15, -1, 'sci-fi').offset, 0);
+  assert.equal(splitProfile(world, 15, 1, 'sci-fi').offset, 0);
+  assert.equal(splitRibbonGeometry(world, 15, -1, 8).width, 8);
+  assert.equal(splitRibbonGeometry(world, 15, 1, 8).width, 8);
+  const returnJunction = junctionSchedule(15).find(
+    (junction) =>
+      junction.branch === 'real' && junction.at > zone.at + zone.length,
+  );
+  if (returnJunction)
+    assert.ok(
+      returnJunction.at >= zone.at + zone.length + CONFIG.featureCameraLead,
+    );
+});
+
+test('feature windows switch worlds early and hold SCI-FI through flyovers', () => {
+  const game = new GameModel(() => 0.5);
+  game.startLevel(8);
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  game.turboNext = Infinity;
+  const tunnel = splitSchedule(8)[0]!;
+  game.environment = 'sci-fi';
+  game.distance = tunnel.at - CONFIG.featureCameraLead + CONFIG.playerZ;
+  game.step(0.01, emptyControls());
+  assert.equal(game.environment, 'real');
+  const flyover = splitSchedule(8)[1]!;
+  game.distance = flyover.at - CONFIG.featureCameraLead + CONFIG.playerZ;
+  game.step(0.01, emptyControls());
+  assert.equal(game.environment, 'sci-fi');
+  game.distance =
+    flyover.at + flyover.length + CONFIG.featureCameraLead + 1 + CONFIG.playerZ;
+  game.step(0.01, emptyControls());
+  assert.equal(game.environment, 'sci-fi');
+});
+
+test('tunnel walls repeatedly cost four damage while held and shield blocks the hits', () => {
+  const game = new GameModel(() => 0.5);
+  game.startLevel(8);
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  game.turboNext = Infinity;
+  const zone = splitSchedule(8)[0]!;
+  game.distance = zone.at + CONFIG.playerZ + 10;
+  game.playerX = 4;
+  game.steerAssist = 'off';
+  game.step(0.05, { ...emptyControls(), right: true });
+  assert.equal(game.damage, 4);
+  for (let index = 0; index < 9; index++)
+    game.step(0.05, { ...emptyControls(), right: true });
+  assert.equal(game.damage, 8);
+  assert.equal(game.status, 'playing');
+  assert.ok(Math.abs(game.playerX) <= zone.lanes * 2 - 1.6);
+  game.shield = 5;
+  for (let index = 0; index < 10; index++)
+    game.step(0.05, { ...emptyControls(), right: true });
+  assert.equal(game.damage, 8);
+});
+
+test('flyover edge falls immediately for 35 damage and recovers at the same distance', () => {
+  const game = new GameModel(() => 0.5);
+  game.startLevel(10);
+  game.environment = 'sci-fi';
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  game.turboNext = Infinity;
+  const zone = splitSchedule(10)[1]!;
+  game.distance = zone.at + CONFIG.playerZ + 20;
+  game.playerX = 3.5;
+  game.step(0.01, emptyControls());
+  assert.equal(game.damage, 35);
+  assert.equal(game.crashReason, 'flyover');
+  assert.equal(game.status, 'playing');
+  assert.ok(game.fallTimer > 0);
+  assert.ok(game.playerX >= 3.5);
+  assert.equal(game.fallSide, 1);
+  assert.deepEqual(game.flyoverFallMotion, { x: 0, roll: 0 });
+  const distance = game.distance;
+  advance(game, 0.45);
+  assert.ok(game.flyoverFallMotion.x > 1.5);
+  assert.ok(game.flyoverFallMotion.roll < 0);
+  advance(game, 0.55);
+  assert.equal(game.fallTimer, 0);
+  assert.equal(game.fallSide, 0);
+  assert.equal(game.playerX, 0);
+  assert.equal(game.distance, distance);
+  game.respawnTimer = 0;
+  game.damage = 70;
+  game.playerX = 3.5;
+  game.step(0.01, emptyControls());
+  assert.equal(game.status, 'over');
+  assert.equal(game.damage, 100);
+  assert.equal(game.showGameOver, false);
+  advance(game, 1);
+  assert.equal(game.showGameOver, true);
+});
+
+test('falling off the left flyover edge moves and rolls in the opposite direction', () => {
+  const game = new GameModel(() => 0.5);
+  game.startLevel(10);
+  game.environment = 'sci-fi';
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  game.turboNext = Infinity;
+  const zone = splitSchedule(10)[1]!;
+  game.distance = zone.at + CONFIG.playerZ + 20;
+  game.playerX = -3.5;
+  game.step(0.01, emptyControls());
+  assert.equal(game.fallSide, -1);
+  advance(game, 0.45);
+  assert.ok(game.flyoverFallMotion.x < -1.5);
+  assert.ok(game.flyoverFallMotion.roll > 0);
+  assert.ok(
+    Math.abs(
+      game.flyoverFallMotion.x +
+        CONFIG.flyoverFallDrift * game.fallProgress ** 2,
+    ) < 0.001,
+  );
+  assert.ok(
+    Math.abs(game.flyoverFallMotion.roll - game.fallProgress * 0.9) < 0.001,
+  );
+});
+
+test('feature geometry hides railings and renders tunnel walls or flyover supports', () => {
+  const road = new Road();
+  const zone = splitSchedule(8)[0]!;
+  road.update(zone.at + CONFIG.playerZ + 20, [], 1, [], 0, [], 8);
+  const tunnel = road.group
+    .getObjectByName('split-road-2')
+    ?.getObjectByName('tunnel-2');
+  assert.ok(tunnel instanceof Group);
+  assert.equal(tunnel.visible, true);
+  assert.ok(tunnel.getObjectByName('tunnel-wall-left'));
+  assert.ok(tunnel.getObjectByName('tunnel-roof'));
+  assert.ok(tunnel.getObjectByName('tunnel-ceiling-light-1'));
+  const wall = tunnel.getObjectByName('tunnel-wall-left');
+  assert.ok(
+    wall instanceof Mesh && wall.material instanceof MeshStandardMaterial,
+  );
+  assert.ok(wall.material.map);
+  const stone = tunnelStoneTexture().image.data;
+  assert.ok(stone);
+  assert.ok(stone.some((value, index) => index % 4 === 3 && value === 255));
+  assert.ok(new Set(stone.filter((_, index) => index % 4 === 0)).size > 20);
+  const fan = tunnel.getObjectByName('tunnel-fan-1');
+  assert.ok(fan instanceof Group);
+  assert.ok(fan.position.y > 9);
+  assert.equal(fan.rotation.x, 0);
+  const rotor = fan.getObjectByName('tunnel-fan-rotor-1');
+  assert.ok(rotor);
+  const rotation = rotor.rotation.z;
+  road.update(zone.at + CONFIG.playerZ + 20, [], 1, [], 1, [], 8);
+  assert.notEqual(rotor.rotation.z, rotation);
+  assert.equal(road.group.getObjectByName('split-road-1')?.visible, false);
+  assert.equal(road.group.getObjectByName('split-road-2')?.visible, true);
+  assert.equal(
+    road.group.getObjectByName('split-barrier-2-left')?.visible,
+    false,
+  );
+  road.setEnvironment('sci-fi');
+  const flyover = splitSchedule(8)[1]!;
+  road.update(flyover.at + CONFIG.playerZ + 20, [], 1, [], 0, [], 8);
+  assert.equal(tunnel.visible, false);
+  assert.equal(road.group.getObjectByName('flyover-supports')?.visible, true);
+  assert.equal(road.group.getObjectByName('split-road-3')?.visible, false);
+  assert.equal(road.group.getObjectByName('split-road-4')?.visible, true);
+  assert.match(trackScene(8), /feature-marker/);
+  assert.match(trackNote(8), /tunnel\/flyover/);
 });
 
 test('level progression is cookie-backed and unlocks the next level', () => {
@@ -2760,7 +3795,8 @@ test('camera centers the selected road and only shifts sideways under an overlap
   const track = splitProfile(entry, 6, 1);
   assert.equal(
     cameraTracking(entry, 1, 6, 1).x,
-    roadCenter(entry, 1, 6) + track.offset,
+    roadCenter(entry, 1, 6) +
+      splitRibbonGeometry(entry, 6, 1, track.lanes * 4).offset,
   );
   assert.equal(cameraTracking(entry, 1, 6, -1).obscured, false);
 });

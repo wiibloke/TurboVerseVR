@@ -6,6 +6,7 @@ import {
   CanvasTexture,
   ConeGeometry,
   CylinderGeometry,
+  DoubleSide,
   IcosahedronGeometry,
   Group,
   Mesh,
@@ -32,6 +33,7 @@ import {
   roadPoint,
   roadWidth,
   splitProfile,
+  splitRibbonGeometry,
   type LandingSurface,
   type PickupKind,
   type EnemyAmmoKind,
@@ -39,11 +41,13 @@ import {
 } from '../config/game.ts';
 import { projectilePosition, type GameModel } from '../game/model.ts';
 import { iconUrl } from '../ui/icons.ts';
+import { pickupGlowTexture } from '../environment/textures.ts';
 
 const pickupColors: Record<PickupKind, number> = {
   speed: 0x58f5a1,
   fire: 0x5a8cff,
   shield: 0x59dfff,
+  health: 0x77ffb1,
   bonus: 0xffad36,
   ammo: 0x55dfff,
   turbo: 0xff8b3d,
@@ -52,6 +56,7 @@ const pickupLabels: Record<PickupKind, string> = {
   speed: 'SPEED',
   fire: 'FIRE',
   shield: 'SHIELD',
+  health: 'REPAIR',
   bonus: 'BONUS',
   ammo: 'AMMO',
   turbo: 'TURBO',
@@ -61,10 +66,10 @@ export function pickupArtwork(kind: PickupKind) {
   return {
     speed: kind === 'speed',
     fire: kind === 'fire',
-    ring: kind === 'shield' || kind === 'bonus',
-    gem: kind === 'shield' || kind === 'bonus',
-    halo: kind === 'shield' || kind === 'bonus',
-    label: kind === 'shield' || kind === 'bonus',
+    ring: kind === 'bonus',
+    gem: kind === 'bonus',
+    halo: kind === 'bonus',
+    label: kind === 'bonus',
     ammo: false,
   };
 }
@@ -76,13 +81,32 @@ export function pickupFloatHeight(
   environment: Environment = 'real',
   ammoKind?: EnemyAmmoKind,
 ): number {
+  if (kind === 'ammo' && ammoKind === 'mine')
+    return 0.2 + Math.sin(elapsed * 4 + index) * 0.13;
   return iconUrl(kind, environment, ammoKind)
     ? 1.25 + Math.sin(elapsed * 3 + index) * 0.15
     : 0.2 + Math.sin(elapsed * 4 + index) * 0.13;
 }
 
 export function pickupIconScale(kind: PickupKind): number {
-  return kind === 'turbo' ? 6.2 : 3.1;
+  return kind === 'turbo' ? 4 : 3.1;
+}
+
+export function pickupGlowScale(kind: PickupKind): number {
+  return kind === 'turbo' ? 7.2 : 6.4;
+}
+
+export function pickupHasGoodGlow(kind: PickupKind, ammoKind?: EnemyAmmoKind): boolean {
+  return kind !== 'ammo' || ammoKind !== 'mine';
+}
+
+export function finishBannerText(level: number): string {
+  return level === LEVELS.length ? 'CONGRATULATIONS' : 'FINISH!';
+}
+
+export function finishBannerSvg(text: string): string {
+  const final = text === 'CONGRATULATIONS';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 768 128"><rect x="4" y="4" width="760" height="120" rx="18" fill="#101b32" stroke="${final ? '#ffd27d' : '#72eaff'}" stroke-width="6"/><path d="M18 24h38m-38 80h38m656-80h38m-38 80h38" stroke="${final ? '#ffd27d' : '#72eaff'}" stroke-width="5" stroke-linecap="round"/><text x="384" y="66" text-anchor="middle" dominant-baseline="middle" font-family="system-ui,sans-serif" font-weight="900" font-size="${final ? 68 : 92}" fill="#fff" stroke="#071326" stroke-width="8" paint-order="stroke">${text}</text></svg>`;
 }
 
 export function celebrationDuration(campaign: boolean): number {
@@ -186,8 +210,7 @@ export class VisualEffects {
   private readonly enemyArtwork: Sprite[] = [];
   private readonly enemyMineArtwork: Mesh[] = [];
   private readonly enemyTrails: Mesh[] = [];
-  private readonly enemyGlows: Mesh[] = [];
-  private readonly enemyOuterGlows: Mesh[] = [];
+  private readonly enemyWarnings: Mesh[] = [];
   private readonly enemyMuzzles: Mesh[] = [];
   private readonly enemyMuzzleGlows: Mesh[] = [];
   private readonly pickups: {
@@ -202,6 +225,8 @@ export class VisualEffects {
     speedIcon: Mesh;
     fireIcon: Group;
     artwork: Sprite;
+    aura: Sprite;
+    groundRing: Mesh;
   }[] = [];
   private readonly sparks: Mesh[] = [];
   private readonly smoke: Mesh[] = [];
@@ -257,6 +282,7 @@ export class VisualEffects {
       toneMapped: false,
     }),
     shield: new MeshBasicMaterial({ color: pickupColors.shield }),
+    health: new MeshBasicMaterial({ color: pickupColors.health }),
     bonus: new MeshBasicMaterial({ color: pickupColors.bonus }),
     ammo: new MeshBasicMaterial({ color: pickupColors.ammo }),
     turbo: new MeshBasicMaterial({ color: pickupColors.turbo }),
@@ -274,6 +300,11 @@ export class VisualEffects {
     }),
     shield: new MeshBasicMaterial({
       map: icon('shield'),
+      transparent: true,
+      depthWrite: false,
+    }),
+    health: new MeshBasicMaterial({
+      map: icon('health'),
       transparent: true,
       depthWrite: false,
     }),
@@ -310,35 +341,53 @@ export class VisualEffects {
   private readonly enemyAmmoMaterial: Record<EnemyAmmoKind, MeshBasicMaterial> =
     {
       bullet: this.enemyBulletMaterial,
-      missile: new MeshBasicMaterial({ color: 0xff8b3d }),
-      mine: new MeshBasicMaterial({ color: 0xffd54a }),
+      missile: new MeshBasicMaterial({ color: 0xff527b }),
+      mine: new MeshBasicMaterial({ color: 0xff6b87 }),
     };
   private readonly enemyTrailMaterial = new MeshBasicMaterial({
-    color: 0xffb84d,
+    color: 0xff4d79,
     transparent: true,
     opacity: 0.65,
     depthWrite: false,
   });
-  private readonly enemyGlowGeometry = new SphereGeometry(0.65, 12, 8);
+  private readonly enemyWarningGeometry = new PlaneGeometry(2.6, 0.18);
   private readonly enemyAmmoGeometry: Record<EnemyAmmoKind, BufferGeometry> = {
     bullet: this.bulletGeometry,
     missile: new ConeGeometry(0.24, 1.2, 8),
     mine: new IcosahedronGeometry(0.4, 1),
   };
-  private readonly enemyGlowMaterial = new MeshBasicMaterial({
-    color: 0xffb84d,
+  private readonly enemyWarningMaterial = new MeshBasicMaterial({
+    color: 0xff4d79,
     transparent: true,
-    opacity: 0.32,
+    opacity: 0.75,
     depthWrite: false,
-  });
-  private readonly enemyOuterGlowMaterial = new MeshBasicMaterial({
-    color: 0xff294c,
-    transparent: true,
-    opacity: 0.25,
-    depthWrite: false,
+    blending: AdditiveBlending,
+    toneMapped: false,
+    side: DoubleSide,
   });
   private readonly ringGeometry = new TorusGeometry(0.9, 0.1, 6, 20);
   private readonly haloGeometry = new TorusGeometry(1.13, 0.025, 6, 24);
+  private readonly pickupGroundGeometry = new TorusGeometry(1.1, 0.055, 6, 32);
+  private readonly pickupGlowMap = pickupGlowTexture();
+  private readonly pickupAuraMaterial = new SpriteMaterial({
+    color: 0x92fbff,
+    map: this.pickupGlowMap,
+    transparent: true,
+    opacity: 0.8,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+    fog: false,
+  });
+  private readonly pickupGroundMaterial = new MeshBasicMaterial({
+    color: 0x8fffff,
+    transparent: true,
+    opacity: 0.75,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+    fog: false,
+  });
   private readonly smokeGeometry = new SphereGeometry(0.6, 8, 6);
   private readonly gemGeometry = new OctahedronGeometry(0.65);
   private readonly labelGeometry = new PlaneGeometry(2.4, 1.2);
@@ -428,6 +477,16 @@ export class VisualEffects {
   private readonly finishLight = new MeshBasicMaterial({ color: 0xf8f3dd });
   private readonly finishPost = new MeshBasicMaterial({ color: 0x58e3f5 });
   private readonly finishGeometry = new BoxGeometry(1, 1, 1);
+  private readonly finishBanner = new Mesh(
+    new PlaneGeometry(1, 1),
+    new MeshBasicMaterial({
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+      side: DoubleSide,
+    }),
+  );
+  private finishText = '';
   private readonly ripple = new Mesh(
     this.bubbleGeometry,
     new MeshBasicMaterial({
@@ -458,7 +517,7 @@ export class VisualEffects {
       this.group.add(trail);
       this.trails.push(trail);
     }
-    for (let i = 0; i < 32; i++) {
+    for (let i = 0; i < CONFIG.enemyProjectilePool; i++) {
       const bullet = new Mesh(this.bulletGeometry, this.enemyBulletMaterial);
       bullet.name = `enemy-bullet-${i + 1}`;
       bullet.rotation.x = Math.PI / 2;
@@ -468,6 +527,7 @@ export class VisualEffects {
       this.enemyBullets.push(bullet);
       const artwork = new Sprite(
         new SpriteMaterial({
+          color: 0xff8aa6,
           transparent: true,
           depthWrite: false,
           toneMapped: false,
@@ -480,6 +540,7 @@ export class VisualEffects {
       const mine = new Mesh(
         new PlaneGeometry(3, 3),
         new MeshBasicMaterial({
+          color: 0xff8aa6,
           transparent: true,
           alphaTest: 0.05,
           depthWrite: false,
@@ -496,21 +557,13 @@ export class VisualEffects {
       trail.visible = false;
       this.group.add(trail);
       this.enemyTrails.push(trail);
-      const glow = new Mesh(this.enemyGlowGeometry, this.enemyGlowMaterial);
-      glow.scale.set(0.85, 0.65, 1.25);
-      glow.visible = false;
-      this.group.add(glow);
-      this.enemyGlows.push(glow);
-      const outer = new Mesh(
-        this.enemyGlowGeometry,
-        this.enemyOuterGlowMaterial,
-      );
-      outer.scale.setScalar(1.5);
-      outer.visible = false;
-      this.group.add(outer);
-      this.enemyOuterGlows.push(outer);
+      const warning = new Mesh(this.enemyWarningGeometry, this.enemyWarningMaterial);
+      warning.name = `enemy-warning-${i + 1}`;
+      warning.visible = false;
+      this.group.add(warning);
+      this.enemyWarnings.push(warning);
     }
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < CONFIG.enemyPool; i++) {
       const muzzle = new Mesh(
         new OctahedronGeometry(0.35),
         this.enemyBulletMaterial,
@@ -518,7 +571,9 @@ export class VisualEffects {
       muzzle.visible = false;
       this.group.add(muzzle);
       this.enemyMuzzles.push(muzzle);
-      const glow = new Mesh(this.enemyGlowGeometry, this.enemyGlowMaterial);
+      const glow = new Mesh(this.enemyWarningGeometry, this.enemyWarningMaterial);
+      glow.name = `enemy-muzzle-warning-${i + 1}`;
+      glow.rotation.x = -Math.PI / 2;
       glow.visible = false;
       this.group.add(glow);
       this.enemyMuzzleGlows.push(glow);
@@ -572,6 +627,19 @@ export class VisualEffects {
       artwork.name = 'pickup-artwork';
       artwork.scale.setScalar(pickupIconScale('speed'));
       artwork.visible = false;
+      artwork.renderOrder = 2;
+      const aura = new Sprite(this.pickupAuraMaterial);
+      aura.name = 'pickup-aura';
+      aura.renderOrder = 1;
+      aura.visible = false;
+      const groundRing = new Mesh(
+        this.pickupGroundGeometry,
+        this.pickupGroundMaterial,
+      );
+      groundRing.name = 'pickup-ground-ring';
+      groundRing.rotation.x = -Math.PI / 2;
+      groundRing.renderOrder = 1;
+      groundRing.visible = false;
       const crate = new Group();
       const box = new Mesh(this.ammoCrateGeometry, this.pickupMaterials.ammo);
       box.position.y = 0.45;
@@ -634,6 +702,8 @@ export class VisualEffects {
         speedIcon,
         fireIcon,
         artwork,
+        aura,
+        groundRing,
       );
       group.visible = false;
       this.group.add(group);
@@ -649,6 +719,8 @@ export class VisualEffects {
         speedIcon,
         fireIcon,
         artwork,
+        aura,
+        groundRing,
       });
       const bubble = new Mesh(
         this.bubbleGeometry,
@@ -781,6 +853,14 @@ export class VisualEffects {
     beam.position.y = 4;
     beam.scale.set(14, 0.23, 0.25);
     this.finish.add(beam);
+    this.finishBanner.name = 'finish-banner';
+    this.finishBanner.position.set(0, 4.2, 0.15);
+    this.finishBanner.scale.set(14, 2.2, 1);
+    this.finish.add(this.finishBanner);
+    if (typeof document !== 'undefined') {
+      for (const text of ['FINISH!', 'CONGRATULATIONS'])
+        artworkTexture(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(finishBannerSvg(text))}`);
+    }
     this.finish.visible = false;
     this.group.add(this.finish);
   }
@@ -789,20 +869,30 @@ export class VisualEffects {
     this.rippleAge = 0;
   }
 
+  dispose(): void {
+    this.pickupAuraMaterial.dispose();
+    this.pickupGlowMap.dispose();
+  }
+
   update(model: GameModel, dt: number): void {
     const center = roadCenter(
       model.distance - CONFIG.playerZ,
       model.levelConfig.bend,
       model.level,
     );
-    const point = (z: number, offset = 0) => {
+    const point = (z: number, offset = 0, branch = model.splitBranch) => {
       const world = model.distance - z;
+      const track = splitProfile(world, model.level, branch, model.environment);
       return roadPoint(
         world,
         model.distance - CONFIG.playerZ,
         model.levelConfig.bend,
         model.level,
-        offset + splitProfile(world, model.level, model.splitBranch).offset,
+        offset +
+          (track.active
+            ? splitRibbonGeometry(world, model.level, branch, track.lanes * 4)
+                .offset
+            : 0),
       );
     };
     for (const [index, particle] of this.landingParticles.entries()) {
@@ -813,7 +903,7 @@ export class VisualEffects {
       particle.position.set(
         model.playerX +
           center +
-          model.track.offset +
+          model.playerOffset +
           Math.sin(index * 2.4) * (0.6 + phase * 1.8),
         model.track.height + 0.2 + Math.sin(phase * Math.PI) * 1.1,
         CONFIG.playerZ + 1.2 + phase * 3,
@@ -852,17 +942,20 @@ export class VisualEffects {
       if (artwork) artwork.visible = !!url && bullet?.kind !== 'mine';
       if (mine) mine.visible = !!url && bullet?.kind === 'mine';
       const trail = this.enemyTrails[index];
-      const glow = this.enemyGlows[index];
-      const outer = this.enemyOuterGlows[index];
+      const warning = this.enemyWarnings[index];
       if (trail) trail.visible = !!bullet?.active && bullet.kind === 'missile';
-      if (glow)
-        glow.visible = !!bullet?.active && !url && bullet.kind !== 'mine';
-      if (outer)
-        outer.visible = !!bullet?.active && !url && bullet.kind !== 'mine';
+      if (warning) warning.visible = !!bullet?.active;
       if (bullet?.active) {
         const location =
           bullet.kind === 'mine'
-            ? { ...point(bullet.z, bullet.x), height: 0 }
+            ? {
+                ...point(
+                  bullet.z,
+                  bullet.x,
+                  bullet.branch ?? model.splitBranch,
+                ),
+                height: 0,
+              }
             : projectilePosition(bullet, center);
         if (mine && bullet.kind === 'mine' && url) {
           if (mine.material instanceof MeshBasicMaterial)
@@ -873,7 +966,8 @@ export class VisualEffects {
               splitProfile(
                 model.distance - bullet.z,
                 model.level,
-                model.splitBranch,
+                bullet.branch ?? model.splitBranch,
+                model.environment,
               ).height,
             location.z,
           );
@@ -894,11 +988,16 @@ export class VisualEffects {
           location.z,
         );
         visual.rotation.y = Math.atan2(bullet.vx, bullet.vz);
-        glow?.position.set(location.x, 1 + location.height, location.z);
-        glow?.rotation.set(0, visual.rotation.y, 0);
-        glow?.scale.setScalar(bullet.kind === 'mine' ? 1.4 : 1);
-        outer?.position.set(location.x, 1 + location.height, location.z);
-        outer?.scale.setScalar(bullet.kind === 'mine' ? 1.8 : 1.5);
+        if (warning) {
+          warning.position.set(
+            location.x,
+            (bullet.kind === 'mine' ? 0.08 : 0.15) + location.height,
+            location.z + (bullet.kind === 'mine' ? 1 : 0.3),
+          );
+          warning.rotation.x = bullet.kind === 'mine' ? -Math.PI / 2 : 0;
+          warning.rotation.y = bullet.kind === 'mine' ? 0 : visual.rotation.y;
+          warning.scale.set(bullet.kind === 'missile' ? 1.15 : bullet.kind === 'mine' ? 1.1 : 0.8, 1, 1);
+        }
         if (trail && bullet.kind !== 'mine') {
           trail.position.set(
             visual.position.x,
@@ -918,20 +1017,28 @@ export class VisualEffects {
       if (glow) glow.visible = visual.visible;
       if (enemy?.active && visual.visible) {
         const direction = Math.sign(CONFIG.playerZ - enemy.z);
-        const location = point(enemy.z + direction * 1.8, enemy.x);
+        const location = point(
+          enemy.z + direction * 1.8,
+          enemy.x,
+          enemy.branch ?? model.splitBranch,
+        );
         visual.position.set(
           location.x,
           0.8 +
             splitProfile(
               model.distance - enemy.z,
               model.level,
-              model.splitBranch,
+              enemy.branch ?? model.splitBranch,
+              model.environment,
             ).height,
           location.z,
         );
         visual.scale.setScalar(0.8 + enemy.flash * 3);
         glow?.position.copy(visual.position);
-        glow?.scale.setScalar(1.4);
+        if (glow) {
+          glow.position.y = 0.12 + model.enemyTrack(enemy).height;
+          glow.scale.set(0.65, 1, 1);
+        }
       }
     }
     for (const [index, visual] of this.pickups.entries()) {
@@ -939,26 +1046,38 @@ export class VisualEffects {
       visual.group.visible = pickup?.active ?? false;
       if (pickup?.active) {
         const location = point(pickup.z, pickup.x);
+        const float = pickupFloatHeight(
+          pickup.kind,
+          model.elapsed,
+          index,
+          model.environment,
+          pickup.ammoKind,
+        );
         visual.group.position.set(
           location.x,
           splitProfile(
             model.distance - pickup.z,
             model.level,
             model.splitBranch,
-          ).height +
-            pickupFloatHeight(
-              pickup.kind,
-              model.elapsed,
-              index,
-              model.environment,
-              pickup.ammoKind,
-            ),
+            model.environment,
+          ).height + float,
           location.z,
         );
         const url = iconUrl(pickup.kind, model.environment, pickup.ammoKind);
         visual.artwork.visible = !!url;
         visual.artwork.scale.setScalar(pickupIconScale(pickup.kind));
         setArtwork(visual.artwork.material, url);
+        const goodGlow = pickupHasGoodGlow(pickup.kind, pickup.ammoKind);
+        visual.aura.visible = goodGlow;
+        visual.aura.scale.setScalar(
+          pickupGlowScale(pickup.kind) *
+            (1 + Math.sin(model.elapsed * 3 + index) * 0.04),
+        );
+        visual.groundRing.visible = goodGlow;
+        visual.groundRing.position.y = -float + 0.12;
+        visual.groundRing.scale.setScalar(
+          1.35 + Math.sin(model.elapsed * 3 + index) * 0.04,
+        );
         visual.ring.material = this.pickupMaterials[pickup.kind];
         visual.gem.material = this.pickupMaterials[pickup.kind];
         visual.label.material = this.labels[pickup.kind];
@@ -987,13 +1106,13 @@ export class VisualEffects {
     this.shield.visible = model.shield > 0 && model.status === 'playing';
     this.shieldRing.visible = this.shield.visible;
     this.shieldRing.position.set(
-      model.playerX + center + model.track.offset,
+      model.playerX + center + model.playerOffset,
       0.3 + model.track.height,
       CONFIG.playerZ,
     );
     this.shieldRing.scale.setScalar(1.8 + Math.sin(model.elapsed * 5) * 0.08);
     this.shield.position.set(
-      model.playerX + center + model.track.offset,
+      model.playerX + center + model.playerOffset,
       1.1 + model.track.height,
       CONFIG.playerZ,
     );
@@ -1001,7 +1120,7 @@ export class VisualEffects {
     this.muzzle.visible =
       model.status === 'playing' && model.fireCooldown > 0.13;
     this.muzzle.position.set(
-      model.playerX + center + model.track.offset,
+      model.playerX + center + model.playerOffset,
       0.8 + model.track.height,
       CONFIG.playerZ - 2,
     );
@@ -1014,7 +1133,7 @@ export class VisualEffects {
       model.afterburner && model.status === 'playing';
     if (model.afterburner) {
       const flicker = 0.9 + Math.sin(model.elapsed * 35) * 0.1;
-      const x = model.playerX + center + model.track.offset;
+      const x = model.playerX + center + model.playerOffset;
       const length = model.afterburnerLength * flicker;
       this.afterburnerOuter.position.set(
         x,
@@ -1042,7 +1161,7 @@ export class VisualEffects {
         CONFIG.playerZ + 1.8,
       );
       this.afterburnerCore.scale.setScalar(
-        (model.turboActive ? 1.8 : 0.75) + Math.sin(model.elapsed * 40) * 0.1,
+        0.75 + 1.05 * model.turboPower + Math.sin(model.elapsed * 40) * 0.1,
       );
     }
     let sparkIndex = 0;
@@ -1069,7 +1188,11 @@ export class VisualEffects {
         );
     }
     for (const burst of model.bursts) {
-      const location = point(burst.z, burst.x);
+      const location = point(
+        burst.z,
+        burst.x,
+        burst.branch ?? model.splitBranch,
+      );
       const worldX = location.x;
       if (burst.kind === 'pickup') {
         const bubble = this.bubbles[bubbleIndex++];
@@ -1164,6 +1287,14 @@ export class VisualEffects {
       this.ripple.material.opacity = Math.max(0, 0.5 - this.rippleAge * 0.6);
     this.finish.visible = RACE_DISTANCE - model.distance <= RACE_PACE * 4;
     if (this.finish.visible) {
+      const text = finishBannerText(model.level);
+      if (this.finishText !== text) {
+        this.finishText = text;
+        setArtwork(
+          this.finishBanner.material,
+          `data:image/svg+xml;charset=utf-8,${encodeURIComponent(finishBannerSvg(text))}`,
+        );
+      }
       const z = model.finishZ;
       const width = roadWidth(model.distance - z);
       const location = point(z);
@@ -1175,11 +1306,12 @@ export class VisualEffects {
         tile.position.set(((col - 5.5) * width) / 12, 0, row * 0.65);
         tile.scale.set(width / 12, 0.08, 0.65);
       }
-      this.finish.children.slice(24).forEach((object, index) => {
+      this.finish.children.slice(24, 27).forEach((object, index) => {
         if (index < 2)
           object.position.x = (index === 0 ? -1 : 1) * (width / 2 + 0.3);
         else object.scale.x = width + 0.6;
       });
+      this.finishBanner.scale.x = Math.min(width + 0.6, 15);
     }
     if (model.status !== 'complete') this.confettiAge = 0;
     else this.confettiAge += dt;

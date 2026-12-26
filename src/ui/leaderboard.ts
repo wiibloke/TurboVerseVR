@@ -5,6 +5,7 @@ export interface LeaderboardEntry {
   score: number;
   achievedAt?: number;
   level?: number;
+  levelsPlayed?: number;
 }
 
 export interface CookieStore {
@@ -71,11 +72,20 @@ export function parseLeaderboard(
         entry.level <= LEVELS.length
           ? entry.level
           : undefined;
+      const levelsPlayed =
+        'levelsPlayed' in entry &&
+        typeof entry.levelsPlayed === 'number' &&
+        Number.isInteger(entry.levelsPlayed) &&
+        entry.levelsPlayed >= 1 &&
+        entry.levelsPlayed <= LEVELS.length
+          ? entry.levelsPlayed
+          : undefined;
       entries.push({
         initials,
         score: entry.score,
         ...(achievedAt === undefined ? {} : { achievedAt }),
         ...(level === undefined ? {} : { level }),
+        ...(levelsPlayed === undefined ? {} : { levelsPlayed }),
       });
     }
     return entries.sort((a, b) => b.score - a.score).slice(0, 10);
@@ -102,6 +112,7 @@ export function addLeaderboardEntry(
   score: number,
   achievedAt = Date.now(),
   level?: number,
+  levelsPlayed?: number,
 ): LeaderboardEntry[] {
   const normalized = normalizeInitials(initials);
   if (!normalized || !qualifies(entries, score)) return entries;
@@ -118,6 +129,13 @@ export function addLeaderboardEntry(
     level <= LEVELS.length
       ? level
       : undefined;
+  const validLevelsPlayed =
+    levelsPlayed !== undefined &&
+    Number.isInteger(levelsPlayed) &&
+    levelsPlayed >= 1 &&
+    levelsPlayed <= LEVELS.length
+      ? levelsPlayed
+      : undefined;
   return [
     ...entries,
     {
@@ -125,6 +143,9 @@ export function addLeaderboardEntry(
       score,
       achievedAt,
       ...(validLevel === undefined ? {} : { level: validLevel }),
+      ...(validLevelsPlayed === undefined
+        ? {}
+        : { levelsPlayed: validLevelsPlayed }),
     },
   ]
     .sort((a, b) => b.score - a.score)
@@ -166,7 +187,7 @@ export class Leaderboard {
       }
       this.consent = 'allowed';
       this.message =
-        'Leaderboard cookie enabled. Only initials, scores, levels, and date/time are stored.';
+        'Leaderboard cookie enabled. Only initials, scores, level reached, levels played, and date/time are stored.';
       return true;
     } catch {
       this.message = 'Cookie access is unavailable in this browser.';
@@ -193,6 +214,7 @@ export class Leaderboard {
     score: number,
     achievedAt = Date.now(),
     level?: number,
+    levelsPlayed?: number,
   ): boolean {
     if (this.consent !== 'allowed') {
       this.message = 'Allow the leaderboard cookie before saving a score.';
@@ -212,6 +234,7 @@ export class Leaderboard {
       score,
       achievedAt,
       level,
+      levelsPlayed,
     );
     try {
       if (!this.cookies.write(serializeLeaderboard(entries))) {

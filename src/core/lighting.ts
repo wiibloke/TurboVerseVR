@@ -2,10 +2,10 @@ import type { Environment, LevelTheme, Lighting } from '../config/game.ts';
 
 const presets = {
   day: {
-    ambient: 1.3,
-    sun: 2.8,
-    fill: 0.8,
-    exposure: 1.05,
+    ambient: 1.15,
+    sun: 3.1,
+    fill: 0.65,
+    exposure: 1,
     clouds: 3,
     cloudOpacity: 0.45,
     fogNear: 100,
@@ -17,9 +17,9 @@ const presets = {
     reflection: 1,
   },
   overcast: {
-    ambient: 1.25,
-    sun: 1.6,
-    fill: 0.85,
+    ambient: 1.1,
+    sun: 1.75,
+    fill: 0.75,
     exposure: 1.02,
     clouds: 4,
     cloudOpacity: 0.55,
@@ -123,6 +123,13 @@ const presets = {
   },
 } satisfies Record<Lighting, object>;
 
+export function headlightStrength(
+  themeStrength: number,
+  bridgeHeight = 0,
+): number {
+  return Math.min(1, Math.max(0, themeStrength, bridgeHeight > 1 ? 0.45 : 0));
+}
+
 export function levelLighting(
   theme: LevelTheme,
   environment: Environment = 'real',
@@ -131,16 +138,16 @@ export function levelLighting(
   if (environment === 'sci-fi')
     return {
       ...preset,
-      ambient: theme.lighting === 'night' ? 0.65 : 1.15,
-      sun: theme.lighting === 'night' ? 1.4 : 2.2,
-      fill: theme.lighting === 'night' ? 0.65 : 0.8,
+      ambient: theme.lighting === 'night' ? 0.45 : 0.75,
+      sun: theme.lighting === 'night' ? 1.65 : 2.8,
+      fill: theme.lighting === 'night' ? 0.8 : 1,
       exposure: theme.lighting === 'night' ? 0.95 : 1.05,
-      fogNear: 90,
-      fogFar: 320,
+      fogNear: 80,
+      fogFar: 290,
       sunVisible: false,
       clouds: 0,
       headlights: Math.max(0.2, preset.headlights),
-      reflection: theme.lighting === 'night' ? 0.6 : 1,
+      reflection: theme.lighting === 'night' ? 0.7 : 1.15,
     };
   return preset;
 }

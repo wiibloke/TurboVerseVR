@@ -24,8 +24,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   CONFIG,
   LEVEL_THEMES,
-  splitProfile,
   splitHeading,
+  splitProfile,
   roadCenter,
   roadPoint,
   type Environment,
@@ -34,12 +34,18 @@ import {
 import { GameModel } from '../game/model.ts';
 import { Road } from '../environment/road.ts';
 import { SciFiLandscape } from '../environment/scifi.ts';
-import { createCar, setCarEnvironment, setCarLighting } from '../player/car.ts';
+import {
+  alignCarHeadlights,
+  createCar,
+  setCarEnvironment,
+  setCarLighting,
+} from '../player/car.ts';
 import { VisualEffects } from '../effects/visuals.ts';
+import { headlightPoint, RoadHeadlights } from '../effects/headlights.ts';
 import { WorldRipple } from '../effects/world-ripple.ts';
 import { renderQuality, type QualitySetting } from './quality.ts';
 import { cameraFraming, cameraTracking, sunPosition } from './camera.ts';
-import { levelLighting } from './lighting.ts';
+import { headlightStrength, levelLighting } from './lighting.ts';
 import {
   cloudTexture,
   glowTexture,
@@ -47,13 +53,16 @@ import {
 } from '../environment/textures.ts';
 
 export class GameView {
-  readonly renderer = new WebGLRenderer({ antialias: true });
+  readonly renderer = new WebGLRenderer({
+    antialias: true,
+    powerPreference: 'high-performance',
+  });
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(55, 1, 0.1, 360);
   readonly road = new Road();
   readonly sciFi = new SciFiLandscape();
   readonly player = createCar();
-  readonly enemies = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((index) => {
+  readonly enemies = Array.from({ length: CONFIG.enemyPool }, (_, index) => {
     const colors = [0x577dff, 0xba60f5, 0xffcf43];
     return createCar((index % 3) + 1, colors[index % 3] ?? 0x577dff);
   });
@@ -65,15 +74,13 @@ export class GameView {
   private readonly ambient = new HemisphereLight(0xb9e7ff, 0x26372b, 1.3);
   private readonly sun = new DirectionalLight(0xffedcf, 2.8);
   private readonly fill = new DirectionalLight(0x8ccfff, 0.8);
-  private readonly headlight = new SpotLight(
-    0xd8f4ff,
-    0,
-    42,
-    Math.PI / 6,
-    0.65,
-    1.2,
-  );
-  private readonly headlightTarget = new Object3D();
+  private readonly headlights = [-1, 1].map((side) => ({
+    side,
+    light: new SpotLight(0xd8f4ff, 0, 52, Math.PI / 5, 0.75, 1.1),
+    target: new Object3D(),
+  }));
+  private currentHeadlightStrength = 0;
+  private readonly roadHeadlights = new RoadHeadlights();
   private readonly effects = new VisualEffects();
   private readonly worldRipple = new WorldRipple();
   private readonly reflectionGenerator = new PMREMGenerator(this.renderer);
@@ -131,6 +138,8 @@ export class GameView {
   private qualitySetting: QualitySetting = 'auto';
   private lowPower = false;
   private resolutionScale = 1;
+  private shadowElapsed = 0;
+  private staticRenderPending = true;
 
   constructor(private readonly viewport: HTMLElement) {
     this.skyCanvas.width = 512;
@@ -145,8 +154,8 @@ export class GameView {
       this.ambient,
       this.sun,
       this.fill,
-      this.headlight,
-      this.headlightTarget,
+      ...this.headlights.flatMap(({ light, target }) => [light, target]),
+      this.roadHeadlights.group,
       this.road.group,
       this.sciFi.group,
       this.player.group,
@@ -172,13 +181,15 @@ export class GameView {
     this.sun.shadow.camera.updateProjectionMatrix();
     this.sun.shadow.normalBias = 0.04;
     this.sun.shadow.bias = -0.0002;
-    this.headlight.target = this.headlightTarget;
+    for (const { light, target } of this.headlights) light.target = target;
     for (const enemy of this.enemies) {
       enemy.group.visible = false;
       this.scene.add(enemy.group);
     }
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     if (
       this.renderer.capabilities.maxTextureSize < 2048 ||
       (navigator.hardwareConcurrency ?? 4) < 4
@@ -285,9 +296,46 @@ export class GameView {
       model.level,
       model.splitBranch,
       this.camera.position.y,
+      model.environment,
     );
-    this.camera.position.x = camera.x;
-    this.camera.lookAt(camera.lookX, 1, -8);
+    const feature = model.roadFeature;
+    const featureBlend = model.featureCamera;
+    const framing = cameraFraming(width, height);
+    const featureHeight = track.height + (feature?.kind === 'tunnel' ? 3.5 : 7);
+    const featureDistance = feature?.kind === 'tunnel' ? 20 : 25;
+    const playerCenter = center + model.playerOffset + model.playerX;
+    const ahead = roadPoint(
+      model.distance - CONFIG.playerZ + 18,
+      model.distance - CONFIG.playerZ,
+      model.levelConfig.bend,
+      model.level,
+      model.playerX + model.playerOffset,
+    );
+    this.camera.position.x =
+      camera.x + (playerCenter - camera.x) * featureBlend;
+    this.camera.position.y =
+      framing.y + (featureHeight - framing.y) * featureBlend;
+    this.camera.position.z =
+      framing.z + (featureDistance - framing.z) * featureBlend;
+    this.camera.fov = 55 + featureBlend * 7;
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(
+      camera.lookX + (ahead.x - camera.lookX) * featureBlend,
+      1 + track.height * featureBlend,
+      -8 + 4 * featureBlend,
+    );
+    this.sun.position.x = camera.x - 15;
+    this.sun.target.position.x = camera.x;
+    if (
+      this.renderer.shadowMap.enabled &&
+      !this.renderer.shadowMap.autoUpdate
+    ) {
+      this.shadowElapsed += Math.max(0, dt);
+      if (this.shadowElapsed >= 1 / 30) {
+        this.renderer.shadowMap.needsUpdate = true;
+        this.shadowElapsed = 0;
+      }
+    }
     const sun = sunPosition(
       model.distance - CONFIG.playerZ,
       model.level,
@@ -313,7 +361,9 @@ export class GameView {
       );
       cloud.scale.set(32 + (index % 2) * 12, 10 + (index % 3) * 2, 1);
     }
-    const falling = model.crashReason === 'jump' && model.fallTimer > 0;
+    const falling =
+      (model.crashReason === 'jump' || model.crashReason === 'flyover') &&
+      model.fallTimer > 0;
     if (falling !== this.playerFalling) {
       this.playerFalling = falling;
       this.player.group.traverse((object) => {
@@ -326,12 +376,13 @@ export class GameView {
       });
     }
     const progress = model.fallProgress;
+    const flyoverFall = model.flyoverFallMotion;
     this.player.group.position.set(
-      model.playerX + center,
+      model.playerX + center + flyoverFall.x,
       falling
         ? model.fallStartHeight +
             Math.sin(progress * Math.PI) * 1.4 -
-            progress * progress * 8
+            progress * progress * (model.crashReason === 'flyover' ? 28 : 8)
         : 0.05 +
             (model.jump
               ? Math.sin(model.jump.progress * Math.PI) ** 2 * 3.8
@@ -344,24 +395,13 @@ export class GameView {
               : 0),
       CONFIG.playerZ - (falling ? progress * 4 : 0),
     );
-    this.player.group.position.x += track.offset;
+    this.player.group.position.x += model.playerOffset;
     this.player.group.position.y += track.height;
     this.player.group.visible =
       (model.status === 'playing' || falling || model.explosionTimer > 0.8) &&
-      (model.respawnTimer <= 0 ||
+      (falling ||
+        model.respawnTimer <= 0 ||
         model.respawnTimer < CONFIG.respawnDuration / 2);
-    this.headlight.visible =
-      this.player.group.visible && this.lighting.headlights > 0;
-    this.headlight.position.set(
-      this.player.group.position.x,
-      this.player.group.position.y + 1,
-      this.player.group.position.z - 1.5,
-    );
-    this.headlightTarget.position.set(
-      this.player.group.position.x,
-      0,
-      this.player.group.position.z - 18,
-    );
     this.player.group.scale.setScalar(
       falling
         ? 1 - progress * 0.55
@@ -369,23 +409,50 @@ export class GameView {
           ? 1 - (1.2 - model.explosionTimer) * 0.5
           : 1,
     );
+    const playerWorld = model.distance - CONFIG.playerZ;
+    const heading = roadPoint(
+      playerWorld + 8,
+      playerWorld,
+      model.levelConfig.bend,
+      model.level,
+    ).heading;
     this.player.group.rotation.y =
-      -Math.max(
-        -1,
-        Math.min(
-          1,
-          (model.steering * CONFIG.steerSpeed + model.cornerDrift) /
-            CONFIG.steerSpeed,
-        ),
-      ) *
-        0.16 +
+      heading * 0.8 +
+      (track.active
+        ? splitHeading(playerWorld, model.level, model.splitBranch) * 0.75
+        : 0) -
+      (model.steeringVelocity / CONFIG.steerSpeed) * 0.18 +
       model.spinAngle;
     this.player.group.rotation.z =
-      -model.steering * 0.035 +
-      (model.offRoad ? -Math.sign(model.playerX) * 0.15 : 0) +
-      (falling ? progress * 0.7 : 0) +
-      (model.landing ? Math.sin(model.landing.age * 12) * 0.06 : 0);
+      falling && model.crashReason === 'flyover'
+        ? flyoverFall.roll
+        : (-model.steeringVelocity / CONFIG.steerSpeed) * 0.045 +
+          (model.offRoad ? -Math.sign(model.playerX) * 0.15 : 0) +
+          (falling ? progress * 0.7 : 0) +
+          (model.landing ? Math.sin(model.landing.age * 12) * 0.06 : 0);
     this.player.group.rotation.x = falling ? -progress * 0.8 : 0;
+    alignCarHeadlights(this.player);
+    const strength = headlightStrength(this.lighting.headlights, track.height);
+    if (strength !== this.currentHeadlightStrength)
+      this.setHeadlightStrength(strength);
+    this.roadHeadlights.update(model, strength);
+    for (const { light, target, side } of this.headlights) {
+      light.visible = this.player.group.visible && strength > 0.05;
+      light.position.set(
+        this.player.group.position.x + side * 0.72,
+        this.player.group.position.y + 0.75,
+        this.player.group.position.z - 1.5,
+      );
+      const ahead = playerWorld + 22;
+      const aheadTrack = splitProfile(
+        ahead,
+        model.level,
+        model.splitBranch,
+        model.environment,
+      );
+      const aim = headlightPoint(model, 22, side);
+      target.position.set(aim.x, aheadTrack.height - 0.2, aim.z);
+    }
     for (const [index, enemy] of model.enemies.entries()) {
       const visual = this.enemies[index];
       if (!visual) continue;
@@ -395,30 +462,33 @@ export class GameView {
       );
       visual.body.emissiveIntensity =
         enemy.active && enemy.hitFlash > 0 ? 0.6 : 0;
-      const location = roadPoint(
-        model.distance - enemy.z,
-        model.distance - CONFIG.playerZ,
-        model.levelConfig.bend,
-        model.level,
-        enemy.x +
-          splitProfile(model.distance - enemy.z, model.level, model.splitBranch)
-            .offset,
-      );
+      const location = model.enemyPoint(enemy);
+      const enemyTrack = model.enemyTrack(enemy);
       visual.group.position.set(
         location.x,
-        0.05 +
-          splitProfile(model.distance - enemy.z, model.level, model.splitBranch)
-            .height,
+        0.05 + enemyTrack.height,
         location.z,
       );
       visual.group.rotation.y =
         location.heading +
-        splitHeading(model.distance - enemy.z, model.level, model.splitBranch) +
-        (enemy.target < enemy.x ? 0.13 : enemy.target > enemy.x ? -0.13 : 0);
+        splitHeading(
+          model.distance - enemy.z,
+          model.level,
+          enemy.branch ?? model.splitBranch,
+        ) -
+        enemy.steering * 0.15;
+      alignCarHeadlights(visual);
     }
     this.effects.update(model, dt);
     this.worldRipple.update(dt);
     this.worldRipple.render(this.renderer, this.scene, this.camera);
+    this.staticRenderPending = false;
+  }
+
+  renderStatic(): void {
+    if (!this.staticRenderPending) return;
+    this.worldRipple.render(this.renderer, this.scene, this.camera);
+    this.staticRenderPending = false;
   }
 
   dispose(): void {
@@ -450,6 +520,7 @@ export class GameView {
     this.reflectionGenerator.dispose();
     this.room.dispose();
     this.worldRipple.dispose();
+    this.effects.dispose();
     this.skyTexture.dispose();
     this.sciFi.nebula.dispose();
     this.sunGlow.material.map?.dispose();
@@ -464,6 +535,7 @@ export class GameView {
   setQuality(setting: QualitySetting, lowPower: boolean): void {
     this.qualitySetting = setting;
     this.lowPower = lowPower;
+    this.road.setDetail(setting === 'ultra' ? 'ultra' : 'standard');
     this.resolutionScale = 1;
     this.slowFrames = 0;
     if (setting !== 'auto') this.shadowsDisabled = false;
@@ -487,6 +559,11 @@ export class GameView {
       this.sun.shadow.map?.dispose();
       this.sun.shadow.map = null;
     }
+    this.renderer.shadowMap.type = PCFShadowMap;
+    this.sun.shadow.radius = quality.shadowSize >= 2048 ? 2.5 : 1.25;
+    this.renderer.shadowMap.autoUpdate = this.qualitySetting === 'ultra';
+    this.renderer.shadowMap.needsUpdate = true;
+    this.shadowElapsed = 0;
     this.reflectionBase = quality.reflectionIntensity;
     this.scene.environmentIntensity =
       this.reflectionBase * this.lighting.reflection;
@@ -501,6 +578,7 @@ export class GameView {
       });
     }
     this.renderer.setSize(width, height, false);
+    this.staticRenderPending = true;
     this.camera.aspect = width / height;
     this.camera.fov = 55;
     const framing = cameraFraming(width, height);
@@ -517,21 +595,18 @@ export class GameView {
     this.renderer.toneMappingExposure = this.lighting.exposure;
     this.scene.environmentIntensity =
       this.reflectionBase * this.lighting.reflection;
-    this.headlight.intensity = this.lighting.headlights * 90;
-    setCarLighting(this.player, this.lighting.headlights);
-    for (const enemy of this.enemies)
-      setCarLighting(enemy, this.lighting.headlights * 0.65);
+    this.setHeadlightStrength(this.lighting.headlights);
     if (this.environment === 'sci-fi') {
       this.scene.background = this.sciFi.nebula;
       this.scene.fog = new Fog(
-        0x090d24,
+        0x080f25,
         this.lighting.fogNear,
         this.lighting.fogFar,
       );
-      this.ambient.color.setHex(0x8cafff);
-      this.ambient.groundColor.setHex(0x192644);
+      this.ambient.color.setHex(0x7d9eff);
+      this.ambient.groundColor.setHex(0x11172e);
       this.sun.color.setHex(0x72e5ff);
-      this.fill.color.setHex(0x9e78ff);
+      this.fill.color.setHex(0xb178ff);
       this.sunGlow.visible = false;
       this.sunCore.visible = false;
       this.sciFi.group.visible = true;
@@ -551,8 +626,9 @@ export class GameView {
         this.skyCanvas.height,
       );
       gradient.addColorStop(0, color(this.theme.sky));
-      gradient.addColorStop(0.65, color(this.theme.horizon));
-      gradient.addColorStop(1, color(this.theme.horizon));
+      gradient.addColorStop(0.48, color(this.theme.sky));
+      gradient.addColorStop(0.74, color(this.theme.horizon));
+      gradient.addColorStop(1, color(this.theme.fog));
       context.fillStyle = gradient;
       context.fillRect(0, 0, this.skyCanvas.width, this.skyCanvas.height);
       for (let i = 0; i < this.lighting.stars; i++) {
@@ -638,5 +714,15 @@ export class GameView {
             : 0xffffff,
       );
     }
+  }
+
+  private setHeadlightStrength(strength: number): void {
+    this.currentHeadlightStrength = strength;
+    for (const { light } of this.headlights) {
+      light.intensity = strength * 120;
+      light.color.setHex(this.environment === 'sci-fi' ? 0x93eaff : 0xd8f4ff);
+    }
+    setCarLighting(this.player, strength, true);
+    for (const enemy of this.enemies) setCarLighting(enemy, strength * 0.65);
   }
 }

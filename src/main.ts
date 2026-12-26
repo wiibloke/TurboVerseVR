@@ -1,4 +1,11 @@
 import { GameModel } from './game/model.ts';
+import { formatRaceClock, formatScore } from './game/time-bonus.ts';
+import {
+  DEFAULT_STEER_ASSIST,
+  STEER_ASSIST_COOKIE,
+  readSteerAssist,
+  type SteerAssist,
+} from './game/assist.ts';
 import { Keyboard, isEscapeKey, keyboardKeys } from './input/keyboard.ts';
 import {
   QUALITY_COOKIE,
@@ -43,12 +50,17 @@ import {
 } from './ui/leaderboard.ts';
 import { Notifications } from './ui/notifications.ts';
 import { fireProgress, speedProgress, turboProgress } from './ui/meters.ts';
+import { renderTouchFire } from './ui/fire-button.ts';
 import { iconUrl } from './ui/icons.ts';
 import { trackNote, trackScene } from './ui/tracks.ts';
 import { PROGRESS_COOKIE, readUnlocked, unlockLevel } from './ui/progress.ts';
 import { renderRaceFlag } from './ui/flag.ts';
 import { remoteDiagram } from './ui/remotes.ts';
 import './style.css';
+
+function setText(element: Element | null, text: string): void {
+  if (element && element.textContent !== text) element.textContent = text;
+}
 
 const viewport = document.querySelector<HTMLDivElement>('#viewport');
 const game = document.querySelector<HTMLElement>('#game');
@@ -75,6 +87,15 @@ const keyDown = document.querySelector('#key-down');
 const keyLeft = document.querySelector('#key-left');
 const keyRight = document.querySelector('#key-right');
 const keyFire = document.querySelector('#key-fire');
+const assistButtons = {
+  off: document.querySelector<HTMLButtonElement>('#assist-off'),
+  low: document.querySelector<HTMLButtonElement>('#assist-low'),
+  medium: document.querySelector<HTMLButtonElement>('#assist-medium'),
+  high: document.querySelector<HTMLButtonElement>('#assist-high'),
+};
+const steerAssistDescription = document.querySelector(
+  '#steer-assist-description',
+);
 const qualitySelect =
   document.querySelector<HTMLSelectElement>('#quality-select');
 const musicVolume = document.querySelector<HTMLInputElement>('#music-volume');
@@ -112,6 +133,18 @@ const pauseExit = document.querySelector<HTMLButtonElement>('#pause-exit');
 const overlay = document.querySelector<HTMLElement>('#overlay');
 const title = document.querySelector<HTMLElement>('#overlay-title');
 const summary = document.querySelector<HTMLElement>('#overlay-summary');
+const timeBonusPanel = document.querySelector<HTMLElement>('#time-bonus');
+const timeBonusTitle = document.querySelector('#time-bonus-title');
+const timeBonusSeconds = document.querySelector('#time-bonus-seconds');
+const timeBonusPoints = document.querySelector('#time-bonus-points');
+const timeBonusDetail = document.querySelector('#time-bonus-detail');
+const nextLevelPreview = document.querySelector<HTMLButtonElement>(
+  '#next-level-preview',
+);
+const resultDock = document.querySelector<HTMLElement>('#result-dock');
+const nextLevelArt = document.querySelector('#next-level-art');
+const nextLevelName = document.querySelector('#next-level-name');
+const nextLevelNote = document.querySelector('#next-level-note');
 const damage = document.querySelector('#damage');
 const damageMeter = document.querySelector<HTMLElement>('#damage-meter');
 const mobileExit = document.querySelector<HTMLButtonElement>('#mobile-exit');
@@ -124,9 +157,7 @@ const speedIcon = document.querySelector<HTMLImageElement>('#speed-icon');
 const fireIcon = document.querySelector<HTMLImageElement>('#fire-icon');
 const turboIcon = document.querySelector<HTMLImageElement>('#turbo-icon');
 const turboMeter = document.querySelector<HTMLElement>('#turbo-meter');
-const pickupBadge = document.querySelector<HTMLElement>('#pickup-badge');
-const pickupIcon = document.querySelector<HTMLImageElement>('#pickup-icon');
-const pickupLabel = document.querySelector('#pickup-label');
+const turboMultiplier = document.querySelector('#turbo-multiplier');
 const shield = document.querySelector<HTMLElement>('#shield');
 const shieldTime = document.querySelector('#shield-time');
 const hazard = document.querySelector<HTMLElement>('#hazard');
@@ -209,6 +240,8 @@ if (
   throw new Error('The application markup is missing.');
 }
 
+game?.addEventListener('dblclick', (event) => event.preventDefault());
+
 let view: GameView | undefined;
 try {
   view = new GameView(viewport);
@@ -226,6 +259,42 @@ try {
 if (view) {
   const gameView = view;
   const model = new GameModel();
+  const assistCookies = browserCookieStore(STEER_ASSIST_COOKIE);
+  try {
+    model.steerAssist = readSteerAssist(assistCookies.read());
+  } catch {
+    model.steerAssist = DEFAULT_STEER_ASSIST;
+    controlMessage.textContent =
+      'Steer assist could not be read; Medium applies for this session.';
+  }
+  const assistDescriptions: Record<SteerAssist, string> = {
+    off: 'No automatic steering. Corners pull harder; you control every correction.',
+    low: 'Light edge correction. You handle most of the cornering.',
+    medium: 'Balanced: today’s handling with gentle edge correction.',
+    high: 'Stronger edge correction and less corner drift. Manual steering still takes priority.',
+  };
+  function renderSteerAssist(): void {
+    for (const [value, button] of Object.entries(assistButtons))
+      button?.setAttribute('aria-pressed', String(value === model.steerAssist));
+    if (steerAssistDescription)
+      steerAssistDescription.textContent =
+        assistDescriptions[model.steerAssist];
+  }
+  for (const [value, button] of Object.entries(assistButtons)) {
+    button?.addEventListener('click', () => {
+      model.steerAssist = readSteerAssist(value);
+      renderSteerAssist();
+      try {
+        if (!assistCookies.write(model.steerAssist))
+          controlMessage.textContent =
+            'Steer assist could not be saved; it applies for this session.';
+      } catch {
+        controlMessage.textContent =
+          'Steer assist could not be saved; it applies for this session.';
+      }
+    });
+  }
+  renderSteerAssist();
   const keyboard = new Keyboard();
   const touch = new TouchControls(touchPad, touchFire);
   const remote = new RemoteControls(remoteMenu);
@@ -536,6 +605,8 @@ if (view) {
   let previousMenu = false;
   let hudEnvironment: 'real' | 'sci-fi' | undefined;
   let playedEndJingle = false;
+  let previewLevel = 0;
+  let renderedReady = false;
 
   function positionMenu(): void {
     if (
@@ -544,7 +615,8 @@ if (view) {
       !play ||
       !progress ||
       overlay.hidden ||
-      logo.hidden
+      logo.hidden ||
+      overlay.dataset.result === 'true'
     )
       return;
     const logoBottom = logo.getBoundingClientRect().bottom;
@@ -553,6 +625,8 @@ if (view) {
       infoTop = Math.min(infoTop, title.getBoundingClientRect().top);
     if (summary && !summary.hidden)
       infoTop = Math.min(infoTop, summary.getBoundingClientRect().top);
+    if (timeBonusPanel && !timeBonusPanel.hidden)
+      infoTop = Math.min(infoTop, timeBonusPanel.getBoundingClientRect().top);
     const actionsHeight =
       play.parentElement?.getBoundingClientRect().height ||
       play.getBoundingClientRect().height ||
@@ -596,7 +670,7 @@ if (view) {
               dateStyle: 'short',
               timeStyle: 'short',
             });
-      date.textContent = `LEVEL ${entry.level ?? '—'}/${LEVELS.length} • ${timestamp}`;
+      date.textContent = `LEVELS ${entry.levelsPlayed ?? entry.level ?? '—'}/${LEVELS.length} • ${timestamp}`;
       if (entry.achievedAt !== undefined)
         date.title = new Date(entry.achievedAt).toISOString();
       row.append(date);
@@ -612,7 +686,7 @@ if (view) {
       submittedScore !== model.score;
     leaderboardForm.hidden = leaderboard.consent !== 'allowed' || !eligible;
     if (leaderboardScore)
-      leaderboardScore.textContent = `SCORE ${String(model.score).padStart(6, '0')} • LEVEL ${model.level}/${LEVELS.length}`;
+      leaderboardScore.textContent = `SCORE ${formatScore(model.score)} • LEVELS ${model.levelsPlayed}/${LEVELS.length}`;
     leaderboardMessage.textContent =
       leaderboard.message ||
       (leaderboard.consent === 'allowed' && !eligible
@@ -667,6 +741,7 @@ if (view) {
         model.score,
         Date.now(),
         model.level,
+        model.levelsPlayed,
       )
     ) {
       submittedScore = model.score;
@@ -694,12 +769,38 @@ if (view) {
     if (overlay) overlay.hidden = true;
     if (logo) logo.hidden = true;
     if (game) game.dataset.menu = 'false';
+    renderedReady = false;
     previousSpeed = model.speedMultiplier;
     speedPickupAt = -Infinity;
     previousFire = model.fireMultiplier;
     previousLocked = model.firePowerLocked;
     previousCollected = model.fireCollected;
     if (model.level === 1) submittedScore = undefined;
+  }
+  nextLevelPreview?.addEventListener('click', () => {
+    if (model.status === 'complete' && model.nextLevelConfig) startRace();
+  });
+  function renderNextLevelPreview(): void {
+    if (!nextLevelPreview) return;
+    const next =
+      model.status === 'complete' ? model.nextLevelConfig : undefined;
+    nextLevelPreview.hidden = !next;
+    if (resultDock) resultDock.dataset.preview = String(!!next);
+    if (game) game.dataset.nextPreview = String(!!next);
+    if (!next) {
+      previewLevel = 0;
+      return;
+    }
+    if (previewLevel === next.id) return;
+    previewLevel = next.id;
+    nextLevelPreview.dataset.level = String(next.id);
+    nextLevelPreview.setAttribute(
+      'aria-label',
+      `Next level: ${next.id}, ${next.name}`,
+    );
+    if (nextLevelArt) nextLevelArt.innerHTML = trackScene(next.id);
+    if (nextLevelName) nextLevelName.textContent = `${next.id} • ${next.name}`;
+    if (nextLevelNote) nextLevelNote.textContent = trackNote(next.id);
   }
   function resumeRace(): void {
     if (pausePanel) pausePanel.hidden = true;
@@ -717,6 +818,7 @@ if (view) {
     if (controlsPanel && !controlsPanel.hidden) closeControls();
     if (home) home.hidden = true;
     notifications.clear();
+    renderedReady = false;
     keyboard.clear();
     touch.clear();
     remote.clear();
@@ -732,6 +834,7 @@ if (view) {
     if (progress)
       progress.textContent = `LEVEL 1/${LEVELS.length} • ${LEVELS[0]!.name} • ${LEVEL_THEMES[0].name}`;
     play?.focus();
+    requestAnimationFrame(positionMenu);
   }
   pauseResume.addEventListener('click', resumeRace);
   pauseExit.addEventListener('click', exitRace);
@@ -779,7 +882,7 @@ if (view) {
             'button:not(:disabled), input:not(:disabled), [tabindex="0"]',
           ),
         ]
-      : [play, home, layout, leaderboardButton].filter(
+      : [play, home, layout, leaderboardButton, nextLevelPreview].filter(
           (item): item is HTMLButtonElement => !!item,
         );
     const visible = focusables.filter(
@@ -925,6 +1028,10 @@ if (view) {
     const wallDt = (now - previous) / 1000;
     const dt = Math.min(wallDt, 0.05);
     previous = now;
+    if (document.hidden) {
+      frame = requestAnimationFrame(tick);
+      return;
+    }
     if (mobileExit) mobileExit.hidden = model.status !== 'playing';
     if (home)
       home.hidden = !(model.showGameOver || model.status === 'complete');
@@ -940,7 +1047,8 @@ if (view) {
       (levelPanel && !levelPanel.hidden) ||
       (pausePanel && !pausePanel.hidden)
     ) {
-      gameView.update(model, 0);
+      model.advanceTimeBonus(wallDt);
+      gameView.renderStatic();
       audio.update(model.speed * model.effectiveSpeedMultiplier, false);
       frame = requestAnimationFrame(tick);
       return;
@@ -952,6 +1060,7 @@ if (view) {
         : controlMode === 'remote'
           ? remote.controls
           : keyboard.controls,
+      wallDt,
     );
     remote.active =
       model.status === 'playing' &&
@@ -963,12 +1072,21 @@ if (view) {
       model.status === 'ready' ||
       model.status === 'complete' ||
       model.showGameOver;
+    if (overlay)
+      overlay.dataset.result = String(
+        model.status === 'complete' || model.showGameOver,
+      );
+    if (game)
+      game.dataset.result = String(
+        model.status === 'complete' || model.showGameOver,
+      );
     if (logo) logo.hidden = !menuVisible;
     if (game) game.dataset.menu = String(menuVisible);
     if (menuVisible !== previousMenu) {
       previousMenu = menuVisible;
+      if (menuVisible) requestAnimationFrame(positionMenu);
     }
-    if (menuVisible) requestAnimationFrame(positionMenu);
+    renderNextLevelPreview();
     if (menuVisible && now - lastFlagFrame > 32) {
       renderRaceFlag(play!, reducedMotion?.matches ? 0 : now / 1000);
       lastFlagFrame = now;
@@ -981,11 +1099,42 @@ if (view) {
         model.events.includes('world'),
         reducedMotion?.matches,
       );
-    gameView.update(model, wallDt);
+    if (model.status === 'ready' && renderedReady) {
+      gameView.renderStatic();
+    } else {
+      gameView.update(model, wallDt);
+      if (model.status === 'ready') renderedReady = true;
+    }
     if (model.events.includes('shoot')) audio.playerFire();
     if (model.events.includes('enemy-shoot'))
       audio.enemyFire(model.lastEnemyFire ?? 'bullet');
     if (model.events.includes('pickup')) audio.pickup();
+    if (model.events.includes('pickup') && model.lastPickup) {
+      const pickup = model.lastPickup;
+      if (pickup.kind !== 'fire') {
+        const image = iconUrl(pickup.kind, model.environment, pickup.ammoKind);
+        const icon =
+          pickup.kind === 'shield'
+            ? 'M12 3 20 6v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6l8-3Z'
+            : pickup.kind === 'health'
+              ? 'M14 6a5 5 0 0 0-6 6l-4 4a3 3 0 0 0 4 4l4-4a5 5 0 0 0 6-6l-3 3-3-3 2-4Z'
+              : pickup.kind === 'bonus'
+                ? 'm12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1 3-6Z'
+                : '';
+        notifications.push({
+          key: `pickup:${pickup.kind}:${model.realElapsed.toFixed(2)}`,
+          kind: pickup.kind,
+          icon,
+          image,
+          label:
+            pickup.kind === 'ammo'
+              ? `AMMO • ${(pickup.ammoKind ?? 'bullet').toUpperCase()}`
+              : pickup.kind === 'health'
+                ? `REPAIR • -${CONFIG.healthRepair} DAMAGE`
+                : pickup.kind.toUpperCase(),
+        });
+      }
+    }
     if (model.events.includes('collision')) audio.collision();
     if (
       !playedEndJingle &&
@@ -1008,14 +1157,23 @@ if (view) {
       if (fireIcon) fireIcon.src = iconUrl('fire', hudEnvironment) ?? '';
       if (turboIcon) turboIcon.src = iconUrl('turbo', hudEnvironment) ?? '';
       notifications.refresh('fire', iconUrl('fire', hudEnvironment));
+      notifications.refresh('speed', iconUrl('speed', hudEnvironment));
+      notifications.refresh('turbo', iconUrl('turbo', hudEnvironment));
+      notifications.refresh('shield', iconUrl('shield', hudEnvironment));
+      notifications.refresh('health', iconUrl('health', hudEnvironment));
+      if (model.lastPickup?.kind === 'ammo')
+        notifications.refresh(
+          'ammo',
+          iconUrl('ammo', hudEnvironment, model.lastPickup.ammoKind),
+        );
     }
-    if (damage) damage.textContent = `${model.damage}%`;
+    setText(damage, `${model.damage}%`);
     if (damageMeter) {
       damageMeter.style.setProperty('--meter', `${model.damage}%`);
       damageMeter.setAttribute('aria-valuenow', String(model.damage));
     }
-    if (score) score.textContent = String(model.score).padStart(6, '0');
-    if (speed) speed.textContent = `×${model.speedMultiplier}`;
+    setText(score, formatScore(model.displayedScore));
+    setText(speed, `×${model.speedMultiplier}`);
     if (model.speedMultiplier > previousSpeed)
       speedPickupAt = model.realElapsed;
     if (model.speedMultiplier < previousSpeed) speedPickupAt = -Infinity;
@@ -1032,7 +1190,7 @@ if (view) {
       speedMeter.style.setProperty('--boost-opacity', String(speedBoost));
       speedMeter.setAttribute('aria-valuenow', String(model.speedMultiplier));
     }
-    if (fire) fire.textContent = `×${model.fireMultiplier}`;
+    setText(fire, `×${model.fireMultiplier}`);
     if (fireMeter) {
       fireMeter.style.setProperty(
         '--meter',
@@ -1040,6 +1198,8 @@ if (view) {
       );
       fireMeter.setAttribute('aria-valuenow', String(model.fireMultiplier));
     }
+    if (touchFire)
+      renderTouchFire(touchFire, model.fireMultiplier, model.firePowerLocked);
     if (turboMeter) {
       turboMeter.hidden = !model.turboActive;
       turboMeter.style.setProperty(
@@ -1048,26 +1208,10 @@ if (view) {
       );
       turboMeter.setAttribute('aria-valuenow', model.turboRemaining.toFixed(2));
     }
-    if (pickupBadge)
-      pickupBadge.hidden =
-        !model.lastPickup ||
-        (!['speed', 'fire', 'turbo'].includes(model.lastPickup.kind) &&
-          model.lastPickup.kind !== 'ammo') ||
-        model.pickupNotice <= 0;
-    if (model.lastPickup && pickupIcon && pickupLabel) {
-      const kind = model.lastPickup.kind;
-      const url = iconUrl(kind, model.environment, model.lastPickup.ammoKind);
-      if (url) pickupIcon.src = url;
-      pickupIcon.hidden = !url;
-      pickupLabel.textContent =
-        kind === 'ammo'
-          ? model.lastPickup.ammoKind === 'mine'
-            ? 'LANDMINE'
-            : model.lastPickup.ammoKind === 'missile'
-              ? 'MISSILE'
-              : 'BULLET'
-          : kind.toUpperCase();
-    }
+    setText(
+      turboMultiplier,
+      `×${Number(model.effectiveSpeedMultiplier.toFixed(1))}`,
+    );
     const changed = model.fireMultiplier !== previousFire;
     const collected = model.fireCollected !== previousCollected;
     const locked = model.firePowerLocked && !previousLocked;
@@ -1091,7 +1235,7 @@ if (view) {
     previousLocked = model.firePowerLocked;
     previousCollected = model.fireCollected;
     if (shield) shield.hidden = model.shield <= 0;
-    if (shieldTime) shieldTime.textContent = `${Math.ceil(model.shield)}s`;
+    setText(shieldTime, `${Math.ceil(model.shield)}s`);
     if (hazard) {
       const warning = getHazard(model);
       if (warning && (model.status === 'playing' || model.fallTimer > 0)) {
@@ -1119,7 +1263,10 @@ if (view) {
           : model.level === LEVELS.length
             ? 'CAMPAIGN COMPLETE'
             : 'LEVEL COMPLETE';
-      summary!.textContent = `${model.crashReason === 'jump' ? 'JUMP FAILED • ' : ''}LEVEL SCORE: ${String(model.levelScore).padStart(6, '0')} • TOTAL: ${String(model.score).padStart(6, '0')}`;
+      setText(
+        summary,
+        `${model.crashReason === 'jump' ? 'JUMP FAILED • ' : ''}LEVEL SCORE: ${formatScore(model.displayedLevelScore)} • TOTAL: ${formatScore(model.displayedScore)}`,
+      );
       if (progress)
         progress.textContent = `LEVEL ${model.level}/${LEVELS.length} • ${model.levelConfig.name} • ${LEVEL_THEMES[model.level - 1]?.name ?? ''}`;
       play!.textContent =
@@ -1147,9 +1294,47 @@ if (view) {
       summary!.hidden = true;
       if (progress)
         progress.textContent = `LEVEL 1/${LEVELS.length} • ${LEVELS[0]!.name} • ${LEVEL_THEMES[0].name}`;
-      summary!.textContent = '3 minutes at normal speed. Ten levels.';
+      summary!.textContent = `3 minutes at normal speed. ${LEVELS.length} levels.`;
     }
-    status!.textContent =
+    if (timeBonusPanel) {
+      timeBonusPanel.hidden = model.status !== 'complete';
+      if (model.status === 'complete') {
+        const bonus = model.timeBonusDisplay;
+        const kind =
+          model.timeBonusSeconds > 0
+            ? 'bonus'
+            : model.timeBonusSeconds < 0
+              ? 'penalty'
+              : 'par';
+        timeBonusPanel.dataset.kind = kind;
+        setText(
+          timeBonusTitle,
+          kind === 'bonus'
+            ? 'TIME BONUS'
+            : kind === 'penalty'
+              ? 'TIME PENALTY'
+              : 'ON TARGET',
+        );
+        setText(
+          timeBonusSeconds,
+          `${bonus.remaining > 0 ? '+' : bonus.remaining < 0 ? '-' : ''}${Math.abs(bonus.remaining)}s`,
+        );
+        setText(
+          timeBonusPoints,
+          `${bonus.points > 0 ? '+' : ''}${bonus.points}`,
+        );
+        setText(
+          timeBonusDetail,
+          `TARGET ${formatRaceClock(CONFIG.duration)} • FINISH ${formatRaceClock(Math.round(model.realElapsed))}`,
+        );
+        timeBonusPanel.setAttribute(
+          'aria-label',
+          `${kind === 'bonus' ? 'Time bonus' : kind === 'penalty' ? 'Time penalty' : 'On target'}: ${Math.abs(model.timeBonusSeconds)} seconds, ${model.timeBonusPoints} points`,
+        );
+      }
+    }
+    setText(
+      status,
       model.status === 'ready'
         ? controlMode === 'touch'
           ? 'PRESS RACE • 3 MINUTES • ON-SCREEN CONTROLS'
@@ -1157,13 +1342,17 @@ if (view) {
             ? 'PLAY/PAUSE TO RACE • D-PAD TO STEER • BACK TO PAUSE'
             : 'PRESS RACE • 3 MINUTES • ARROWS / QAOP • SPACE TO FIRE'
         : model.status === 'playing'
-          ? `${controlMode === 'touch' ? 'JOYSTICK STEER • ↑ GAS • ↓ BRAKE • HOLD FIRE' : controlMode === 'remote' ? 'D-PAD STEER • PLAY/PAUSE FIRE • BACK PAUSE' : keyboard.layout === 'arrows' ? '← → STEER • ↑ GAS • ↓ BRAKE • SPACE FIRE' : 'O / P STEER • Q GAS • A BRAKE • SPACE FIRE'} • ${Math.floor(Math.ceil(CONFIG.duration - model.elapsed) / 60)}:${String(Math.ceil(CONFIG.duration - model.elapsed) % 60).padStart(2, '0')}`
+          ? `${controlMode === 'touch' ? 'JOYSTICK STEER • ↑ GAS • ↓ BRAKE • HOLD FIRE' : controlMode === 'remote' ? 'D-PAD STEER • PLAY/PAUSE FIRE • BACK PAUSE' : keyboard.layout === 'arrows' ? '← → STEER • ↑ GAS • ↓ BRAKE • SPACE FIRE' : 'O / P STEER • Q GAS • A BRAKE • SPACE FIRE'} • ${formatRaceClock(CONFIG.duration - model.realElapsed)}`
           : model.status === 'complete' && model.level < LEVELS.length
             ? 'PRESS NEXT LEVEL TO CONTINUE'
-            : 'PRESS RESTART TO RACE AGAIN';
+            : 'PRESS RESTART TO RACE AGAIN',
+    );
     frame = requestAnimationFrame(tick);
   }
   frame = requestAnimationFrame(tick);
+  document.addEventListener('visibilitychange', () => {
+    previous = performance.now();
+  });
   window.addEventListener(
     'pagehide',
     () => {

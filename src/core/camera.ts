@@ -1,4 +1,10 @@
-import { RACE_DISTANCE, roadCenter, splitProfile } from '../config/game.ts';
+import {
+  RACE_DISTANCE,
+  roadCenter,
+  splitProfile,
+  splitRibbonGeometry,
+  type Environment,
+} from '../config/game.ts';
 import { trackDirection } from '../config/tracks.ts';
 
 export function cameraFraming(
@@ -16,10 +22,14 @@ export function cameraTracking(
   level: number,
   branch: number,
   cameraY = 16,
+  environment: Environment = 'real',
 ): { x: number; lookX: number; obscured: boolean } {
-  const track = splitProfile(world, level, branch);
-  const opposite = splitProfile(world, level, -branch);
-  const lookX = roadCenter(world, bend, level) + track.offset;
+  const track = splitProfile(world, level, branch, environment);
+  const opposite = splitProfile(world, level, -branch, environment);
+  const offset = track.active
+    ? splitRibbonGeometry(world, level, branch, track.lanes * 4).offset
+    : 0;
+  const lookX = roadCenter(world, bend, level) + offset;
   const overlap = Math.max(
     0,
     1 - Math.abs(track.offset) / Math.max(1, track.lanes * 2),

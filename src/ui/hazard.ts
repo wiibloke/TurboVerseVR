@@ -12,6 +12,8 @@ export interface Hazard {
     | 'rear'
     | 'junction'
     | 'split'
+    | 'tunnel'
+    | 'flyover'
     | 'bonus';
   title: string;
   detail: string;
@@ -30,6 +32,8 @@ const icons = {
   rear: WARNING_ICON,
   junction: 'M12 22V10 M12 10 5 3 M12 10l7-7 M5 3h5 M5 3v5 M19 3h-5 M19 3v5',
   split: 'M12 22V12 M12 12 4 4 M12 12l8-8 M4 4h5 M4 4v5 M20 4h-5 M20 4v5',
+  tunnel: 'M3 22V11a9 9 0 0 1 18 0v11 M8 22V11a4 4 0 0 1 8 0v11 M2 22h20',
+  flyover: 'M2 21h20 M4 21V9m16 12V9 M3 9h18 M8 9v12m8-12v12 M2 9 12 3l10 6',
   bonus: 'm12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1 3-6Z',
 };
 
@@ -37,8 +41,11 @@ export function getHazard(model: GameModel): Hazard | undefined {
   if (model.fallTimer > 0)
     return {
       kind: 'danger',
-      title: 'JUMP FAILED',
-      detail: 'FALLING INTO THE GAP',
+      title: model.crashReason === 'flyover' ? 'FLYOVER FALL' : 'JUMP FAILED',
+      detail:
+        model.crashReason === 'flyover'
+          ? 'FALLING • 35% DAMAGE'
+          : 'FALLING INTO THE GAP',
       icon: icons.danger,
     };
   if (model.respawnTimer > 0)
@@ -98,6 +105,24 @@ export function getHazard(model: GameModel): Hazard | undefined {
       detail: 'CORRECT YOUR STEERING',
       icon: icons.gravel,
     };
+  const feature = model.roadFeature;
+  if (feature && !model.junctionAhead)
+    return {
+      kind: feature.kind,
+      title:
+        feature.kind === 'tunnel'
+          ? feature.core
+            ? 'TUNNEL'
+            : 'TUNNEL AHEAD'
+          : feature.core
+            ? 'FLYOVER'
+            : 'FLYOVER AHEAD',
+      detail:
+        feature.kind === 'tunnel'
+          ? 'WALLS • 4% DAMAGE • NO RAILINGS'
+          : 'NO RAILINGS • 35% FALL DAMAGE',
+      icon: icons[feature.kind],
+    };
   if (model.offRoad)
     return {
       kind: 'danger',
@@ -113,7 +138,7 @@ export function getHazard(model: GameModel): Hazard | undefined {
       icon: icons.rear,
     };
   const split = model.upcomingSplit;
-  if (split)
+  if (split && !model.junctionAhead)
     return {
       kind: 'split',
       title: 'ROAD SPLIT AHEAD',

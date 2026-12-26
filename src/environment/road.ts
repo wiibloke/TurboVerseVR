@@ -9,7 +9,6 @@ import {
   DoubleSide,
   Float32BufferAttribute,
   Group,
-  IcosahedronGeometry,
   InstancedMesh,
   Mesh,
   MeshBasicMaterial,
@@ -23,6 +22,7 @@ import {
   SphereGeometry,
   TorusGeometry,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   JUMPS,
   JUNCTIONS,
@@ -33,6 +33,9 @@ import {
   splitProfile,
   splitRibbonGeometry,
   splitClearance,
+  featureKind,
+  featureWorld,
+  featureCameraBlend,
   groundHeight,
   mainRoadBlend,
   shoreProfile,
@@ -52,11 +55,22 @@ import {
   type Terrain,
 } from '../config/game.ts';
 import {
+  edgeBloomTexture,
   glowTexture,
   dashMaskTexture,
   shadowTexture,
+  sciFiRoadEmissionTexture,
   surfaceTexture,
+  markingTexture,
+  foliageTexture,
+  tunnelStoneTexture,
 } from './textures.ts';
+import {
+  grassGeometry,
+  pineGeometry,
+  shrubGeometry,
+  stoneGeometry,
+} from './geometry.ts';
 
 interface Strip {
   mesh: Mesh;
@@ -66,6 +80,40 @@ interface Strip {
 
 const GROUND_SIZE = 500;
 const PATCH_KINDS = ['gravel', 'snow', 'water', 'sand'] as const;
+
+function mergeSceneryParts(parent: Group, exclude?: Mesh): void {
+  const batches = new Map<MeshStandardMaterial | MeshBasicMaterial, Mesh[]>();
+  for (const child of parent.children) {
+    if (
+      !(child instanceof Mesh) ||
+      child.name ||
+      child === exclude ||
+      !(
+        child.material instanceof MeshStandardMaterial ||
+        child.material instanceof MeshBasicMaterial
+      )
+    )
+      continue;
+    const batch = batches.get(child.material) ?? [];
+    batch.push(child);
+    batches.set(child.material, batch);
+  }
+  for (const [material, meshes] of batches) {
+    if (meshes.length < 2) continue;
+    const parts = meshes.map((mesh) => {
+      mesh.updateMatrix();
+      return mesh.geometry.clone().applyMatrix4(mesh.matrix);
+    });
+    const geometry = mergeGeometries(parts, false);
+    for (const part of parts) part.dispose();
+    if (!geometry) continue;
+    const merged = new Mesh(geometry, material);
+    merged.castShadow = meshes.some((mesh) => mesh.castShadow);
+    merged.receiveShadow = meshes.some((mesh) => mesh.receiveShadow);
+    parent.add(merged);
+    for (const mesh of meshes) parent.remove(mesh);
+  }
+}
 
 function updateBarrierRibbon(
   mesh: Mesh,
@@ -78,6 +126,7 @@ function updateBarrierRibbon(
   width: number,
   reference: number,
   cap = false,
+  environment: Environment = 'real',
 ): void {
   const positions = mesh.geometry.getAttribute('position');
   const uv = mesh.geometry.getAttribute('uv');
@@ -85,7 +134,7 @@ function updateBarrierRibbon(
   const origin = roadPoint(at, reference, bend, level);
   for (let i = 0; i <= segments; i++) {
     const world = at + (i / segments) * length;
-    const track = splitProfile(world, level, side);
+    const track = splitProfile(world, level, side, environment);
     const branch = splitRibbonGeometry(world, level, side, width);
     const fade =
       edge === side
@@ -119,7 +168,7 @@ function updateBarrierRibbon(
   positions.needsUpdate = true;
   uv.needsUpdate = true;
   mesh.geometry.computeVertexNormals();
-  mesh.geometry.computeBoundingSphere();
+  if (mesh.frustumCulled) mesh.geometry.computeBoundingSphere();
 }
 
 function updateShoreRibbon(
@@ -160,11 +209,12 @@ function updateShoreRibbon(
   }
   positions.needsUpdate = true;
   mesh.geometry.computeVertexNormals();
-  mesh.geometry.computeBoundingSphere();
+  if (mesh.frustumCulled) mesh.geometry.computeBoundingSphere();
 }
 
 function ribbon(segments = 20): BufferGeometry {
   const positions = new Float32BufferAttribute((segments + 1) * 6, 3);
+  const normals = new Float32BufferAttribute((segments + 1) * 6, 3);
   const uv = new Float32BufferAttribute((segments + 1) * 4, 2);
   const indices: number[] = [];
   for (let i = 0; i < segments; i++) {
@@ -172,14 +222,16 @@ function ribbon(segments = 20): BufferGeometry {
     indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
   }
   for (let i = 0; i <= segments; i++) {
+    normals.setXYZ(i * 2, 0, 1, 0);
+    normals.setXYZ(i * 2 + 1, 0, 1, 0);
     uv.setXY(i * 2, 0, (i / segments) * 3);
     uv.setXY(i * 2 + 1, 1, (i / segments) * 3);
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', positions);
+  geometry.setAttribute('normal', normals);
   geometry.setAttribute('uv', uv);
   geometry.setIndex(indices);
-  geometry.computeVertexNormals();
   return geometry;
 }
 
@@ -229,8 +281,7 @@ function updateRoadRibbon(
   positions.needsUpdate = true;
   uv.needsUpdate = true;
   if (roadWorld) roadWorld.needsUpdate = true;
-  geometry.computeVertexNormals();
-  geometry.computeBoundingSphere();
+  if (mesh.frustumCulled) geometry.computeBoundingSphere();
 }
 
 function setRoadPatch(mesh: Mesh, patch: RoadPatch): void {
@@ -291,8 +342,7 @@ function updateRibbon(
   }
   positions.needsUpdate = true;
   uv.needsUpdate = true;
-  geometry.computeVertexNormals();
-  geometry.computeBoundingSphere();
+  if (mesh.frustumCulled) geometry.computeBoundingSphere();
 }
 
 function updateRampRibbon(
@@ -334,7 +384,7 @@ function updateRampRibbon(
   positions.needsUpdate = true;
   uv.needsUpdate = true;
   mesh.geometry.computeVertexNormals();
-  mesh.geometry.computeBoundingSphere();
+  if (mesh.frustumCulled) mesh.geometry.computeBoundingSphere();
 }
 
 function visibilityFade(z: number): number {
@@ -358,6 +408,7 @@ function updateSplitRibbon(
   reference = at,
   branchWidth = width,
   lane = false,
+  environment: Environment = 'real',
 ): void {
   const positions = mesh.geometry.getAttribute('position');
   const uv = mesh.geometry.getAttribute('uv');
@@ -365,7 +416,7 @@ function updateSplitRibbon(
   const origin = roadPoint(at, reference, bend, level);
   for (let i = 0; i <= segments; i++) {
     const world = at + (i / segments) * length;
-    const track = splitProfile(world, level, side);
+    const track = splitProfile(world, level, side, environment);
     const point = roadPoint(world, reference, bend, level);
     const branch = splitRibbonGeometry(world, level, side, branchWidth);
     const center = branch.offset + offset * (branch.width / branchWidth);
@@ -394,7 +445,40 @@ function updateSplitRibbon(
   positions.needsUpdate = true;
   uv.needsUpdate = true;
   mesh.geometry.computeVertexNormals();
-  mesh.geometry.computeBoundingSphere();
+  if (mesh.frustumCulled) mesh.geometry.computeBoundingSphere();
+}
+
+function updateTunnelRibbon(
+  mesh: Mesh,
+  at: number,
+  length: number,
+  level: number,
+  bend: number,
+  side: number,
+  width: number,
+  reference: number,
+  edge: number,
+  bottom: number,
+  top: number,
+): void {
+  const positions = mesh.geometry.getAttribute('position');
+  const segments = positions.count / 2 - 1;
+  const origin = roadPoint(at, reference, bend, level);
+  for (let index = 0; index <= segments; index++) {
+    const world = at + (index / segments) * length;
+    const track = splitProfile(world, level, side, 'real');
+    const branch = splitRibbonGeometry(world, level, side, width);
+    const left =
+      edge === 0 ? -branch.width / 2 : edge * (branch.width / 2 - 0.05);
+    const right = edge === 0 ? branch.width / 2 : left;
+    const a = roadPoint(world, reference, bend, level, branch.offset + left);
+    const b = roadPoint(world, reference, bend, level, branch.offset + right);
+    positions.setXYZ(index * 2, a.x - origin.x, track.height + bottom, a.z);
+    positions.setXYZ(index * 2 + 1, b.x - origin.x, track.height + top, b.z);
+  }
+  positions.needsUpdate = true;
+  mesh.geometry.computeVertexNormals();
+  if (mesh.frustumCulled) mesh.geometry.computeBoundingSphere();
 }
 
 function sign(text: string, color: number): Mesh {
@@ -507,7 +591,8 @@ function terrainHill(): BufferGeometry {
       const mound = Math.max(0, 1 - radius * radius) ** 1.3;
       const ridge =
         Math.sin(x * 8 + z * 5) * 0.08 + Math.cos(z * 11 - x * 3) * 0.04;
-      vertices.push(x, mound * (0.85 + ridge), z);
+      const shoulder = Math.sin(x * 4 - z * 3) * 0.15;
+      vertices.push(x, mound * (0.85 + ridge + shoulder), z);
       uv.push((x + 1) / 2, (z + 1) / 2);
     }
   }
@@ -568,12 +653,13 @@ export function roadSurfaceSegment(
   depth: number,
   jumps: readonly Jump[],
   level: number,
+  zones = splitSchedule(level),
 ): { center: number; depth: number } | undefined {
   const segment = roadSegment(world, depth, jumps);
   if (!segment) return undefined;
   let start = segment.center - segment.depth / 2;
   let end = segment.center + segment.depth / 2;
-  for (const zone of splitSchedule(level)) {
+  for (const zone of zones) {
     const entry = zone.at - SPLIT_TRANSITION;
     const exit = zone.at + zone.length + SPLIT_TRANSITION;
     if (end <= entry || start >= exit) continue;
@@ -591,16 +677,22 @@ export class Road {
   private readonly strips: Strip[] = [];
   private readonly edges: Strip[] = [];
   private readonly verges: Strip[] = [];
-  private readonly dashes: Strip[] = [];
+  private readonly dashes: { marker: Object3D; z: number }[] = [];
+  private readonly dashInstances: InstancedMesh;
+  private readonly dashDummy = new Object3D();
   private readonly farDashes: Mesh[] = [];
   private readonly scenery: {
     mesh: Group;
     natural: Group;
     neon: Group;
+    shadow: Object3D;
     z: number;
     side: number;
     variant: number;
   }[] = [];
+  private readonly visiblePatches: RoadPatch[] = [];
+  private level = 1;
+  private splitZones = splitSchedule(1);
   private readonly roadside: {
     group: Group;
     kind: 'bush' | 'fence' | 'animal';
@@ -616,6 +708,7 @@ export class Road {
   }[] = [];
   private readonly gravelMesh: InstancedMesh;
   private readonly grass: InstancedMesh;
+  private readonly ultraShrubs: InstancedMesh;
   private readonly gravelDummy = new Object3D();
   private readonly ground: Mesh;
   private readonly terrainMaps = {
@@ -626,9 +719,12 @@ export class Road {
   };
   private readonly asphaltMap = surfaceTexture('asphalt');
   private readonly sciFiMap = surfaceTexture('sci-fi');
-  private readonly gravelMap = surfaceTexture('gravel');
+  private readonly sciFiEmission = sciFiRoadEmissionTexture();
+  private readonly gravelMap = this.terrainMaps.gravel.ground.clone();
   private readonly waterMap = surfaceTexture('water');
-  private readonly sandMap = surfaceTexture('sand');
+  private readonly sandMap = this.terrainMaps.sand.ground.clone();
+  private readonly markingMap = markingTexture();
+  private readonly foliageMap = foliageTexture();
   private readonly shadowMap = shadowTexture();
   private readonly shadowMaterial = new MeshBasicMaterial({
     map: this.shadowMap,
@@ -637,15 +733,18 @@ export class Road {
     depthWrite: false,
   });
   private readonly shadowGeometry = new PlaneGeometry(1, 1);
+  private readonly sceneryShadows: InstancedMesh;
+  private readonly sceneryShadowDummy = new Object3D();
   private readonly groundMaterial = new MeshStandardMaterial({
     color: 0x263f2b,
     roughness: 1,
-    bumpScale: 0.05,
+    bumpScale: 0.08,
   });
   private readonly asphalt = new MeshStandardMaterial({
-    color: 0x3b4654,
-    roughness: 0.9,
-    bumpScale: 0.05,
+    color: 0x485563,
+    roughness: 0.88,
+    metalness: 0.04,
+    bumpScale: 0.075,
     polygonOffset: true,
     polygonOffsetFactor: -1,
   });
@@ -654,9 +753,10 @@ export class Road {
     0x9b805c, 0xc8e6f5, 0x3b9fc8, 0xe4b777,
   ].map((color) => new Color().setHex(color));
   private readonly splitAsphalt = new MeshStandardMaterial({
-    color: 0x3b4654,
-    roughness: 0.9,
-    bumpScale: 0.05,
+    color: 0x485563,
+    roughness: 0.88,
+    metalness: 0.04,
+    bumpScale: 0.075,
     polygonOffset: true,
     polygonOffsetFactor: -1,
   });
@@ -666,25 +766,29 @@ export class Road {
     bumpScale: 0.12,
   });
   private readonly white = new MeshStandardMaterial({
-    color: 0xb9c2c8,
-    roughness: 0.8,
+    color: 0xf2edd7,
+    roughness: 0.78,
     fog: false,
+    map: this.markingMap,
   });
   private readonly lane = new MeshStandardMaterial({
-    color: 0xc7c7b8,
-    roughness: 0.8,
+    color: 0xe4e3cf,
+    roughness: 0.82,
     fog: false,
+    map: this.markingMap,
   });
   private readonly farLaneMaterial = new MeshStandardMaterial({
-    color: 0xc7c7b8,
-    roughness: 0.8,
+    color: 0xe4e3cf,
+    roughness: 0.82,
     fog: false,
     transparent: true,
     depthWrite: false,
     alphaMap: dashMaskTexture(),
+    map: this.markingMap,
   });
   private readonly box = new BoxGeometry(1, 1, 1);
   private readonly edgeGlows: { mesh: Mesh; side: number }[] = [];
+  private readonly edgeBlooms: { mesh: Mesh; side: number }[] = [];
   private readonly edgeGlowMaterial = new MeshBasicMaterial({
     color: 0xffd27d,
     transparent: true,
@@ -692,8 +796,18 @@ export class Road {
     blending: AdditiveBlending,
     depthWrite: false,
   });
+  private readonly edgeBloomMaterial = new MeshBasicMaterial({
+    color: 0x62eaff,
+    alphaMap: edgeBloomTexture(),
+    transparent: true,
+    opacity: 0.35,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
   private theme: LevelTheme = LEVEL_THEMES[0];
   private environment: Environment = 'real';
+  private detail: 'standard' | 'ultra' = 'standard';
   private readonly extraTrees: InstancedMesh;
   private readonly extraTrunks: InstancedMesh;
   private readonly extraBranches: InstancedMesh;
@@ -706,14 +820,43 @@ export class Road {
   private readonly treeMaterial = new MeshStandardMaterial({
     color: 0x356b72,
     roughness: 0.9,
+    map: this.foliageMap,
   });
   private readonly trunkMaterial = new MeshStandardMaterial({
-    color: 0x59463c,
+    color: 0x715141,
     roughness: 1,
   });
   private readonly bushMaterial = new MeshStandardMaterial({
     color: 0x3d8053,
     roughness: 1,
+    map: this.foliageMap,
+  });
+  private readonly grassMaterial = new MeshStandardMaterial({
+    color: 0x3d8053,
+    roughness: 1,
+    side: DoubleSide,
+    vertexColors: true,
+  });
+  private readonly rockMaterial = new MeshStandardMaterial({
+    color: 0x7e8a87,
+    roughness: 0.95,
+    flatShading: true,
+  });
+  private readonly nearGreen = [0x204b36, 0x173c2a].map(
+    (color) =>
+      new MeshStandardMaterial({ color, roughness: 1, map: this.foliageMap }),
+  );
+  private readonly neonScenery = [0x2571c9, 0x995dff].map(
+    (color, index) =>
+      new MeshStandardMaterial({
+        color,
+        emissive: index === 0 ? 0x0b547c : 0x5621aa,
+        roughness: 0.3,
+      }),
+  );
+  private readonly neonGlow = new MeshStandardMaterial({
+    color: 0x7ef6ff,
+    emissive: 0x32a8ff,
   });
   private readonly fenceMaterial = new MeshStandardMaterial({
     color: 0x9b8059,
@@ -752,7 +895,66 @@ export class Road {
     edges: Mesh[];
     lanes: Mesh[];
     rails: { wall: Mesh; cap: Mesh; edge: number }[];
+    tunnel: Group;
+    tunnelWalls: { mesh: Mesh; edge: number }[];
+    tunnelLights: Mesh[];
+    tunnelFans: { group: Group; rotor: Group }[];
+    tunnelRoof: Mesh;
   }[] = [];
+  private readonly tunnelStone = tunnelStoneTexture();
+  private readonly tunnelWallMaterial = new MeshStandardMaterial({
+    color: 0xb6aaa0,
+    map: this.tunnelStone,
+    bumpMap: this.tunnelStone,
+    bumpScale: 0.15,
+    roughness: 0.95,
+    side: DoubleSide,
+  });
+  private readonly tunnelRoofMaterial = new MeshStandardMaterial({
+    color: 0x8b8178,
+    map: this.tunnelStone,
+    bumpMap: this.tunnelStone,
+    bumpScale: 0.12,
+    roughness: 0.9,
+    side: DoubleSide,
+    transparent: true,
+    opacity: 0.15,
+    depthWrite: false,
+  });
+  private readonly tunnelLightMaterial = new MeshBasicMaterial({
+    color: 0xffd27d,
+    side: DoubleSide,
+  });
+  private readonly tunnelFanMaterial = new MeshStandardMaterial({
+    color: 0x637c88,
+    roughness: 0.55,
+    metalness: 0.65,
+  });
+  private readonly tunnelFanBladeMaterial = new MeshStandardMaterial({
+    color: 0x9fb8bf,
+    roughness: 0.45,
+    metalness: 0.55,
+  });
+  private readonly tunnelFanCage = new TorusGeometry(0.72, 0.055, 6, 20);
+  private readonly tunnelFanHousing = new CylinderGeometry(
+    0.68,
+    0.68,
+    0.55,
+    16,
+  );
+  private readonly tunnelFanHub = new SphereGeometry(0.15, 8, 6);
+  private readonly flyoverSupports = new InstancedMesh(
+    this.box,
+    new MeshStandardMaterial({
+      color: 0x284d75,
+      roughness: 0.5,
+      metalness: 0.4,
+      emissive: 0x1a7b9b,
+      emissiveIntensity: 0.35,
+    }),
+    12,
+  );
+  private readonly flyoverDummy = new Object3D();
   private readonly pillarMaterial = new MeshStandardMaterial({
     color: 0x697985,
     roughness: 0.95,
@@ -789,10 +991,10 @@ export class Road {
     this.weatherMaterial,
   );
   private readonly cone = new ConeGeometry(1, 1, 5);
-  private readonly foliage = new ConeGeometry(1, 1.5, 20, 4);
-  private readonly foliageCluster = new SphereGeometry(0.55, 8, 6);
+  private readonly foliage = pineGeometry();
+  private readonly foliageCluster = shrubGeometry();
   private readonly treeBranch = new CylinderGeometry(0.08, 0.14, 1.4, 6);
-  private readonly rock = new IcosahedronGeometry(1, 2);
+  private readonly rock = stoneGeometry();
   private readonly trunk = new CylinderGeometry(0.18, 0.3, 2, 12);
   private readonly tower = new CylinderGeometry(0.72, 0.95, 4.5, 8);
   private readonly crystal = new OctahedronGeometry(1, 0);
@@ -862,6 +1064,15 @@ export class Road {
   });
 
   constructor() {
+    this.flyoverSupports.name = 'flyover-supports';
+    this.flyoverSupports.frustumCulled = false;
+    this.flyoverSupports.visible = false;
+    this.group.add(this.flyoverSupports);
+    for (let index = 0; index < this.flyoverSupports.count; index++) {
+      this.flyoverDummy.scale.setScalar(0);
+      this.flyoverDummy.updateMatrix();
+      this.flyoverSupports.setMatrixAt(index, this.flyoverDummy.matrix);
+    }
     this.roadMaterial.onBeforeCompile = (shader) => {
       shader.uniforms.roadGravel = { value: this.gravelMap };
       shader.uniforms.roadSnow = { value: this.terrainMaps.snow.hill };
@@ -896,6 +1107,7 @@ export class Road {
           varying vec2 vRoadUv;
           varying vec4 vRoadPatch;
           varying float vRoadKind;
+          float roadPatchBlend = 0.0;
           vec3 roadSurface() {
             if (vRoadKind < 0.5) return texture2D(roadGravel, vRoadUv * vec2(2.0, 1.0)).rgb * roadGravelColor;
             if (vRoadKind < 1.5) return texture2D(roadSnow, vRoadUv * vec2(3.0, 3.0)).rgb * roadSnowColor;
@@ -910,27 +1122,55 @@ export class Road {
           if (vRoadWorld >= vRoadPatch.x && vRoadWorld <= vRoadPatch.y) {
             float entry = vRoadPatch.z > 0.0 ? smoothstep(vRoadPatch.x, vRoadPatch.x + vRoadPatch.z, vRoadWorld) : 1.0;
             float exit = vRoadPatch.w > 0.0 ? 1.0 - smoothstep(vRoadPatch.y - vRoadPatch.w, vRoadPatch.y, vRoadWorld) : 1.0;
-            float blend = entry * exit * roadEdge;
-            diffuseColor.rgb = mix(diffuseColor.rgb, roadSurface(), blend);
+            roadPatchBlend = entry * exit * roadEdge;
+            diffuseColor.rgb = mix(diffuseColor.rgb, roadSurface(), roadPatchBlend);
           }`,
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1.0 - roadPatchBlend;',
         );
     };
     this.roadMaterial.customProgramCacheKey = () => 'road-surfaces';
     this.river.name = 'real-water';
     this.beach.name = 'real-beach';
-    this.extraTrees = new InstancedMesh(this.foliage, this.treeMaterial, 144);
-    this.extraTrunks = new InstancedMesh(this.trunk, this.trunkMaterial, 48);
+    this.extraTrees = new InstancedMesh(this.foliage, this.treeMaterial, 216);
+    this.extraTrunks = new InstancedMesh(this.trunk, this.trunkMaterial, 72);
     this.extraBranches = new InstancedMesh(
       this.treeBranch,
       this.trunkMaterial,
-      96,
+      144,
     );
-    this.grass = new InstancedMesh(
-      new ConeGeometry(0.18, 0.7, 5),
-      this.bushMaterial,
-      120,
-    );
+    this.extraTrees.count = 144;
+    this.extraTrunks.count = 48;
+    this.extraBranches.count = 96;
+    this.grass = new InstancedMesh(grassGeometry(), this.grassMaterial, 180);
+    this.grass.count = 120;
     this.grass.name = 'roadside-grass';
+    this.ultraShrubs = new InstancedMesh(
+      this.foliageCluster,
+      this.bushMaterial,
+      64,
+    );
+    this.ultraShrubs.name = 'roadside-ultra-shrubs';
+    this.ultraShrubs.visible = false;
+    this.gravelDummy.scale.setScalar(0);
+    this.gravelDummy.updateMatrix();
+    for (let index = 48; index < 72; index++) {
+      this.extraTrunks.setMatrixAt(index, this.gravelDummy.matrix);
+      for (let crown = 0; crown < 3; crown++)
+        this.extraTrees.setMatrixAt(index * 3 + crown, this.gravelDummy.matrix);
+      for (let branch = 0; branch < 2; branch++)
+        this.extraBranches.setMatrixAt(
+          index * 2 + branch,
+          this.gravelDummy.matrix,
+        );
+    }
+    for (let index = 120; index < 180; index++)
+      this.grass.setMatrixAt(index, this.gravelDummy.matrix);
+    for (let index = 0; index < 64; index++)
+      this.ultraShrubs.setMatrixAt(index, this.gravelDummy.matrix);
+    this.gravelDummy.scale.setScalar(1);
     this.hills = new InstancedMesh(terrainHill(), this.hillMaterial, 12);
     this.hills.name = 'real-hills';
     for (const mesh of [
@@ -939,11 +1179,12 @@ export class Road {
       this.extraBranches,
       this.hills,
       this.grass,
+      this.ultraShrubs,
     ]) {
       mesh.frustumCulled = false;
       this.group.add(mesh);
     }
-    for (let index = 0; index < this.extraTrees.count; index++)
+    for (let index = 0; index < this.extraTrees.instanceMatrix.count; index++)
       this.extraTrees.setColorAt(
         index,
         new Color().setScalar(0.7 + (index % 5) * 0.075),
@@ -953,6 +1194,17 @@ export class Road {
         index,
         new Color().setScalar(0.75 + (index % 4) * 0.08),
       );
+    this.sceneryShadows = new InstancedMesh(
+      this.shadowGeometry,
+      this.shadowMaterial,
+      40,
+    );
+    this.sceneryShadows.name = 'scenery-shadow-instances';
+    this.sceneryShadows.frustumCulled = false;
+    this.group.add(this.sceneryShadows);
+    this.sceneryShadowDummy.matrix.makeScale(0, 0, 0);
+    for (let index = 0; index < this.sceneryShadows.count; index++)
+      this.sceneryShadows.setMatrixAt(index, this.sceneryShadowDummy.matrix);
     for (let index = 0; index < 3; index++) {
       const group = new Group();
       group.name = `split-sign-${index + 1}`;
@@ -1053,6 +1305,7 @@ export class Road {
     this.group.add(this.weather);
     this.asphaltMap.repeat.set(2, 3);
     this.sciFiMap.repeat.set(2, 3);
+    this.sciFiEmission.repeat.copy(this.sciFiMap.repeat);
     this.gravelMap.repeat.set(2, 1);
     this.waterMap.repeat.set(2, 2);
     this.sandMap.repeat.set(2, 2);
@@ -1065,7 +1318,13 @@ export class Road {
     this.gapMaterial.map = this.gravelMap;
     this.rimMaterial.map = this.gravelMap;
     this.waterMaterial.map = this.waterMap;
+    this.riverMaterial.map = this.waterMap;
+    this.riverMaterial.bumpMap = this.waterMap;
+    this.riverMaterial.bumpScale = 0.08;
     this.sandMaterial.map = this.sandMap;
+    this.beachMaterial.map = this.sandMap;
+    this.beachMaterial.bumpMap = this.sandMap;
+    this.beachMaterial.bumpScale = 0.07;
     this.waterRimMaterial.map = this.waterMap;
     this.sandRimMaterial.map = this.sandMap;
     this.roadMaterial.map = this.asphaltMap;
@@ -1085,6 +1344,12 @@ export class Road {
       mesh.name = 'road-edge-glow';
       this.group.add(mesh);
       this.edgeGlows.push({ mesh, side });
+      const bloom = new Mesh(ribbon(120), this.edgeBloomMaterial);
+      bloom.frustumCulled = false;
+      bloom.visible = false;
+      bloom.name = 'road-edge-bloom';
+      this.group.add(bloom);
+      this.edgeBlooms.push({ mesh: bloom, side });
     }
     const stripRanges = [
       ...Array.from({ length: 6 }, (_, i) => ({ z: -315 + i * 10, depth: 10 })),
@@ -1167,17 +1432,91 @@ export class Road {
         group.add(wall, cap);
         return { wall, cap, edge };
       });
-      group.add(road, ...edges, ...lanes);
+      const tunnel = new Group();
+      tunnel.name = `tunnel-${i + 1}`;
+      const tunnelWalls = [-1, 1].map((edge) => {
+        const mesh = new Mesh(ribbon(100), this.tunnelWallMaterial);
+        mesh.name = `tunnel-wall-${edge < 0 ? 'left' : 'right'}`;
+        mesh.frustumCulled = false;
+        tunnel.add(mesh);
+        return { mesh, edge };
+      });
+      const tunnelLights = Array.from({ length: 3 }, (_, index) => {
+        const mesh = new Mesh(this.box, this.tunnelLightMaterial);
+        mesh.name = `tunnel-ceiling-light-${index + 1}`;
+        mesh.scale.set(1.6, 0.12, 0.35);
+        tunnel.add(mesh);
+        return mesh;
+      });
+      const tunnelFans = Array.from({ length: 4 }, (_, index) => {
+        const group = new Group();
+        group.name = `tunnel-fan-${index + 1}`;
+        const cage = new Mesh(this.tunnelFanCage, this.tunnelFanMaterial);
+        const housing = new Mesh(this.tunnelFanHousing, this.tunnelFanMaterial);
+        housing.rotation.x = Math.PI / 2;
+        const mount = new Mesh(this.box, this.tunnelFanMaterial);
+        mount.scale.set(0.12, 0.6, 0.12);
+        mount.position.y = 0.35;
+        group.add(cage, housing, mount);
+        const rotor = new Group();
+        rotor.name = `tunnel-fan-rotor-${index + 1}`;
+        for (let blade = 0; blade < 4; blade++) {
+          const mesh = new Mesh(this.box, this.tunnelFanBladeMaterial);
+          mesh.scale.set(0.2, 0.55, 0.06);
+          mesh.position.set(
+            Math.sin((blade * Math.PI) / 2) * 0.28,
+            Math.cos((blade * Math.PI) / 2) * 0.28,
+            0.14,
+          );
+          mesh.rotation.z = (-blade * Math.PI) / 2;
+          rotor.add(mesh);
+        }
+        const hub = new Mesh(this.tunnelFanHub, this.tunnelFanMaterial);
+        hub.position.z = 0.18;
+        rotor.add(hub);
+        group.add(rotor);
+        tunnel.add(group);
+        return { group, rotor };
+      });
+      const tunnelRoof = new Mesh(ribbon(100), this.tunnelRoofMaterial);
+      tunnelRoof.name = 'tunnel-roof';
+      tunnelRoof.frustumCulled = false;
+      tunnel.add(tunnelRoof);
+      tunnel.visible = false;
+      group.add(road, ...edges, ...lanes, tunnel);
       group.visible = false;
       this.group.add(group);
-      this.splits.push({ group, road, material, edges, lanes, rails });
+      this.splits.push({
+        group,
+        road,
+        material,
+        edges,
+        lanes,
+        rails,
+        tunnel,
+        tunnelWalls,
+        tunnelLights,
+        tunnelFans,
+        tunnelRoof,
+      });
     }
+    this.dashInstances = new InstancedMesh(
+      new BufferGeometry().copy(this.box),
+      this.lane,
+      120,
+    );
+    this.dashInstances.name = 'lane-divider-instances';
+    this.dashInstances.receiveShadow = true;
+    this.dashInstances.frustumCulled = false;
+    this.group.add(this.dashInstances);
     for (let i = 0; i < 40; i++) {
       for (const lane of [-1, 0, 1]) {
-        const divider = this.add(this.lane, 0.11, 1.7);
+        const divider = new Object3D();
         divider.name = 'lane-divider';
+        divider.scale.set(1, 0.11, 1.7);
+        this.group.add(divider);
         this.dashes.push({
-          mesh: divider,
+          marker: divider,
           z: i * 7 + (lane + 1) * 0.001,
         });
       }
@@ -1196,24 +1535,20 @@ export class Road {
         const natural = new Group();
         const neon = new Group();
         const variant = (i + (side === 1 ? 1 : 0)) % 3;
-        const shadow = new Mesh(this.shadowGeometry, this.shadowMaterial);
+        const shadow = new Object3D();
         shadow.name = 'scenery-shadow';
         shadow.rotation.x = -Math.PI / 2;
         shadow.position.set(0.65, 0.045, 0.55);
         shadow.scale.set(variant === 1 ? 3 : 4.2, variant === 1 ? 2.5 : 4.2, 1);
+        shadow.updateMatrix();
+        shadow.matrixAutoUpdate = false;
         mesh.add(shadow);
         natural.name = 'natural-scenery';
         neon.name = 'neon-scenery';
         neon.visible = false;
-        const bark = new MeshStandardMaterial({ color: 0x715141 });
-        const green = new MeshStandardMaterial({
-          color: i % 2 ? 0x204b36 : 0x173c2a,
-          roughness: 1,
-        });
-        const rock = new MeshStandardMaterial({
-          color: 0x7e8a87,
-          flatShading: true,
-        });
+        const bark = this.trunkMaterial;
+        const green = this.nearGreen[i % 2]!;
+        const rock = this.rockMaterial;
         if (variant === 0) {
           const trunk = new Mesh(this.trunk, bark);
           trunk.position.y = 1;
@@ -1238,7 +1573,7 @@ export class Road {
             natural.add(branch);
             const cluster = new Mesh(this.foliageCluster, green);
             cluster.position.set(sideBranch * 0.75, 2.05, 0.15);
-            cluster.scale.set(1.1, 0.8, 1);
+            cluster.scale.set(0.93, 0.68, 0.85);
             natural.add(cluster);
           }
         } else if (variant === 1) {
@@ -1256,10 +1591,7 @@ export class Road {
           }
         } else {
           for (let clump = 0; clump < 3; clump++) {
-            const shrub = new Mesh(
-              new SphereGeometry(0.65, 10, 8),
-              this.bushMaterial,
-            );
+            const shrub = new Mesh(this.foliageCluster, this.bushMaterial);
             shrub.scale.set(1, 0.65, 0.8);
             shrub.position.set(
               Math.cos(clump * 2.1) * 0.55,
@@ -1270,18 +1602,11 @@ export class Road {
           }
           const crown = new Mesh(this.foliageCluster, this.bushMaterial);
           crown.position.set(0.1, 0.8, 0);
-          crown.scale.set(1.2, 0.7, 1);
+          crown.scale.set(1.02, 0.6, 0.85);
           natural.add(crown);
         }
-        const neonMaterial = new MeshStandardMaterial({
-          color: variant === 1 ? 0x995dff : 0x2571c9,
-          emissive: variant === 1 ? 0x5621aa : 0x0b547c,
-          roughness: 0.3,
-        });
-        const glow = new MeshStandardMaterial({
-          color: 0x7ef6ff,
-          emissive: 0x32a8ff,
-        });
+        const neonMaterial = this.neonScenery[variant === 1 ? 1 : 0]!;
+        const glow = this.neonGlow;
         if (variant === 0) {
           const tower = new Mesh(this.tower, neonMaterial);
           tower.position.y = 2.25;
@@ -1314,10 +1639,20 @@ export class Road {
           halo.position.y = 3.5;
           neon.add(halo);
         }
+        mergeSceneryParts(natural);
+        mergeSceneryParts(neon);
         mesh.add(natural, neon);
         mesh.position.z = -75 + i * 5.5;
         this.group.add(mesh);
-        this.scenery.push({ mesh, natural, neon, z: i * 5.5, side, variant });
+        this.scenery.push({
+          mesh,
+          natural,
+          neon,
+          shadow,
+          z: i * 5.5,
+          side,
+          variant,
+        });
       }
     }
     for (let i = 0; i < 12; i++) {
@@ -1325,10 +1660,7 @@ export class Road {
       bush.name = `roadside-bush-${i + 1}`;
       bush.visible = false;
       for (let clump = 0; clump < 4; clump++) {
-        const leaf = new Mesh(
-          new SphereGeometry(0.65, 10, 8),
-          this.bushMaterial,
-        );
+        const leaf = new Mesh(this.foliageCluster, this.bushMaterial);
         leaf.scale.set(1, 0.7, 0.85);
         leaf.position.set(
           Math.cos(clump * 1.7) * 0.65,
@@ -1337,6 +1669,7 @@ export class Road {
         );
         bush.add(leaf);
       }
+      mergeSceneryParts(bush);
       this.group.add(bush);
       this.roadside.push({
         group: bush,
@@ -1360,6 +1693,7 @@ export class Road {
         rail.position.set(0, y, 0);
         fence.add(rail);
       }
+      mergeSceneryParts(fence);
       this.group.add(fence);
       this.roadside.push({
         group: fence,
@@ -1393,6 +1727,7 @@ export class Road {
           leg.position.set(x, 0.3, z);
           animal.add(leg);
         }
+      mergeSceneryParts(animal, head);
       this.group.add(animal);
       this.roadside.push({
         group: animal,
@@ -1529,27 +1864,35 @@ export class Road {
     this.environment = environment;
     const sciFi = environment === 'sci-fi';
     this.groundMaterial.color.setHex(sciFi ? 0x172e50 : 0x263f2b);
-    this.asphalt.color.setHex(sciFi ? 0x1b2b45 : 0x3b4654);
-    this.asphalt.roughness = sciFi ? 0.35 : 0.85;
-    this.asphalt.metalness = sciFi ? 0.25 : 0.08;
+    this.asphalt.color.setHex(sciFi ? 0x344b73 : 0x62696c);
+    this.asphalt.roughness = sciFi ? 0.34 : 0.88;
+    this.asphalt.metalness = sciFi ? 0.3 : 0.04;
     this.asphalt.map = sciFi ? this.sciFiMap : this.asphaltMap;
     this.asphalt.bumpMap = this.asphalt.map;
-    this.asphalt.bumpScale = sciFi ? 0.03 : 0.05;
+    this.asphalt.bumpScale = sciFi ? 0.03 : 0.075;
+    this.asphalt.emissive.setHex(sciFi ? 0xffffff : 0);
+    this.asphalt.emissiveMap = sciFi ? this.sciFiEmission : null;
+    this.asphalt.emissiveIntensity = sciFi ? 0.72 : 0;
     this.asphalt.needsUpdate = true;
-    this.asphalt.roughness = sciFi ? 0.3 : 0.95;
     this.roadMaterial.color.copy(this.asphalt.color);
     this.roadMaterial.roughness = this.asphalt.roughness;
     this.roadMaterial.metalness = this.asphalt.metalness;
     this.roadMaterial.map = this.asphalt.map;
     this.roadMaterial.bumpMap = this.asphalt.bumpMap;
     this.roadMaterial.bumpScale = this.asphalt.bumpScale;
+    this.roadMaterial.emissive.copy(this.asphalt.emissive);
+    this.roadMaterial.emissiveMap = this.asphalt.emissiveMap;
+    this.roadMaterial.emissiveIntensity = this.asphalt.emissiveIntensity;
     this.roadMaterial.needsUpdate = true;
-    this.splitAsphalt.color.setHex(sciFi ? 0x1b2b45 : 0x3b4654);
+    this.splitAsphalt.color.copy(this.asphalt.color);
     this.splitAsphalt.map = sciFi ? this.sciFiMap : this.asphaltMap;
     this.splitAsphalt.bumpMap = this.splitAsphalt.map;
-    this.splitAsphalt.bumpScale = sciFi ? 0.03 : 0.05;
-    this.splitAsphalt.roughness = sciFi ? 0.35 : 0.9;
-    this.splitAsphalt.metalness = sciFi ? 0.25 : 0.08;
+    this.splitAsphalt.bumpScale = sciFi ? 0.03 : 0.075;
+    this.splitAsphalt.roughness = this.asphalt.roughness;
+    this.splitAsphalt.metalness = this.asphalt.metalness;
+    this.splitAsphalt.emissive.copy(this.asphalt.emissive);
+    this.splitAsphalt.emissiveMap = this.asphalt.emissiveMap;
+    this.splitAsphalt.emissiveIntensity = this.asphalt.emissiveIntensity;
     this.splitAsphalt.needsUpdate = true;
     for (const item of this.splits) {
       item.material.color.copy(this.splitAsphalt.color);
@@ -1558,22 +1901,28 @@ export class Road {
       item.material.bumpScale = this.splitAsphalt.bumpScale;
       item.material.roughness = this.splitAsphalt.roughness;
       item.material.metalness = this.splitAsphalt.metalness;
+      item.material.emissive.copy(this.splitAsphalt.emissive);
+      item.material.emissiveMap = this.splitAsphalt.emissiveMap;
+      item.material.emissiveIntensity = this.splitAsphalt.emissiveIntensity;
       item.material.needsUpdate = true;
     }
     this.verge.color.setHex(sciFi ? 0x25345f : 0x9b805c);
-    this.white.color.setHex(sciFi ? 0x52dfff : 0xffed9c);
-    this.lane.color.setHex(sciFi ? 0x9668ff : 0xf2e9c0);
+    this.white.color.setHex(sciFi ? 0x75eeff : 0xf2edd7);
+    this.lane.color.setHex(sciFi ? 0xb88bff : 0xe4e3cf);
     this.farLaneMaterial.color.copy(this.lane.color);
-    this.white.emissive.setHex(sciFi ? 0x168db8 : 0);
-    this.lane.emissive.setHex(sciFi ? 0x5e30bd : 0);
+    this.white.emissive.setHex(sciFi ? 0x188ba8 : 0);
+    this.lane.emissive.setHex(sciFi ? 0x642eb8 : 0);
     this.farLaneMaterial.emissive.copy(this.lane.emissive);
     this.gapMaterial.color.setHex(0x9b805c);
     this.edgeGlowMaterial.color.setHex(sciFi ? 0x62eaff : 0xffd27d);
     this.edgeGlowMaterial.opacity = sciFi ? 0.5 : 0.3;
+    for (const bloom of this.edgeBlooms) bloom.mesh.visible = sciFi;
     for (const item of this.scenery) {
       item.natural.visible = !sciFi;
       item.neon.visible = sciFi;
+      item.shadow.visible = !sciFi;
     }
+    this.sceneryShadows.visible = !sciFi;
     this.gravelMesh.visible = !sciFi;
     this.ground.visible = !sciFi;
     this.extraTrees.visible = !sciFi;
@@ -1581,18 +1930,37 @@ export class Road {
     this.extraBranches.visible = !sciFi;
     this.hills.visible = !sciFi;
     this.grass.visible = !sciFi && this.theme.terrain === 'grass';
+    this.ultraShrubs.visible = !sciFi && this.detail === 'ultra';
+    this.flyoverSupports.visible = sciFi;
     this.applyTheme();
   }
 
+  setDetail(detail: 'standard' | 'ultra'): void {
+    if (this.detail === detail) return;
+    this.detail = detail;
+    const ultra = detail === 'ultra';
+    this.extraTrees.count = ultra ? 216 : 144;
+    this.extraTrunks.count = ultra ? 72 : 48;
+    this.extraBranches.count = ultra ? 144 : 96;
+    this.grass.count = ultra ? 180 : 120;
+    this.ultraShrubs.visible = ultra && this.environment === 'real';
+  }
+
   setTheme(level: number): LevelTheme {
+    this.level = level;
+    this.splitZones = splitSchedule(level);
     this.theme = LEVEL_THEMES[level - 1] ?? LEVEL_THEMES[0];
     this.applyTheme();
     return this.theme;
   }
 
   setOcclusion(world: number, level: number, branch: number): void {
-    const track = splitProfile(world, level, branch);
-    const opposite = splitProfile(world, level, -branch);
+    if (this.level !== level) {
+      this.level = level;
+      this.splitZones = splitSchedule(level);
+    }
+    const track = splitProfile(world, level, branch, this.environment);
+    const opposite = splitProfile(world, level, -branch, this.environment);
     const overlap = Math.max(
       0,
       1 - Math.abs(track.offset) / Math.max(1, track.lanes * 2),
@@ -1605,7 +1973,7 @@ export class Road {
           Math.min(1, (track.blend - 0.5) / 0.2)
         : 0;
     for (const [index, item] of this.splits.entries()) {
-      const zone = splitSchedule(level)[Math.floor(index / 2)];
+      const zone = this.splitZones[Math.floor(index / 2)];
       const side = index % 2 === 0 ? -1 : 1;
       const current =
         !!zone &&
@@ -1622,6 +1990,11 @@ export class Road {
   }
 
   private applyTheme(): void {
+    this.white.color.setHex(
+      this.environment === 'sci-fi' ? 0x75eeff : 0xf2edd7,
+    );
+    this.lane.color.setHex(this.environment === 'sci-fi' ? 0xb88bff : 0xe4e3cf);
+    this.farLaneMaterial.color.copy(this.lane.color);
     const terrain = this.terrainMaps[this.theme.terrain];
     this.groundMaterial.map = terrain.ground;
     this.groundMaterial.bumpMap = terrain.ground;
@@ -1630,6 +2003,8 @@ export class Road {
     this.groundMaterial.color.setHex(this.theme.ground).multiplyScalar(0.9);
     this.hillMaterial.color.setHex(this.theme.hill).multiplyScalar(0.8);
     this.treeMaterial.color.setHex(this.theme.tree).multiplyScalar(0.75);
+    this.nearGreen[0]!.color.setHex(this.theme.tree).multiplyScalar(0.7);
+    this.nearGreen[1]!.color.setHex(this.theme.tree).multiplyScalar(0.55);
     this.bushMaterial.color.setHex(
       this.theme.terrain === 'snow'
         ? 0x6b9594
@@ -1639,6 +2014,7 @@ export class Road {
             ? 0x5b7851
             : 0x3d8053,
     );
+    this.grassMaterial.color.copy(this.bushMaterial.color);
     this.grass.visible =
       this.environment === 'real' && this.theme.terrain === 'grass';
     this.riverMaterial.color.setHex(this.theme.water).multiplyScalar(0.75);
@@ -1654,19 +2030,22 @@ export class Road {
     this.weatherMaterial.opacity = this.theme.weather === 'mist' ? 0.25 : 0.6;
     this.white.emissive.setHex(
       this.environment === 'sci-fi'
-        ? 0x168db8
+        ? 0x188ba8
         : this.theme.lighting === 'night'
           ? 0x314b60
           : 0,
     );
     this.lane.emissive.setHex(
       this.environment === 'sci-fi'
-        ? 0x5e30bd
+        ? 0x642eb8
         : this.theme.lighting === 'night'
           ? 0x263b55
           : 0,
     );
+    this.white.emissiveIntensity = this.environment === 'sci-fi' ? 1.25 : 0.75;
+    this.lane.emissiveIntensity = this.environment === 'sci-fi' ? 1.15 : 0.75;
     this.farLaneMaterial.emissive.copy(this.lane.emissive);
+    this.farLaneMaterial.emissiveIntensity = this.lane.emissiveIntensity;
   }
 
   update(
@@ -1679,56 +2058,71 @@ export class Road {
     level = 1,
     playerX = 0,
   ): void {
+    if (this.level !== level) {
+      this.level = level;
+      this.splitZones = splitSchedule(level);
+    }
     this.asphaltMap.offset.y = 0;
     this.sciFiMap.offset.y = 0;
     this.waterMap.offset.x = distance / 180;
     this.waterMap.offset.y = distance / 140;
     const sceneryStart = distance - 28;
     const playerWorld = distance - CONFIG.playerZ;
+    this.tunnelRoofMaterial.opacity =
+      0.15 + featureCameraBlend(playerWorld, level, this.environment) * 0.65;
     const groundAt = (world: number) => groundHeight(world, level) + 0.12;
     const point = (world: number, offset = 0) =>
       roadPoint(world, playerWorld, bend, level, offset);
     const center = (world: number) => point(world).x;
     const depth = (world: number) => point(world).z;
-    const visiblePatches = patches.filter(
-      (patch) =>
+    this.visiblePatches.length = 0;
+    for (const patch of patches) {
+      if (
         splitProfile(patch.at, level, 1).blend === 0 &&
-        splitProfile(patch.at + patch.length, level, 1).blend === 0,
-    );
+        splitProfile(patch.at + patch.length, level, 1).blend === 0
+      )
+        this.visiblePatches.push(patch);
+    }
     if (this.groundMaterial.map) {
       this.groundMaterial.map.offset.x =
         center(playerWorld) / (GROUND_SIZE / 12);
       this.groundMaterial.map.offset.y = distance / (GROUND_SIZE / 12);
     }
-    this.ground.position.x = center(playerWorld);
-    const groundPositions = this.ground.geometry.getAttribute('position');
-    for (let i = 0; i < groundPositions.count; i++) {
-      const world = distance + 70 + groundPositions.getY(i);
-      groundPositions.setZ(i, groundHeight(world, level));
+    if (this.ground.visible) {
+      this.ground.position.x = center(playerWorld);
+      const groundPositions = this.ground.geometry.getAttribute('position');
+      for (let i = 0; i < groundPositions.count; i++) {
+        const world = distance + 70 + groundPositions.getY(i);
+        groundPositions.setZ(i, groundHeight(world, level));
+      }
+      groundPositions.needsUpdate = true;
+      this.ground.geometry.computeVertexNormals();
+      this.ground.geometry.computeBoundingSphere();
     }
-    groundPositions.needsUpdate = true;
-    this.ground.geometry.computeVertexNormals();
-    this.ground.geometry.computeBoundingSphere();
-    this.river.position.set(center(sceneryStart), 0, depth(sceneryStart));
-    this.beach.position.set(center(sceneryStart), 0, depth(sceneryStart));
-    updateShoreRibbon(
-      this.river,
-      sceneryStart,
-      190,
-      bend,
-      level,
-      playerWorld,
-      'water',
-    );
-    updateShoreRibbon(
-      this.beach,
-      sceneryStart,
-      190,
-      bend,
-      level,
-      playerWorld,
-      'beach',
-    );
+    if (this.river.visible || this.beach.visible) {
+      this.river.position.set(center(sceneryStart), 0, depth(sceneryStart));
+      this.beach.position.set(center(sceneryStart), 0, depth(sceneryStart));
+      if (this.river.visible)
+        updateShoreRibbon(
+          this.river,
+          sceneryStart,
+          190,
+          bend,
+          level,
+          playerWorld,
+          'water',
+        );
+      if (this.beach.visible)
+        updateShoreRibbon(
+          this.beach,
+          sceneryStart,
+          190,
+          bend,
+          level,
+          playerWorld,
+          'beach',
+        );
+    }
     for (const [index, item] of this.obstacles.entries()) {
       const obstacle = obstacles[index];
       item.group.visible =
@@ -1750,9 +2144,14 @@ export class Road {
       item.group.position.set(location.x, groundAt(obstacle.at), location.z);
       item.group.rotation.y = location.heading;
     }
-    for (let index = 0; index < this.extraTrunks.count; index++) {
+    for (
+      let index = 0;
+      this.extraTrunks.visible && index < this.extraTrunks.count;
+      index++
+    ) {
       const side = index % 2 === 0 ? -1 : 1;
-      const z = ((index * 3.75 + distance) % 180) - 150;
+      const z =
+        ((index * 3.75 + distance + (index >= 48 ? 1.875 : 0)) % 180) - 150;
       const world = distance - z;
       const offset =
         sceneryOffset(world, level, side, 0) -
@@ -1802,12 +2201,19 @@ export class Road {
         );
       }
     }
-    this.extraTrees.instanceMatrix.needsUpdate = true;
-    this.extraTrunks.instanceMatrix.needsUpdate = true;
-    this.extraBranches.instanceMatrix.needsUpdate = true;
-    for (let index = 0; index < this.grass.count; index++) {
+    if (this.extraTrunks.visible) {
+      this.extraTrees.instanceMatrix.needsUpdate = true;
+      this.extraTrunks.instanceMatrix.needsUpdate = true;
+      this.extraBranches.instanceMatrix.needsUpdate = true;
+    }
+    for (
+      let index = 0;
+      this.grass.visible && index < this.grass.count;
+      index++
+    ) {
       const side = index % 2 === 0 ? -1 : 1;
-      const z = ((index * 1.5 + distance) % 180) - 150;
+      const z =
+        ((index * 1.5 + distance + (index >= 120 ? 0.75 : 0)) % 180) - 150;
       const world = distance - z;
       const location = point(
         world,
@@ -1825,8 +2231,31 @@ export class Road {
       this.gravelDummy.updateMatrix();
       this.grass.setMatrixAt(index, this.gravelDummy.matrix);
     }
-    this.grass.instanceMatrix.needsUpdate = true;
-    for (let index = 0; index < 12; index++) {
+    if (this.grass.visible) this.grass.instanceMatrix.needsUpdate = true;
+    if (this.ultraShrubs.visible) {
+      for (let index = 0; index < this.ultraShrubs.count; index++) {
+        const side = index % 2 === 0 ? -1 : 1;
+        const z = ((index * 2.8125 + distance + 1.4) % 180) - 150;
+        const world = distance - z;
+        const offset = 4.5 + (index % 4) * 1.2;
+        const location = point(world, side * (roadWidth(world) / 2 + offset));
+        const clear = roadsideClear(world, side, level, obstacles, jumps);
+        const scale = clear
+          ? (0.65 + (index % 5) * 0.13) * visibilityFade(z)
+          : 0;
+        this.gravelDummy.position.set(
+          location.x,
+          groundAt(world) + 0.28 * scale,
+          location.z,
+        );
+        this.gravelDummy.scale.set(scale, scale * 0.7, scale * 0.9);
+        this.gravelDummy.rotation.set(0, index * 1.7, 0);
+        this.gravelDummy.updateMatrix();
+        this.ultraShrubs.setMatrixAt(index, this.gravelDummy.matrix);
+      }
+      this.ultraShrubs.instanceMatrix.needsUpdate = true;
+    }
+    for (let index = 0; this.hills.visible && index < 12; index++) {
       const side = index % 2 === 0 ? -1 : 1;
       const z = ((index * 29 + distance) % 200) - 150;
       const world = distance - z;
@@ -1854,9 +2283,13 @@ export class Road {
       this.gravelDummy.updateMatrix();
       this.hills.setMatrixAt(index, this.gravelDummy.matrix);
     }
-    this.hills.instanceMatrix.needsUpdate = true;
+    if (this.hills.visible) this.hills.instanceMatrix.needsUpdate = true;
     const positions = this.weatherGeometry.getAttribute('position');
-    for (let index = 0; index < positions.count; index++) {
+    for (
+      let index = 0;
+      this.weather.visible && index < positions.count;
+      index++
+    ) {
       const x = ((index * 17) % 61) - 30;
       const z = ((index * 19) % 180) - 150;
       const speed =
@@ -1880,7 +2313,7 @@ export class Road {
         z,
       );
     }
-    positions.needsUpdate = true;
+    if (this.weather.visible) positions.needsUpdate = true;
     for (const glow of this.edgeGlows) {
       const blend = splitProfile(playerWorld, level, 1).blend;
       this.edgeGlowMaterial.opacity =
@@ -1898,11 +2331,71 @@ export class Road {
         playerWorld,
       );
     }
-    const zones = splitSchedule(level);
+    for (const bloom of this.edgeBlooms) {
+      if (!bloom.mesh.visible) continue;
+      const blend = splitProfile(playerWorld, level, 1).blend;
+      this.edgeBloomMaterial.opacity = 0.35 * (1 - blend);
+      bloom.mesh.position.set(center(distance - 28), 0, depth(distance - 28));
+      updateRibbon(
+        bloom.mesh,
+        distance - 28,
+        280,
+        bend,
+        0.13,
+        bloom.side * 0.99,
+        0.13,
+        level,
+        playerWorld,
+      );
+    }
+    const zones = this.splitZones;
+    this.flyoverSupports.visible =
+      this.environment === 'sci-fi' &&
+      zones.some(
+        (zone) =>
+          featureKind(level, zone.id, this.environment) === 'flyover' &&
+          distance - zone.at > -CONFIG.splitDrawDistance &&
+          distance - zone.at - zone.length < SPLIT_TRANSITION + 35,
+      );
+    for (let index = 0; index < this.flyoverSupports.count; index++) {
+      const zone = zones[Math.floor(index / 4)];
+      const side = index % 4 < 2 ? -1 : 1;
+      const fraction = index % 2 === 0 ? 0.25 : 0.75;
+      if (
+        !zone ||
+        featureKind(level, zone.id, this.environment) !== 'flyover'
+      ) {
+        this.flyoverDummy.scale.setScalar(0);
+      } else {
+        const world = zone.at + zone.length * fraction;
+        const track = splitProfile(world, level, side, this.environment);
+        const branch = splitRibbonGeometry(world, level, side, zone.lanes * 4);
+        const location = point(
+          world,
+          branch.offset + side * (branch.width / 2 - 0.4),
+        );
+        const ground = groundAt(world);
+        this.flyoverDummy.position.set(
+          location.x,
+          (track.height + ground) / 2,
+          location.z,
+        );
+        this.flyoverDummy.rotation.y = location.heading;
+        this.flyoverDummy.scale.set(
+          0.45,
+          Math.max(0, track.height - ground),
+          0.65,
+        );
+      }
+      this.flyoverDummy.updateMatrix();
+      this.flyoverSupports.setMatrixAt(index, this.flyoverDummy.matrix);
+    }
+    this.flyoverSupports.instanceMatrix.needsUpdate = true;
     for (const [index, group] of this.splitSigns.entries()) {
       const zone = zones[index];
       group.visible =
         !!zone &&
+        !featureWorld(level, zone.id) &&
         distance - (zone.at - 120) > -160 &&
         distance - (zone.at - 120) < 35 &&
         !obstacles.some(
@@ -1923,14 +2416,20 @@ export class Road {
     for (const [index, item] of this.splits.entries()) {
       const zone = zones[Math.floor(index / 2)];
       const side = index % 2 === 0 ? -1 : 1;
+      const special = !!zone && !!featureWorld(level, zone.id);
       item.group.visible =
         !!zone &&
+        (!special || side === 1) &&
         distance - zone.at > -CONFIG.splitDrawDistance &&
         distance - zone.at - zone.length < SPLIT_TRANSITION + 35;
-      if (!zone || !item.group.visible) continue;
+      if (!zone || !item.group.visible) {
+        item.tunnel.visible = false;
+        continue;
+      }
       const start = zone.at - SPLIT_TRANSITION;
       const length = zone.length + SPLIT_TRANSITION * 2;
       const width = zone.lanes * 4;
+      const feature = featureKind(level, zone.id, this.environment);
       item.group.position.set(center(start), 0, 0);
       updateSplitRibbon(
         item.road,
@@ -1943,6 +2442,9 @@ export class Road {
         0,
         0.04,
         playerWorld,
+        width,
+        false,
+        this.environment,
       );
       for (const [edgeIndex, edge] of item.edges.entries())
         updateSplitRibbon(
@@ -1957,6 +2459,8 @@ export class Road {
           0.08,
           playerWorld,
           width,
+          false,
+          this.environment,
         );
       for (const [laneIndex, lane] of item.lanes.entries()) {
         lane.visible = laneIndex < zone.lanes - 1;
@@ -1974,9 +2478,12 @@ export class Road {
             playerWorld,
             width,
             true,
+            this.environment,
           );
       }
       for (const rail of item.rails) {
+        rail.wall.visible = !feature;
+        rail.cap.visible = !feature;
         updateBarrierRibbon(
           rail.wall,
           start,
@@ -1987,6 +2494,8 @@ export class Road {
           rail.edge,
           width,
           playerWorld,
+          false,
+          this.environment,
         );
         updateBarrierRibbon(
           rail.cap,
@@ -1999,6 +2508,60 @@ export class Road {
           width,
           playerWorld,
           true,
+          this.environment,
+        );
+      }
+      item.tunnel.visible = feature === 'tunnel';
+      if (item.tunnel.visible) {
+        for (const wall of item.tunnelWalls)
+          updateTunnelRibbon(
+            wall.mesh,
+            start,
+            length,
+            level,
+            bend,
+            side,
+            width,
+            playerWorld,
+            wall.edge,
+            0.05,
+            CONFIG.tunnelHeight,
+          );
+        for (const [lightIndex, light] of item.tunnelLights.entries()) {
+          const world = zone.at + zone.length * ((lightIndex + 1) / 4);
+          const track = splitProfile(world, level, side, 'real');
+          const location = point(world);
+          light.position.set(
+            location.x - center(start),
+            track.height + CONFIG.tunnelHeight - 0.3,
+            location.z,
+          );
+          light.rotation.y = location.heading;
+        }
+        for (const [fanIndex, fan] of item.tunnelFans.entries()) {
+          const world = zone.at + zone.length * ((fanIndex + 0.5) / 4);
+          const track = splitProfile(world, level, side, 'real');
+          const location = point(world, fanIndex % 2 === 0 ? -1.5 : 1.5);
+          fan.group.position.set(
+            location.x - center(start),
+            track.height + CONFIG.tunnelHeight - 0.7,
+            location.z,
+          );
+          fan.group.rotation.y = location.heading;
+          fan.rotor.rotation.z = time * 7 + fanIndex;
+        }
+        updateTunnelRibbon(
+          item.tunnelRoof,
+          start,
+          length,
+          level,
+          bend,
+          side,
+          width,
+          playerWorld,
+          0,
+          CONFIG.tunnelHeight,
+          CONFIG.tunnelHeight,
         );
       }
     }
@@ -2008,6 +2571,7 @@ export class Road {
         strip.depth ?? 5,
         jumps,
         level,
+        zones,
       );
       strip.mesh.visible = !!segment;
       if (!segment) continue;
@@ -2015,7 +2579,7 @@ export class Road {
       const location = point(world);
       const start = world - segment.depth / 2;
       const end = world + segment.depth / 2;
-      const patch = visiblePatches.find(
+      const patch = this.visiblePatches.find(
         (item) => item.at < end && item.at + item.length > start,
       );
       strip.mesh.material = patch ? this.roadMaterial : this.asphalt;
@@ -2043,6 +2607,7 @@ export class Road {
         strip.depth ?? 5,
         jumps,
         level,
+        zones,
       );
       strip.mesh.visible = !!segment;
       if (!segment) continue;
@@ -2076,6 +2641,7 @@ export class Road {
         strip.depth ?? 5,
         jumps,
         level,
+        zones,
       );
       strip.mesh.visible = !!segment;
       if (!segment) continue;
@@ -2101,22 +2667,42 @@ export class Road {
       const junction = junctionAt(world, level);
       strip.mesh.visible = strip.mesh.visible && junction?.side !== side;
     }
-    for (const [index, strip] of this.dashes.entries()) {
+    for (let index = 0; index < this.dashes.length; index++) {
+      const strip = this.dashes[index]!;
       const lane = (index % 3) - 1;
       const z =
         ((Math.round(strip.z * 1000) / 1000 + distance) % 280) -
         CONFIG.roadMarkingDrawDistance;
-      const segment = roadSurfaceSegment(distance - z, 1.7, jumps, level);
+      const segment = roadSurfaceSegment(
+        distance - z,
+        1.7,
+        jumps,
+        level,
+        zones,
+      );
       const blend = splitProfile(distance - z, level, 1).blend;
-      strip.mesh.visible = !!segment && blend < 0.15;
+      strip.marker.visible = !!segment && blend < 0.15;
+      if (!strip.marker.visible) {
+        this.dashDummy.scale.setScalar(0);
+        this.dashDummy.updateMatrix();
+        this.dashInstances.setMatrixAt(index, this.dashDummy.matrix);
+      }
       if (!segment) continue;
       const world = segment.center;
       const location = point(world, (lane * roadWidth(world)) / 4);
-      strip.mesh.position.set(location.x, 0.08, location.z);
-      strip.mesh.scale.x = 0.13 * (1 - blend / 0.15);
-      strip.mesh.scale.z = segment.depth;
-      strip.mesh.rotation.y = location.heading;
+      strip.marker.position.set(location.x, 0.08, location.z);
+      strip.marker.scale.x = 0.13 * (1 - blend / 0.15);
+      strip.marker.scale.z = segment.depth;
+      strip.marker.rotation.y = location.heading;
+      if (strip.marker.visible) {
+        this.dashDummy.position.copy(strip.marker.position);
+        this.dashDummy.rotation.copy(strip.marker.rotation);
+        this.dashDummy.scale.copy(strip.marker.scale);
+        this.dashDummy.updateMatrix();
+        this.dashInstances.setMatrixAt(index, this.dashDummy.matrix);
+      }
     }
+    this.dashInstances.instanceMatrix.needsUpdate = true;
     for (const [index, dash] of this.farDashes.entries()) {
       const lane = index - 1;
       const start = distance + CONFIG.roadMarkingDrawDistance + 5;
@@ -2143,7 +2729,8 @@ export class Road {
         0.085,
       );
     }
-    for (const item of this.scenery) {
+    for (let index = 0; index < this.scenery.length; index++) {
+      const item = this.scenery[index]!;
       const z = ((item.z + distance) % 180) - 150;
       const world = distance - z;
       const location = point(
@@ -2151,7 +2738,7 @@ export class Road {
         item.side * sceneryOffset(world, level, item.side, item.variant),
       );
       item.mesh.visible =
-        this.environment === 'real' &&
+        (this.environment === 'real' || item.z % 27.5 === 0) &&
         roadsideClear(world, item.side, level, obstacles, jumps);
       item.mesh.position.set(location.x, groundAt(world), location.z);
       item.mesh.rotation.y = location.heading;
@@ -2166,7 +2753,18 @@ export class Road {
       item.mesh.userData.side = item.side;
       item.mesh.userData.kind =
         item.variant === 0 ? 'tree' : item.variant === 1 ? 'rock' : 'bush';
+      if (this.sceneryShadows.visible) {
+        if (item.mesh.visible) {
+          item.mesh.updateMatrix();
+          this.sceneryShadowDummy.matrix
+            .copy(item.mesh.matrix)
+            .multiply(item.shadow.matrix);
+        } else this.sceneryShadowDummy.matrix.makeScale(0, 0, 0);
+        this.sceneryShadows.setMatrixAt(index, this.sceneryShadowDummy.matrix);
+      }
     }
+    if (this.sceneryShadows.visible)
+      this.sceneryShadows.instanceMatrix.needsUpdate = true;
     for (const item of this.roadside) {
       const z = ((item.z + distance) % 180) - 150;
       const world = distance - z;
@@ -2187,7 +2785,12 @@ export class Road {
       if (item.head)
         item.head.rotation.x = 0.2 + Math.sin(time * 1.5 + item.z) * 0.18;
     }
-    for (const [index, item] of this.gravel.entries()) {
+    for (
+      let index = 0;
+      this.gravelMesh.visible && index < this.gravel.length;
+      index++
+    ) {
+      const item = this.gravel[index]!;
       const z = ((item.z + distance) % 180) - 150;
       const world = distance - z;
       const location = point(
@@ -2212,7 +2815,8 @@ export class Road {
       this.gravelDummy.updateMatrix();
       this.gravelMesh.setMatrixAt(index, this.gravelDummy.matrix);
     }
-    this.gravelMesh.instanceMatrix.needsUpdate = true;
+    if (this.gravelMesh.visible)
+      this.gravelMesh.instanceMatrix.needsUpdate = true;
     for (const item of this.junctions) {
       const junction = junctionSchedule(level).find(
         (entry) => entry.id === item.id,
@@ -2359,26 +2963,12 @@ export class Road {
             (obstacle) =>
               obstacle.side === 1 && Math.abs(obstacle.at - warningAt) < 12,
           ) &&
-          !splitSchedule(level).some(
-            (zone) => Math.abs(zone.at - 120 - warningAt) < 12,
-          );
+          !zones.some((zone) => Math.abs(zone.at - 120 - warningAt) < 12);
         warning.group.name = `jump-warning-${jump.id}`;
         const location = point(warningAt, roadWidth(warningAt) / 2 + 2.5);
         warning.group.position.set(location.x, groundAt(warningAt), location.z);
         warning.group.rotation.y = location.heading;
       }
     }
-  }
-
-  private add(
-    material: MeshStandardMaterial,
-    height: number,
-    depth: number,
-  ): Mesh {
-    const mesh = new Mesh(this.box, material);
-    mesh.scale.set(1, height, depth);
-    mesh.receiveShadow = true;
-    this.group.add(mesh);
-    return mesh;
   }
 }
