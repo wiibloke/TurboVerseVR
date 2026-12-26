@@ -1510,15 +1510,19 @@ export class GameModel {
         bullet.z,
         enemy.branch ?? this.splitBranch,
       );
-      const relative =
-        bullet.kind === 'bullet'
-          ? (this.speed * this.effectiveSpeedMultiplier - enemy.speed) *
-            CONFIG.worldPace
-          : 0;
       const speed =
         bullet.kind === 'missile'
           ? CONFIG.enemyMissileSpeed
           : CONFIG.enemyProjectileSpeed;
+      const relative =
+        bullet.kind === 'bullet'
+          ? clamp(
+              (this.speed * this.effectiveSpeedMultiplier - enemy.speed) *
+                CONFIG.worldPace,
+              -speed * CONFIG.worldPace * CONFIG.enemyProjectileRelativeCap,
+              speed * CONFIG.worldPace * CONFIG.enemyProjectileRelativeCap,
+            )
+          : 0;
       bullet.vz = direction * speed * CONFIG.worldPace + relative;
       bullet.vx = clamp(
         ((this.playerX - enemy.x) / distance) * Math.abs(bullet.vz),

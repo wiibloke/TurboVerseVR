@@ -70,6 +70,7 @@ import {
   sciFiRoadEmissionTexture,
   surfaceTexture,
   tunnelStoneTexture,
+  enemyFireMask,
 } from '../src/environment/textures.ts';
 import {
   BoxGeometry,
@@ -87,7 +88,7 @@ import {
   speedProgress,
   turboProgress,
 } from '../src/ui/meters.ts';
-import { enemyFireArtworkSvg, iconUrl } from '../src/ui/icons.ts';
+import { enemyFireArtworkUrl, iconUrl } from '../src/ui/icons.ts';
 import { fireButtonState } from '../src/ui/fire-button.ts';
 import {
   formatRaceClock,
@@ -131,6 +132,7 @@ import {
   pickupGlowScale,
   pickupIconScale,
   pickupHasGoodGlow,
+  enemyFireArtworkScale,
   finishBannerText,
   finishBannerSvg,
   celebrationDuration,
@@ -584,15 +586,14 @@ test('supplied pickup and enemy fire icons have real and sci-fi variants', () =>
   assert.ok(pickupIconScale('turbo') < pickupIconScale('speed') * 1.5);
   assert.ok(pickupGlowScale('turbo') > pickupGlowScale('speed'));
   for (const kind of ['bullet', 'missile', 'mine'] as const) {
-    assert.notEqual(
-      enemyFireArtworkSvg(kind, 'real'),
-      enemyFireArtworkSvg(kind, 'sci-fi'),
-    );
-    assert.doesNotMatch(
-      enemyFireArtworkSvg(kind, 'real'),
-      /filter|radialGradient|circle/,
-    );
+    assert.equal(enemyFireArtworkUrl(kind, 'real'), iconUrl(kind, 'real'));
+    assert.equal(enemyFireArtworkUrl(kind, 'sci-fi'), iconUrl(kind, 'sci-fi'));
+    assert.match(enemyFireArtworkUrl(kind, 'real'), /icons\/.*_Real\.png$/);
+    assert.match(enemyFireArtworkUrl(kind, 'sci-fi'), /icons\/.*_SciFi\.png$/);
   }
+  assert.ok(enemyFireArtworkScale('bullet') >= 5);
+  assert.ok(enemyFireArtworkScale('missile') >= 5);
+  assert.ok(enemyFireArtworkScale('mine') >= 4);
 });
 
 test('pickup glow has a bright outer halo and a softer center', () => {
@@ -604,6 +605,14 @@ test('pickup glow has a bright outer halo and a softer center', () => {
   assert.ok(alpha(64, 64) > 0 && alpha(64, 64) < 100);
   assert.ok(alpha(Math.round(center + 0.68 * center), 64) > 220);
   assert.ok(alpha(0, 64) < 20);
+  for (const kind of ['bullet', 'missile', 'mine'] as const) {
+    const mask = enemyFireMask(kind).image.data;
+    assert.ok(mask);
+    const alpha = (x: number, y: number) => mask[(y * 128 + x) * 4 + 1]!;
+    assert.ok(alpha(64, kind === 'mine' ? 70 : 80) > 200);
+    assert.ok(alpha(0, 64) < 20);
+    assert.ok(alpha(64, 0) < 20);
+  }
 });
 
 test('audio settings are independent, bounded and persist safely', () => {
@@ -2662,6 +2671,52 @@ test('enemy bullets keep a fixed launch heading and account for front and rear s
   )!;
   assert.ok(rearShot.vz < 0);
   assert.ok(Math.abs(rearShot.vz) > Math.abs(bullet.vz));
+});
+
+test('rear enemy fire still approaches at high player speed and front fire stays visible', () => {
+  const game = new GameModel(() => 0.5);
+  game.start();
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  game.turboNext = Infinity;
+  game.speed = CONFIG.maxSpeed;
+  game.speedMultiplier = 5;
+  const rear = game.enemies[0]!;
+  rear.active = true;
+  rear.variant = 0;
+  rear.fromBehind = true;
+  rear.x = 0;
+  rear.z = 20;
+  rear.speed = 35;
+  rear.fireTimer = 0;
+  game.step(0.01, emptyControls());
+  const rearShot = game.enemyBullets.find((shot) => shot.active)!;
+  assert.ok(rearShot.vz < 0);
+  assert.ok(
+    Math.abs(rearShot.vz) >=
+      CONFIG.enemyProjectileSpeed *
+        CONFIG.worldPace *
+        (1 - CONFIG.enemyProjectileRelativeCap),
+  );
+  const front = game.enemies[1]!;
+  front.active = true;
+  front.variant = 0;
+  front.fromBehind = false;
+  front.x = 0;
+  front.z = -20;
+  front.speed = 24;
+  front.fireTimer = 0;
+  game.step(0.01, emptyControls());
+  const frontShot = game.enemyBullets.find(
+    (shot) => shot.active && shot !== rearShot,
+  )!;
+  assert.ok(frontShot.vz > 0);
+  assert.ok(
+    frontShot.vz <=
+      CONFIG.enemyProjectileSpeed *
+        CONFIG.worldPace *
+        (1 + CONFIG.enemyProjectileRelativeCap),
+  );
 });
 
 test('guided missiles turn gradually toward the player and stay slower than bullets', () => {

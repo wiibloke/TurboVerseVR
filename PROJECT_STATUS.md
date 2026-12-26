@@ -12,7 +12,7 @@
   or three hits, with brief car flashes for nonfatal hits and no health bars.
 - Polish milestone: real and sci-fi worlds with lighting, scenery, road and
   palette changes; world-switch ripple; pickup bubbles; explosions; physical
-  finish line with FINISH! or final-level CONGRATULATIONS; confetti capped at two seconds; original synthesized audio.
+  finish line with FINISH! or final-level CONGRATULATIONS; the overhead canvas sign includes confetti; original synthesized audio.
 - The campaign has twenty fixed maps, each 180 seconds at normal speed. Acceleration
   and speed pickups cover the map faster; the timer reflects distance progress.
   Level completion shows progress and
@@ -162,8 +162,8 @@
   slightly so the car stays visible without a severe pan.
 - Opponent ammo has three distinct levels: straight bullets 2%, guided missiles
   4%, and stationary landmines 8%. Landmines stay fixed to the road and explode
-  on contact; enemy fire uses distinct REAL/SCI-FI hazard artwork without
-  circular glows. Bullet and missile enemies can drop beneficial ammo.
+  on contact; enemy fire uses the designated REAL/SCI-FI icon-folder artwork
+  without circular glows. Bullet and missile enemies can drop beneficial ammo.
   Missile enemies fire early enough to be visible and dodgeable.
 - Enemies can approach from behind and fire from ahead or behind; enemy shots
   are distinct, dodgeable, and blocked by shield.
@@ -196,6 +196,8 @@
 - Enemy projectiles use thin warning underlines instead of circular warm glows;
   dropped bullet and missile ammo has a cyan-white road halo and an icon notification.
   Landmines remain hazards and are never beneficial ammo drops.
+  Enemy projectile icons are enlarged and their relative speed is capped so
+  rear shots still approach and front shots remain visible at high player speed.
 - From level 8, selected split sections become REAL tunnels or SCI-FI flyovers;
   level 15 onward enables all three. Each is a single two-lane carriageway.
   Tunnels have stone walls and a high ceiling with lights and ventilation fans;

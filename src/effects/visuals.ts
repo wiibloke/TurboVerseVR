@@ -41,7 +41,7 @@ import {
 } from '../config/game.ts';
 import { projectilePosition, type GameModel } from '../game/model.ts';
 import { enemyFireArtworkUrl, iconUrl } from '../ui/icons.ts';
-import { pickupGlowTexture } from '../environment/textures.ts';
+import { enemyFireMask, pickupGlowTexture } from '../environment/textures.ts';
 
 const pickupColors: Record<PickupKind, number> = {
   speed: 0x58f5a1,
@@ -103,6 +103,10 @@ export function pickupHasGoodGlow(
   return kind !== 'ammo' || ammoKind !== 'mine';
 }
 
+export function enemyFireArtworkScale(kind: EnemyAmmoKind): number {
+  return kind === 'bullet' ? 5.5 : kind === 'missile' ? 5.5 : 4.5;
+}
+
 export function finishBannerText(level: number): string {
   return level === LEVELS.length ? 'CONGRATULATIONS' : 'FINISH!';
 }
@@ -110,6 +114,55 @@ export function finishBannerText(level: number): string {
 export function finishBannerSvg(text: string): string {
   const final = text === 'CONGRATULATIONS';
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 768 128"><rect x="4" y="4" width="760" height="120" rx="18" fill="#101b32" stroke="${final ? '#ffd27d' : '#72eaff'}" stroke-width="6"/><path d="M18 24h38m-38 80h38m656-80h38m-38 80h38" stroke="${final ? '#ffd27d' : '#72eaff'}" stroke-width="5" stroke-linecap="round"/><text x="384" y="66" text-anchor="middle" dominant-baseline="middle" font-family="system-ui,sans-serif" font-weight="900" font-size="${final ? 68 : 92}" fill="#fff" stroke="#071326" stroke-width="8" paint-order="stroke">${text}</text></svg>`;
+}
+
+const finishSignTextures = new Map<string, CanvasTexture>();
+
+function finishSignTexture(text: string): CanvasTexture | undefined {
+  if (typeof document === 'undefined') return undefined;
+  const cached = finishSignTextures.get(text);
+  if (cached) return cached;
+  const canvas = document.createElement('canvas');
+  canvas.width = 768;
+  canvas.height = 160;
+  const context = canvas.getContext('2d');
+  if (!context) return undefined;
+  const final = text === 'CONGRATULATIONS';
+  const gradient = context.createLinearGradient(0, 0, 0, canvas.height);
+  gradient.addColorStop(0, final ? '#49332c' : '#173b53');
+  gradient.addColorStop(1, '#071326');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.strokeStyle = final ? '#ffd27d' : '#72eaff';
+  context.lineWidth = 7;
+  context.strokeRect(5, 5, canvas.width - 10, canvas.height - 10);
+  const colors = ['#ff638d', '#ffd54a', '#72eaff', '#74f4a8', '#b78bff'];
+  for (let index = 0; index < 34; index++) {
+    const x = 18 + ((index * 97) % 732);
+    const y =
+      index % 2 === 0 ? 18 + ((index * 19) % 30) : 112 + ((index * 17) % 30);
+    context.save();
+    context.translate(x, y);
+    context.rotate((((index * 37) % 90) * Math.PI) / 180);
+    context.fillStyle = colors[index % colors.length]!;
+    context.fillRect(-4, -2, 8, 4);
+    context.restore();
+  }
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.font = `900 ${final ? 72 : 104}px system-ui, sans-serif`;
+  context.lineJoin = 'round';
+  context.lineWidth = 10;
+  context.strokeStyle = '#071326';
+  context.shadowColor = final ? '#ffd27d' : '#72eaff';
+  context.shadowBlur = 18;
+  context.strokeText(text, canvas.width / 2, 84);
+  context.fillStyle = '#ffffff';
+  context.fillText(text, canvas.width / 2, 84);
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  finishSignTextures.set(text, texture);
+  return texture;
 }
 
 export function celebrationDuration(campaign: boolean): number {
@@ -165,6 +218,19 @@ function setArtwork(
     material.map = texture;
     material.needsUpdate = true;
   }
+}
+
+function artworkReady(material: MeshBasicMaterial | SpriteMaterial): boolean {
+  const image = material.map?.image;
+  return (
+    typeof image === 'object' &&
+    image !== null &&
+    'complete' in image &&
+    image.complete === true &&
+    'naturalWidth' in image &&
+    typeof image.naturalWidth === 'number' &&
+    image.naturalWidth > 0
+  );
 }
 
 function icon(kind: PickupKind | EnemyAmmoKind): CanvasTexture {
@@ -362,12 +428,17 @@ export class VisualEffects {
   private readonly enemyWarningMaterial = new MeshBasicMaterial({
     color: 0xff4d79,
     transparent: true,
-    opacity: 0.75,
+    opacity: 0.55,
     depthWrite: false,
     blending: AdditiveBlending,
     toneMapped: false,
     side: DoubleSide,
   });
+  private readonly enemyFireMasks = {
+    bullet: enemyFireMask('bullet'),
+    missile: enemyFireMask('missile'),
+    mine: enemyFireMask('mine'),
+  };
   private readonly ringGeometry = new TorusGeometry(0.9, 0.1, 6, 20);
   private readonly haloGeometry = new TorusGeometry(1.13, 0.025, 6, 24);
   private readonly pickupGroundGeometry = new TorusGeometry(1.1, 0.055, 6, 32);
@@ -480,12 +551,14 @@ export class VisualEffects {
   private readonly finishLight = new MeshBasicMaterial({ color: 0xf8f3dd });
   private readonly finishPost = new MeshBasicMaterial({ color: 0x58e3f5 });
   private readonly finishGeometry = new BoxGeometry(1, 1, 1);
-  private readonly finishBanner = new Sprite(
-    new SpriteMaterial({
+  private readonly finishBanner = new Mesh(
+    new PlaneGeometry(8, 2.5),
+    new MeshBasicMaterial({
       transparent: true,
       depthWrite: false,
       depthTest: false,
       toneMapped: false,
+      side: DoubleSide,
       fog: false,
     }),
   );
@@ -514,6 +587,11 @@ export class VisualEffects {
   private confettiAge = 0;
 
   constructor() {
+    if (typeof document !== 'undefined') {
+      for (const kind of ['bullet', 'missile', 'mine'] as const)
+        for (const environment of ['real', 'sci-fi'] as const)
+          artworkTexture(enemyFireArtworkUrl(kind, environment));
+    }
     this.explosionFlash.visible = false;
     this.explosionRing.visible = false;
     this.explosionRing.rotation.x = -Math.PI / 2;
@@ -863,17 +941,17 @@ export class VisualEffects {
     }
     for (const side of [-1, 1]) {
       const post = new Mesh(this.finishGeometry, this.finishPost);
-      post.position.set(side * 7, 2, 0);
-      post.scale.set(0.25, 4, 0.25);
+      post.position.set(side * 7, 3, 0);
+      post.scale.set(0.25, 6, 0.25);
       this.finish.add(post);
     }
     const beam = new Mesh(this.finishGeometry, this.finishPost);
-    beam.position.y = 4;
+    beam.position.y = 6;
     beam.scale.set(14, 0.23, 0.25);
     this.finish.add(beam);
     this.finishBanner.name = 'finish-banner';
-    this.finishBanner.position.set(0, 4.2, 0.15);
-    this.finishBanner.scale.set(14, 2.2, 1);
+    this.finishBanner.position.set(0, 6.2, 0.3);
+    this.finishBanner.scale.set(1.5, 1, 1);
     this.finishBanner.renderOrder = 20;
     this.finish.add(this.finishBanner);
     this.finishLineLabel.name = 'finish-line-label';
@@ -883,6 +961,9 @@ export class VisualEffects {
     this.finishLineLabel.renderOrder = 19;
     this.finish.add(this.finishLineLabel);
     if (typeof document !== 'undefined') {
+      const normal = finishSignTexture('FINISH!');
+      if (normal) this.finishBanner.material.map = normal;
+      finishSignTexture('CONGRATULATIONS');
       for (const text of ['FINISH!', 'CONGRATULATIONS'])
         artworkTexture(
           `data:image/svg+xml;charset=utf-8,${encodeURIComponent(finishBannerSvg(text))}`,
@@ -966,7 +1047,7 @@ export class VisualEffects {
       const url = bullet?.active
         ? enemyFireArtworkUrl(bullet.kind, model.environment)
         : undefined;
-      visual.visible = false;
+      visual.visible = !!bullet?.active;
       if (artwork) artwork.visible = !!url && bullet?.kind !== 'mine';
       if (mine) mine.visible = !!url && bullet?.kind === 'mine';
       const trail = this.enemyTrails[index];
@@ -974,6 +1055,12 @@ export class VisualEffects {
       if (trail) trail.visible = !!bullet?.active && bullet.kind === 'missile';
       if (warning) warning.visible = !!bullet?.active;
       if (bullet?.active) {
+        visual.visible =
+          bullet.kind === 'mine'
+            ? !mine ||
+              !(mine.material instanceof MeshBasicMaterial) ||
+              !artworkReady(mine.material)
+            : !artwork || !artworkReady(artwork.material);
         const location =
           bullet.kind === 'mine'
             ? {
@@ -1001,14 +1088,29 @@ export class VisualEffects {
           );
         } else if (artwork && url) {
           setArtwork(artwork.material, url);
+          if (artwork.material.alphaMap !== this.enemyFireMasks[bullet.kind]) {
+            artwork.material.alphaMap = this.enemyFireMasks[bullet.kind];
+            artwork.material.needsUpdate = true;
+          }
           artwork.position.set(location.x, 1 + location.height, location.z);
-          artwork.scale.setScalar(bullet.kind === 'missile' ? 2.8 : 1.8);
+          artwork.scale.setScalar(enemyFireArtworkScale(bullet.kind));
           artwork.material.rotation = -Math.atan2(bullet.vx, -bullet.vz);
+        }
+        if (mine && bullet.kind === 'mine')
+          mine.scale.setScalar(enemyFireArtworkScale('mine') / 3);
+        if (
+          mine &&
+          bullet.kind === 'mine' &&
+          mine.material instanceof MeshBasicMaterial &&
+          mine.material.alphaMap !== this.enemyFireMasks.mine
+        ) {
+          mine.material.alphaMap = this.enemyFireMasks.mine;
+          mine.material.needsUpdate = true;
         }
         visual.geometry = this.enemyAmmoGeometry[bullet.kind];
         visual.material = this.enemyAmmoMaterial[bullet.kind];
         visual.scale.setScalar(
-          bullet.kind === 'missile' ? 1.4 : bullet.kind === 'mine' ? 1.2 : 1.2,
+          bullet.kind === 'missile' ? 1.8 : bullet.kind === 'mine' ? 1.4 : 1.6,
         );
         visual.position.set(
           location.x,
@@ -1026,10 +1128,10 @@ export class VisualEffects {
           warning.rotation.y = bullet.kind === 'mine' ? 0 : visual.rotation.y;
           warning.scale.set(
             bullet.kind === 'missile'
-              ? 1.15
+              ? 0.9
               : bullet.kind === 'mine'
-                ? 1.1
-                : 0.8,
+                ? 0.9
+                : 0.6,
             1,
             1,
           );
@@ -1329,7 +1431,11 @@ export class VisualEffects {
         this.finishBanner.userData.text = text;
         this.finishLineLabel.userData.text = text;
         const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(finishBannerSvg(text))}`;
-        setArtwork(this.finishBanner.material, url);
+        const sign = finishSignTexture(text);
+        if (sign) {
+          this.finishBanner.material.map = sign;
+          this.finishBanner.material.needsUpdate = true;
+        }
         setArtwork(this.finishLineLabel.material, url);
       }
       const z = model.finishZ;
@@ -1348,7 +1454,7 @@ export class VisualEffects {
           object.position.x = (index === 0 ? -1 : 1) * (width / 2 + 0.3);
         else object.scale.x = width + 0.6;
       });
-      this.finishBanner.scale.x = Math.min(width + 0.6, 15);
+      this.finishBanner.scale.x = Math.min((width + 0.6) / 8, 1.75);
       this.finishLineLabel.scale.x = Math.min(width + 0.6, 15);
     }
     if (model.status !== 'complete') this.confettiAge = 0;

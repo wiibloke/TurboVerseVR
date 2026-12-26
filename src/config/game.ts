@@ -55,6 +55,7 @@ export const CONFIG = {
   enemyRoadMargin: 1.6,
   enemyFireCooldown: 3,
   enemyProjectileSpeed: 34,
+  enemyProjectileRelativeCap: 0.45,
   enemyMissileSpeed: 12,
   enemyMissileTurnRate: 3.5,
   enemyMissileLateralSpeed: 5,

@@ -57,7 +57,8 @@ branches, start markers and themed scenery to each course.
 Gameplay projects each preview's route into the visible road, including bends,
 split branches and roadside objects. Every level begins with a short straight
 opening before its first corner. The physical finish gantry and road label read
-**FINISH!**, or **CONGRATULATIONS** on the final level.
+**FINISH!**, or **CONGRATULATIONS** on the final level; the overhead sign uses
+the same canvas-rendered style as world transitions and includes confetti.
 Tracks split from level 3, narrow progressively, and wrap over/under from
 level 5; level 7 onward keeps two lanes per wrapped route. Barriers prevent leaving
 the branch and add damage on contact.
@@ -96,8 +97,10 @@ still honor the selected route.
   faces the camera; the turbo road icon is only slightly larger than speed and
   fire. Beneficial pickups, including dropped bullet and missile ammo, have a bright cyan-white halo and
   a ground ring so they stand apart from enemy bullets and missiles.
-  Landmines are hazards, not beneficial pickups; enemy fire uses thin warning
-  underlines rather than circular warm glows.
+  Landmines are hazards, not beneficial pickups; enemy fire uses the designated
+  icon-folder artwork with thin warning underlines rather than circular warm
+  glows. Rear shots still approach at high speed, and front shots are capped so
+  they remain visible.
   Speed and fire timing, pickup lanes and turbo positions vary each run; enemy
   lanes, car types and approach patterns also vary without removing required
   speed upgrades before jumps.
