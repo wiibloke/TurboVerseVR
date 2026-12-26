@@ -84,7 +84,7 @@ import {
   speedProgress,
   turboProgress,
 } from '../src/ui/meters.ts';
-import { iconUrl } from '../src/ui/icons.ts';
+import { enemyFireArtworkSvg, iconUrl } from '../src/ui/icons.ts';
 import { fireButtonState } from '../src/ui/fire-button.ts';
 import {
   formatRaceClock,
@@ -127,6 +127,9 @@ import {
   pickupFloatHeight,
   pickupGlowScale,
   pickupIconScale,
+  pickupHasGoodGlow,
+  finishBannerText,
+  finishBannerSvg,
   celebrationDuration,
   fireworkBurst,
 } from '../src/effects/visuals.ts';
@@ -569,11 +572,24 @@ test('supplied pickup and enemy fire icons have real and sci-fi variants', () =>
   for (const kind of ['speed', 'fire', 'turbo', 'shield', 'health'] as const)
     assert.ok(pickupFloatHeight(kind, 0, 0) >= 1.1);
   assert.ok(pickupFloatHeight('ammo', 0, 0) >= 1.1);
-  assert.ok(pickupFloatHeight('ammo', 0, 0, 'real', 'mine') >= 1.1);
+  assert.ok(pickupFloatHeight('ammo', 0, 0, 'real', 'mine') < 0.5);
+  assert.equal(pickupHasGoodGlow('ammo', 'mine'), false);
+  assert.equal(pickupHasGoodGlow('ammo', 'bullet'), true);
+  assert.equal(pickupHasGoodGlow('speed'), true);
   assert.equal(pickupIconScale('turbo'), 4);
   assert.equal(pickupIconScale('speed'), 3.1);
   assert.ok(pickupIconScale('turbo') < pickupIconScale('speed') * 1.5);
   assert.ok(pickupGlowScale('turbo') > pickupGlowScale('speed'));
+  for (const kind of ['bullet', 'missile', 'mine'] as const) {
+    assert.notEqual(
+      enemyFireArtworkSvg(kind, 'real'),
+      enemyFireArtworkSvg(kind, 'sci-fi'),
+    );
+    assert.doesNotMatch(
+      enemyFireArtworkSvg(kind, 'real'),
+      /filter|radialGradient|circle/,
+    );
+  }
 });
 
 test('pickup glow has a bright outer halo and a softer center', () => {
@@ -1943,6 +1959,24 @@ test('finishes at 180 seconds, shows a physical line and awards distance points'
   const distance = game.distance;
   advance(game, 2);
   assert.equal(game.distance, distance);
+});
+
+test('finish banners say finish and congratulate only the final level', () => {
+  assert.equal(finishBannerText(1), 'FINISH!');
+  assert.equal(finishBannerText(LEVELS.length - 1), 'FINISH!');
+  assert.equal(finishBannerText(LEVELS.length), 'CONGRATULATIONS');
+  assert.match(finishBannerSvg('FINISH!'), /FINISH!/);
+  assert.match(finishBannerSvg('CONGRATULATIONS'), /CONGRATULATIONS/);
+});
+
+test('every track begins with a straight opening before its first corner', () => {
+  for (const level of LEVELS) {
+    for (const world of [0, 40, 80, 120])
+      assert.ok(
+        Math.abs(roadCurvature(world, level.id)) < 0.005,
+        `level ${level.id} at ${world}`,
+      );
+  }
 });
 
 test('fixed level maps take 180 seconds at normal speed and finish faster with acceleration', () => {
@@ -3319,6 +3353,44 @@ test('destroyed enemies drop obvious ammo that grants a temporary fire boost', (
   game.step(1 / 60, emptyControls());
   assert.equal(game.fireMultiplier, 2);
   assert.ok(game.bonusScore >= CONFIG.enemyScore + CONFIG.pickupScore);
+});
+
+test('mine enemies do not drop beneficial pickups and mine pickups damage instead', () => {
+  const game = new GameModel(() => 0.5);
+  game.start();
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  game.turboNext = Infinity;
+  game.collisionCooldown = Infinity;
+  const enemy = game.enemies[0]!;
+  enemy.active = true;
+  enemy.variant = 2;
+  enemy.health = 1;
+  enemy.x = 0;
+  enemy.z = 6;
+  enemy.speed = 0;
+  enemy.target = 0;
+  enemy.timer = Infinity;
+  const bullet = game.bullets[0]!;
+  bullet.active = true;
+  bullet.x = 0;
+  bullet.z = 7;
+  game.step(1 / 60, emptyControls());
+  assert.equal(enemy.active, false);
+  assert.equal(
+    game.pickups.some((pickup) => pickup.active && pickup.kind === 'ammo'),
+    false,
+  );
+  const pickup = game.pickups[0]!;
+  pickup.active = true;
+  pickup.kind = 'ammo';
+  pickup.ammoKind = 'mine';
+  pickup.x = 0;
+  pickup.z = CONFIG.playerZ;
+  game.step(1 / 60, emptyControls());
+  assert.equal(game.damage, CONFIG.enemyAmmoDamage.mine);
+  assert.equal(game.fireMultiplier, 1);
+  assert.equal(game.bonusScore, CONFIG.enemyScore);
 });
 
 test('ammo drops are reduced by roughly thirty percent after the first kill', () => {

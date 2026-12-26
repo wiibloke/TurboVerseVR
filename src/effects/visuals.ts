@@ -40,7 +40,7 @@ import {
   type Environment,
 } from '../config/game.ts';
 import { projectilePosition, type GameModel } from '../game/model.ts';
-import { iconUrl } from '../ui/icons.ts';
+import { enemyFireArtworkUrl, iconUrl } from '../ui/icons.ts';
 import { pickupGlowTexture } from '../environment/textures.ts';
 
 const pickupColors: Record<PickupKind, number> = {
@@ -96,7 +96,10 @@ export function pickupGlowScale(kind: PickupKind): number {
   return kind === 'turbo' ? 7.2 : 6.4;
 }
 
-export function pickupHasGoodGlow(kind: PickupKind, ammoKind?: EnemyAmmoKind): boolean {
+export function pickupHasGoodGlow(
+  kind: PickupKind,
+  ammoKind?: EnemyAmmoKind,
+): boolean {
   return kind !== 'ammo' || ammoKind !== 'mine';
 }
 
@@ -527,7 +530,6 @@ export class VisualEffects {
       this.enemyBullets.push(bullet);
       const artwork = new Sprite(
         new SpriteMaterial({
-          color: 0xff8aa6,
           transparent: true,
           depthWrite: false,
           toneMapped: false,
@@ -540,7 +542,6 @@ export class VisualEffects {
       const mine = new Mesh(
         new PlaneGeometry(3, 3),
         new MeshBasicMaterial({
-          color: 0xff8aa6,
           transparent: true,
           alphaTest: 0.05,
           depthWrite: false,
@@ -557,7 +558,10 @@ export class VisualEffects {
       trail.visible = false;
       this.group.add(trail);
       this.enemyTrails.push(trail);
-      const warning = new Mesh(this.enemyWarningGeometry, this.enemyWarningMaterial);
+      const warning = new Mesh(
+        this.enemyWarningGeometry,
+        this.enemyWarningMaterial,
+      );
       warning.name = `enemy-warning-${i + 1}`;
       warning.visible = false;
       this.group.add(warning);
@@ -571,7 +575,10 @@ export class VisualEffects {
       muzzle.visible = false;
       this.group.add(muzzle);
       this.enemyMuzzles.push(muzzle);
-      const glow = new Mesh(this.enemyWarningGeometry, this.enemyWarningMaterial);
+      const glow = new Mesh(
+        this.enemyWarningGeometry,
+        this.enemyWarningMaterial,
+      );
       glow.name = `enemy-muzzle-warning-${i + 1}`;
       glow.rotation.x = -Math.PI / 2;
       glow.visible = false;
@@ -859,7 +866,9 @@ export class VisualEffects {
     this.finish.add(this.finishBanner);
     if (typeof document !== 'undefined') {
       for (const text of ['FINISH!', 'CONGRATULATIONS'])
-        artworkTexture(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(finishBannerSvg(text))}`);
+        artworkTexture(
+          `data:image/svg+xml;charset=utf-8,${encodeURIComponent(finishBannerSvg(text))}`,
+        );
     }
     this.finish.visible = false;
     this.group.add(this.finish);
@@ -936,7 +945,7 @@ export class VisualEffects {
       const artwork = this.enemyArtwork[index];
       const mine = this.enemyMineArtwork[index];
       const url = bullet?.active
-        ? iconUrl(bullet.kind, model.environment)
+        ? enemyFireArtworkUrl(bullet.kind, model.environment)
         : undefined;
       visual.visible = false;
       if (artwork) artwork.visible = !!url && bullet?.kind !== 'mine';
@@ -996,7 +1005,15 @@ export class VisualEffects {
           );
           warning.rotation.x = bullet.kind === 'mine' ? -Math.PI / 2 : 0;
           warning.rotation.y = bullet.kind === 'mine' ? 0 : visual.rotation.y;
-          warning.scale.set(bullet.kind === 'missile' ? 1.15 : bullet.kind === 'mine' ? 1.1 : 0.8, 1, 1);
+          warning.scale.set(
+            bullet.kind === 'missile'
+              ? 1.15
+              : bullet.kind === 'mine'
+                ? 1.1
+                : 0.8,
+            1,
+            1,
+          );
         }
         if (trail && bullet.kind !== 'mine') {
           trail.position.set(

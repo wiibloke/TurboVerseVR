@@ -55,7 +55,9 @@ The selector shows circular track previews with short track/weather notes.
 Previews map the actual gravel, snow, water and sand sections, split and wrap
 branches, start markers and themed scenery to each course.
 Gameplay projects each preview's route into the visible road, including bends,
-split branches and roadside objects.
+split branches and roadside objects. Every level begins with a short straight
+opening before its first corner. The physical finish gantry reads **FINISH!**,
+or **CONGRATULATIONS** on the final level.
 Tracks split from level 3, narrow progressively, and wrap over/under from
 level 5; level 7 onward keeps two lanes per wrapped route. Barriers prevent leaving
 the branch and add damage on contact.
@@ -91,14 +93,15 @@ the full feature and camera transition.
   the supplied REAL/SCI-FI artwork.
   Speed, fire, turbo and shield artwork floats above the road ahead of the car and
   faces the camera; the turbo road icon is only slightly larger than speed and
-  fire. All pickups, including dropped ammo, have a bright cyan-white halo and
+  fire. Beneficial pickups, including dropped bullet and missile ammo, have a bright cyan-white halo and
   a ground ring so they stand apart from enemy bullets and missiles.
+  Landmines are hazards, not beneficial pickups; enemy fire uses thin warning
+  underlines rather than circular warm glows.
   Speed and fire timing, pickup lanes and turbo positions vary each run; enemy
   lanes, car types and approach patterns also vary without removing required
   speed upgrades before jumps.
-  The bullet, missile and landmine artwork is reserved for enemy fire. Every
-  supplied road pickup and enemy-fire graphic switches to its matching REAL or
-  SCI-FI version when the active world changes.
+  Enemy fire has distinct REAL/SCI-FI hazard artwork without circular glow;
+  supplied road pickup graphics also switch to the matching world.
 - Road bends pull the car sideways. Going off-road reduces grip; a full crash
   adds 20% damage, briefly recovers at the same road position, halves speed and firepower
   (minimum ×1), and keeps the score and race time.
@@ -173,10 +176,9 @@ the full feature and camera transition.
   browser cookie. Codes may use letters and numbers. It asks for consent first; no name, email, tracking, or
   other personal details are stored. Removing cookies or denying consent
   removes access to the leaderboard.
-- Destroyed enemies drop supplied bullet, missile and landmine artwork;
-  collecting one grants a temporary fire boost and points. The same
-  REAL/SCI-FI artwork is used for enemy fire, with guided missiles appearing
-  early enough to see and dodge.
+- Destroyed bullet and missile enemies can drop beneficial ammo; collecting one
+  grants a temporary fire boost and points. Landmines remain damaging hazards.
+  Guided missiles appear early enough to see and dodge.
 - Each level has a fixed scenery and weather theme, from frost to tropical
   heat, with extra trees, hills, rivers and left-side beaches. Rear opponents
   appear at the far edge to give more reaction time.

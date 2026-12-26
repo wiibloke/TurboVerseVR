@@ -407,7 +407,6 @@ main {
   color: #e4fff0;
   box-shadow: 0 0 18px #77ffb199;
 }
-.notice[data-kind='ammo'],
 .notice[data-kind='enemy-fire'],
 .notice[data-kind='rear'] {
   width: calc(var(--notice-size) + 8px);
@@ -417,28 +416,30 @@ main {
   background: #3a1224f2;
   color: #fff0f3;
   box-shadow:
-    0 0 15px #ff294cbb,
-    0 0 28px #ff294c77,
-    inset 0 0 10px #ff294c55;
+    0 4px 12px #ff4d7966,
+    inset 0 -3px 8px #ff4d7955;
 }
-.notice[data-kind='ammo'] svg,
 .notice[data-kind='enemy-fire'] svg,
 .notice[data-kind='rear'] svg {
   width: calc(var(--notice-size) * 0.9);
   height: calc(var(--notice-size) * 0.9);
   stroke-width: 2.4;
-  filter: drop-shadow(0 0 4px #ff294c);
+  filter: drop-shadow(0 2px 3px #ff4d79);
 }
 .notice[data-kind='enemy-fire'],
 .notice[data-kind='rear'] {
   box-shadow:
-    0 0 15px #ffb84d,
-    0 0 28px #ffb84d99,
-    inset 0 0 10px #ff294c55;
+    0 4px 12px #ff4d7966,
+    inset 0 -3px 8px #ff4d7955;
 }
 .notice[data-kind='enemy-fire'] svg,
 .notice[data-kind='rear'] svg {
-  filter: drop-shadow(0 0 4px #ffb84d);
+  filter: drop-shadow(0 2px 3px #ff4d79);
+}
+.notice[data-kind='ammo'] {
+  border-color: #72eaff;
+  color: #d8faff;
+  box-shadow: 0 0 14px #72eaff66;
 }
 .notice.leaving {
   animation: notice-out 0.28s ease-in forwards;
