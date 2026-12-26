@@ -56,8 +56,8 @@ Previews map the actual gravel, snow, water and sand sections, split and wrap
 branches, start markers and themed scenery to each course.
 Gameplay projects each preview's route into the visible road, including bends,
 split branches and roadside objects. Every level begins with a short straight
-opening before its first corner. The physical finish gantry reads **FINISH!**,
-or **CONGRATULATIONS** on the final level.
+opening before its first corner. The physical finish gantry and road label read
+**FINISH!**, or **CONGRATULATIONS** on the final level.
 Tracks split from level 3, narrow progressively, and wrap over/under from
 level 5; level 7 onward keeps two lanes per wrapped route. Barriers prevent leaving
 the branch and add damage on contact.
@@ -68,7 +68,8 @@ and spaced ventilation fans. Repeated wall hits cost 4 damage points. Flyovers
 are much higher, have no railings, and falling off immediately costs 35 damage
 points; the car falls outward toward the side it leaves. The camera smoothly pans down behind the car before either feature and
 returns afterward. Flyover sections switch to SCI-FI early and keep it through
-the full feature and camera transition.
+the full feature and camera transition; signed junctions outside the flyover
+still honor the selected route.
 
 - Destroy enemy cars: 10 points. Collect a pickup: 50 points. Distance also
   earns points; sustained acceleration increases the scoring rate and braking

@@ -480,13 +480,24 @@ export class VisualEffects {
   private readonly finishLight = new MeshBasicMaterial({ color: 0xf8f3dd });
   private readonly finishPost = new MeshBasicMaterial({ color: 0x58e3f5 });
   private readonly finishGeometry = new BoxGeometry(1, 1, 1);
-  private readonly finishBanner = new Mesh(
+  private readonly finishBanner = new Sprite(
+    new SpriteMaterial({
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      toneMapped: false,
+      fog: false,
+    }),
+  );
+  private readonly finishLineLabel = new Mesh(
     new PlaneGeometry(1, 1),
     new MeshBasicMaterial({
       transparent: true,
       depthWrite: false,
+      depthTest: false,
       toneMapped: false,
       side: DoubleSide,
+      fog: false,
     }),
   );
   private finishText = '';
@@ -863,7 +874,14 @@ export class VisualEffects {
     this.finishBanner.name = 'finish-banner';
     this.finishBanner.position.set(0, 4.2, 0.15);
     this.finishBanner.scale.set(14, 2.2, 1);
+    this.finishBanner.renderOrder = 20;
     this.finish.add(this.finishBanner);
+    this.finishLineLabel.name = 'finish-line-label';
+    this.finishLineLabel.position.set(0, 0.15, 0.8);
+    this.finishLineLabel.rotation.x = -Math.PI / 2;
+    this.finishLineLabel.scale.set(14, 2.2, 1);
+    this.finishLineLabel.renderOrder = 19;
+    this.finish.add(this.finishLineLabel);
     if (typeof document !== 'undefined') {
       for (const text of ['FINISH!', 'CONGRATULATIONS'])
         artworkTexture(
@@ -871,6 +889,7 @@ export class VisualEffects {
         );
     }
     this.finish.visible = false;
+    this.finish.name = 'finish-line';
     this.group.add(this.finish);
   }
 
@@ -1307,10 +1326,11 @@ export class VisualEffects {
       const text = finishBannerText(model.level);
       if (this.finishText !== text) {
         this.finishText = text;
-        setArtwork(
-          this.finishBanner.material,
-          `data:image/svg+xml;charset=utf-8,${encodeURIComponent(finishBannerSvg(text))}`,
-        );
+        this.finishBanner.userData.text = text;
+        this.finishLineLabel.userData.text = text;
+        const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(finishBannerSvg(text))}`;
+        setArtwork(this.finishBanner.material, url);
+        setArtwork(this.finishLineLabel.material, url);
       }
       const z = model.finishZ;
       const width = roadWidth(model.distance - z);
@@ -1329,6 +1349,7 @@ export class VisualEffects {
         else object.scale.x = width + 0.6;
       });
       this.finishBanner.scale.x = Math.min(width + 0.6, 15);
+      this.finishLineLabel.scale.x = Math.min(width + 0.6, 15);
     }
     if (model.status !== 'complete') this.confettiAge = 0;
     else this.confettiAge += dt;

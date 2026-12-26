@@ -1113,14 +1113,18 @@ export function junctionSchedule(level: number): Junction[] {
   const safe = (at: number, branch: Environment) =>
     at >= 120 &&
     at <= RACE_DISTANCE - 80 &&
-    !splitProfile(at, level, 1).active &&
+    !splitSchedule(level).some(
+      (zone) =>
+        at >= zone.at - SPLIT_TRANSITION - 16 &&
+        at <= zone.at + zone.length + SPLIT_TRANSITION + 16,
+    ) &&
     !(
       branch === 'real' &&
       splitSchedule(level).some(
         (zone) =>
           !!featureKind(level, zone.id, 'sci-fi') &&
           at > zone.at + zone.length + SPLIT_TRANSITION &&
-          at < zone.at + zone.length + CONFIG.featureCameraLead,
+          at <= zone.at + zone.length + CONFIG.featureCameraLead,
       )
     ) &&
     !(LEVELS[level - 1]?.jumps ?? []).some(
@@ -1149,6 +1153,35 @@ export function junctionSchedule(level: number): Junction[] {
         closest = at;
     }
     if (closest !== undefined) scheduled.push({ ...junction, at: closest });
+  }
+  if (!scheduled.some((junction) => junction.branch === 'real')) {
+    const sciFi = JUNCTIONS.find((junction) => junction.branch === 'sci-fi');
+    const real = JUNCTIONS.find((junction) => junction.branch === 'real');
+    if (sciFi && real) {
+      let best: { sciFi: number; real: number; score: number } | undefined;
+      const sciFiCandidates: number[] = [];
+      const realCandidates: number[] = [];
+      for (let sciFiAt = 120; sciFiAt <= RACE_DISTANCE - 80; sciFiAt++) {
+        if (safe(sciFiAt, 'sci-fi')) sciFiCandidates.push(sciFiAt);
+        if (safe(sciFiAt, 'real')) realCandidates.push(sciFiAt);
+      }
+      for (const sciFiAt of sciFiCandidates) {
+        for (const realAt of realCandidates) {
+          if (realAt < sciFiAt + 120) continue;
+          const score =
+            Math.abs(sciFiAt - sciFi.at) + Math.abs(realAt - real.at);
+          if (!best || score < best.score)
+            best = { sciFi: sciFiAt, real: realAt, score };
+        }
+      }
+      if (best) {
+        scheduled.length = 0;
+        scheduled.push(
+          { ...sciFi, at: best.sciFi },
+          { ...real, at: best.real },
+        );
+      }
+    }
   }
   junctionSchedules.set(level, scheduled);
   return scheduled;

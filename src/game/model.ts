@@ -274,6 +274,7 @@ export class GameModel {
   private splitChoice = 0;
   private featureZone = 0;
   private featurePreviousEnvironment: Environment = 'real';
+  private featureJunctionOverride = false;
   events: GameEvent[] = [];
   lastEnemyFire: EnemyAmmoKind | undefined;
   bursts: Burst[] = [];
@@ -822,6 +823,7 @@ export class GameModel {
     this.splitChoice = 0;
     this.featureZone = 0;
     this.featurePreviousEnvironment = 'real';
+    this.featureJunctionOverride = false;
     this.events = [];
     this.lastEnemyFire = undefined;
     this.bursts = [];
@@ -986,6 +988,15 @@ export class GameModel {
     );
     const world = this.distance - CONFIG.playerZ;
     const previousWorld = previousDistance - CONFIG.playerZ;
+    const crossingJunction = junctionSchedule(this.level).find(
+      (junction) =>
+        previousWorld < junction.at &&
+        world >= junction.at &&
+        !this.passedJunctions.has(junction.at),
+    );
+    const crossingRoute = crossingJunction
+      ? junctionRoute(crossingJunction, this.playerX)
+      : undefined;
     this.syncFeatureWorld(world);
     const split = splitSchedule(this.level).find(
       (zone) =>
@@ -1148,7 +1159,7 @@ export class GameModel {
     }
     this.checkJump(previousWorld, world, controls);
     if (this.status !== 'playing') return;
-    this.checkJunction(previousWorld, world);
+    this.checkJunction(previousWorld, world, crossingRoute);
     this.collisionCooldown = Math.max(0, this.collisionCooldown - dt);
     this.shotCooldown = Math.max(0, this.shotCooldown - dt);
     this.rearWarning = Math.max(0, this.rearWarning - dt);
@@ -1656,7 +1667,11 @@ export class GameModel {
     }
   }
 
-  private checkJunction(previousWorld: number, world: number): void {
+  private checkJunction(
+    previousWorld: number,
+    world: number,
+    route?: 'branch' | 'main',
+  ): void {
     const junction = junctionSchedule(this.level).find(
       (item) =>
         previousWorld < item.at &&
@@ -1665,11 +1680,19 @@ export class GameModel {
     );
     if (!junction) return;
     this.passedJunctions.add(junction.at);
-    if (this.featureZone) return;
-    const branch = junctionRoute(junction, this.playerX) === 'branch';
+    const feature = scheduledFeature(world, this.level);
+    if (
+      feature?.environment === 'sci-fi' &&
+      world >= feature.zone.at - SPLIT_TRANSITION &&
+      world <= feature.zone.at + feature.zone.length + SPLIT_TRANSITION
+    )
+      return;
+    const branch =
+      (route ?? junctionRoute(junction, this.playerX)) === 'branch';
     const environment = branch ? junction.branch : junction.main;
     if (environment !== this.environment) {
       this.environment = environment;
+      if (this.featureZone) this.featureJunctionOverride = true;
       this.events.push('world');
     }
   }
@@ -1678,24 +1701,33 @@ export class GameModel {
     const feature = scheduledFeature(world, this.level);
     if (feature) {
       if (this.featureZone !== feature.zone.id) {
-        if (!this.featureZone)
-          this.featurePreviousEnvironment = this.environment;
+        this.featurePreviousEnvironment = this.environment;
         this.featureZone = feature.zone.id;
+        this.featureJunctionOverride = false;
+        if (this.environment !== feature.environment) {
+          this.environment = feature.environment;
+          this.events.push('world');
+        }
       }
-      if (this.environment !== feature.environment) {
+      if (
+        world >= feature.zone.at - SPLIT_TRANSITION &&
+        world <= feature.zone.at + feature.zone.length + SPLIT_TRANSITION &&
+        this.environment !== feature.environment
+      ) {
         this.environment = feature.environment;
+        this.featureJunctionOverride = false;
         this.events.push('world');
       }
     } else if (this.featureZone) {
-      const previousTarget = featureWorld(this.level, this.featureZone);
       this.featureZone = 0;
       if (
-        previousTarget === 'real' &&
+        !this.featureJunctionOverride &&
         this.environment !== this.featurePreviousEnvironment
       ) {
         this.environment = this.featurePreviousEnvironment;
         this.events.push('world');
       }
+      this.featureJunctionOverride = false;
     }
   }
 

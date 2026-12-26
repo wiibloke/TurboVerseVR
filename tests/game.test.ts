@@ -8,6 +8,7 @@ import {
   LEVEL_THEMES,
   RACE_DISTANCE,
   RACE_PACE,
+  SPLIT_TRANSITION,
   splitSchedule,
   splitProfile,
   splitHeading,
@@ -20,6 +21,8 @@ import {
   sceneryOffset,
   junctionSchedule,
   junctionTransition,
+  junctionRoute,
+  scheduledFeature,
   obstacleSchedule,
   WIDE_ZONES,
   pickupSchedule,
@@ -2308,6 +2311,49 @@ test('junctions switch worlds based on the car lane and reset on restart', () =>
   assert.equal(game.environment, 'real');
 });
 
+test('every scheduled junction honors its branch and main world on every level', () => {
+  for (const level of LEVELS) {
+    for (const junction of junctionSchedule(level.id)) {
+      const feature = scheduledFeature(junction.at, level.id);
+      if (feature?.environment === 'sci-fi')
+        assert.ok(
+          junction.at < feature.zone.at - SPLIT_TRANSITION ||
+            junction.at >
+              feature.zone.at + feature.zone.length + SPLIT_TRANSITION,
+          `level ${level.id} junction ${junction.id} overlaps flyover`,
+        );
+      for (const route of ['branch', 'main'] as const) {
+        const game = new GameModel(() => 0.5);
+        game.startLevel(level.id);
+        game.enemyTimer = Infinity;
+        game.pickupNext = Infinity;
+        game.turboNext = Infinity;
+        game.steerAssist = 'off';
+        const target = route === 'branch' ? junction.branch : junction.main;
+        game.environment = target === 'real' ? 'sci-fi' : 'real';
+        game.distance = junction.at + CONFIG.playerZ - 0.1;
+        game.playerX =
+          route === 'branch'
+            ? junction.side * (roadWidth(junction.at) / 2 - 0.2)
+            : 0;
+        assert.equal(junctionRoute(junction, game.playerX), route);
+        game.step(0.05, emptyControls());
+        assert.equal(
+          game.environment,
+          target,
+          `level ${level.id} junction ${junction.id} ${route}`,
+        );
+        game.step(0.05, emptyControls());
+        assert.equal(
+          game.environment,
+          target,
+          `level ${level.id} junction ${junction.id} ${route} persisted`,
+        );
+      }
+    }
+  }
+});
+
 test('wide zones offer outer-lane premium pickups before a sharp narrowing', () => {
   const zone = WIDE_ZONES[0];
   assert.ok(zone);
@@ -3686,7 +3732,7 @@ test('feature windows switch worlds early and hold SCI-FI through flyovers', () 
   game.distance =
     flyover.at + flyover.length + CONFIG.featureCameraLead + 1 + CONFIG.playerZ;
   game.step(0.01, emptyControls());
-  assert.equal(game.environment, 'sci-fi');
+  assert.equal(game.environment, 'real');
 });
 
 test('tunnel walls repeatedly cost four damage while held and shield blocks the hits', () => {

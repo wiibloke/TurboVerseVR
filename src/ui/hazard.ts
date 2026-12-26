@@ -1,5 +1,10 @@
 import type { GameModel } from '../game/model.ts';
-import { CONFIG, junctionTransition } from '../config/game.ts';
+import {
+  CONFIG,
+  RACE_DISTANCE,
+  RACE_PACE,
+  junctionTransition,
+} from '../config/game.ts';
 
 export interface Hazard {
   kind:
@@ -14,6 +19,7 @@ export interface Hazard {
     | 'split'
     | 'tunnel'
     | 'flyover'
+    | 'finish'
     | 'bonus';
   title: string;
   detail: string;
@@ -34,6 +40,7 @@ const icons = {
   split: 'M12 22V12 M12 12 4 4 M12 12l8-8 M4 4h5 M4 4v5 M20 4h-5 M20 4v5',
   tunnel: 'M3 22V11a9 9 0 0 1 18 0v11 M8 22V11a4 4 0 0 1 8 0v11 M2 22h20',
   flyover: 'M2 21h20 M4 21V9m16 12V9 M3 9h18 M8 9v12m8-12v12 M2 9 12 3l10 6',
+  finish: 'M3 3h18v18H3z M3 9h18 M3 15h18 M9 3v18 M15 3v18',
   bonus: 'm12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1 3-6Z',
 };
 
@@ -54,6 +61,13 @@ export function getHazard(model: GameModel): Hazard | undefined {
       title: 'CRASH',
       detail: 'RECOVERING • POWER HALVED',
       icon: icons.danger,
+    };
+  if (model.distance >= RACE_DISTANCE - RACE_PACE * 4)
+    return {
+      kind: 'finish',
+      title: model.nextLevelConfig ? 'FINISH!' : 'CONGRATULATIONS',
+      detail: 'FINISH LINE AHEAD',
+      icon: icons.finish,
     };
   if (model.jump)
     return {
