@@ -232,6 +232,24 @@
             </button>
           </div>
           <button
+            id="touch-camera"
+            type="button"
+            aria-label="Camera view 1 of 3"
+            title="Camera view 1 of 3"
+            data-view="0"
+          >
+            <svg viewBox="0 0 48 48" aria-hidden="true">
+              <g class="camera-icon">
+                <path d="M6 16h8l3-5h14l3 5h8v22H6z" />
+                <circle cx="24" cy="26" r="7" />
+                <circle cx="24" cy="26" r="2.5" class="camera-lens" />
+              </g>
+            </svg>
+            <span class="camera-dots" aria-hidden="true"
+              ><i></i><i></i><i></i
+            ></span>
+          </button>
+          <button
             id="touch-fire"
             type="button"
             aria-label="Fire, ×1 firepower"
@@ -348,6 +366,7 @@
               <li><kbd id="key-left">←</kbd><span>Steer left</span></li>
               <li><kbd id="key-right">→</kbd><span>Steer right</span></li>
               <li><kbd id="key-fire">SPACE</kbd><span>Fire</span></li>
+              <li><kbd id="key-camera">C</kbd><span>Camera view</span></li>
             </ul>
             <fieldset class="steer-settings">
               <legend>STEER ASSIST</legend>

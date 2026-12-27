@@ -847,7 +847,8 @@ button:focus-visible {
   display: none;
 }
 .touch-pad,
-#touch-fire {
+#touch-fire,
+#touch-camera {
   position: absolute;
   pointer-events: auto;
   touch-action: none;
@@ -962,6 +963,70 @@ button:focus-visible {
 #touch-fire:active {
   background: #24526d;
   box-shadow: 0 0 18px #9affffcc;
+}
+#touch-camera {
+  right: max(1.2rem, env(safe-area-inset-right));
+  bottom: calc(max(1.5rem, env(safe-area-inset-bottom)) + 88px);
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 2px solid #72eaff;
+  border-radius: 50%;
+  background: #10213be8;
+  color: #e8fbff;
+  box-shadow: 0 0 12px #52dfff66;
+}
+#touch-camera svg {
+  position: absolute;
+  inset: 5px 5px 11px;
+  width: calc(100% - 10px);
+  height: calc(100% - 16px);
+  overflow: visible;
+}
+#touch-camera .camera-icon {
+  fill: #1d3d5a;
+  stroke: #9affff;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  transform-origin: 24px 26px;
+  transition: transform 0.25s ease;
+}
+#touch-camera[data-view='0'] .camera-icon {
+  transform: translateY(6px) scale(1, 0.55);
+}
+#touch-camera[data-view='1'] .camera-icon {
+  transform: translateY(3px) scale(1, 0.78);
+}
+#touch-camera .camera-lens {
+  fill: #9affff;
+  stroke: none;
+}
+#touch-camera .camera-dots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 5px;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+}
+#touch-camera .camera-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #3a5a78;
+}
+#touch-camera[data-view='0'] .camera-dots i:nth-child(1),
+#touch-camera[data-view='1'] .camera-dots i:nth-child(2),
+#touch-camera[data-view='2'] .camera-dots i:nth-child(3) {
+  background: #9affff;
+}
+#touch-camera:active {
+  background: #24526d;
+}
+#touch-controls[data-hand='left'] #touch-camera {
+  right: auto;
+  left: max(1.2rem, env(safe-area-inset-left));
 }
 #touch-controls[data-hand='left'] .touch-pad {
   left: auto;

@@ -87,6 +87,8 @@ const keyDown = document.querySelector('#key-down');
 const keyLeft = document.querySelector('#key-left');
 const keyRight = document.querySelector('#key-right');
 const keyFire = document.querySelector('#key-fire');
+const keyCamera = document.querySelector('#key-camera');
+const touchCamera = document.querySelector<HTMLButtonElement>('#touch-camera');
 const assistButtons = {
   off: document.querySelector<HTMLButtonElement>('#assist-off'),
   low: document.querySelector<HTMLButtonElement>('#assist-low'),
@@ -258,6 +260,16 @@ try {
 
 if (view) {
   const gameView = view;
+  const cycleCamera = (): void => {
+    const next = gameView.cycleCameraView();
+    if (touchCamera) {
+      touchCamera.dataset.view = String(next);
+      const label = `Camera view ${next + 1} of 3`;
+      touchCamera.setAttribute('aria-label', label);
+      touchCamera.title = label;
+    }
+  };
+  touchCamera?.addEventListener('click', cycleCamera);
   const model = new GameModel();
   const assistCookies = browserCookieStore(STEER_ASSIST_COOKIE);
   try {
@@ -296,6 +308,7 @@ if (view) {
   }
   renderSteerAssist();
   const keyboard = new Keyboard();
+  keyboard.onCamera = () => cycleCamera();
   const touch = new TouchControls(touchPad, touchFire);
   const remote = new RemoteControls(remoteMenu);
   const controlCookies = browserCookieStore(CONTROL_COOKIE);
@@ -439,6 +452,13 @@ if (view) {
     if (keyDown) keyDown.textContent = keys[1] ?? '';
     if (keyLeft) keyLeft.textContent = keys[2] ?? '';
     if (keyRight) keyRight.textContent = keys[3] ?? '';
+    if (keyCamera)
+      keyCamera.textContent =
+        controlMode === 'touch'
+          ? 'BUTTON'
+          : controlMode === 'remote'
+            ? '—'
+            : 'C';
     if (keyFire)
       keyFire.textContent =
         controlMode === 'touch'
