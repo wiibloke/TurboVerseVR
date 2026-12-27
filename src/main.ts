@@ -269,7 +269,21 @@ if (view) {
       touchCamera.title = label;
     }
   };
-  touchCamera?.addEventListener('click', cycleCamera);
+  // Touch screens can drop the synthesized click, so act on pointerdown and swallow its follow-up click.
+  let cameraPointerHandled = false;
+  touchCamera?.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse') return;
+    event.preventDefault();
+    cameraPointerHandled = true;
+    cycleCamera();
+  });
+  touchCamera?.addEventListener('click', () => {
+    if (cameraPointerHandled) {
+      cameraPointerHandled = false;
+      return;
+    }
+    cycleCamera();
+  });
   const model = new GameModel();
   const assistCookies = browserCookieStore(STEER_ASSIST_COOKIE);
   try {

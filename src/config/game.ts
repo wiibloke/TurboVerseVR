@@ -84,6 +84,7 @@ export const CONFIG = {
   tunnelWallCooldown: 0.4,
   tunnelHeight: 9,
   featureCameraLead: 200,
+  featureCameraExitHold: 70,
   offRoadSteering: 0.42,
   offRoadDrift: 2.4,
   respawnDuration: 0.8,
@@ -969,14 +970,19 @@ export function featureCameraBlend(
   const { start, end } = featureWindow(level, feature.zone);
   const entry = feature.zone.at - start;
   const exit = end - (feature.zone.at + feature.zone.length);
+  const hold = CONFIG.featureCameraExitHold;
+  const leaving = world > feature.zone.at + feature.zone.length + hold;
   const t =
     world < feature.zone.at - 20
       ? (world - start) / Math.max(1, entry - 20)
-      : world > feature.zone.at + feature.zone.length + 20
-        ? (end - world) / Math.max(1, exit - 20)
+      : leaving
+        ? (end - world) / Math.max(1, exit - hold)
         : 1;
   const blend = Math.min(1, Math.max(0, t));
-  return blend * blend * (3 - 2 * blend);
+  // Entering eases like smoothstep; leaving uses smootherstep so the camera climbs out slowly.
+  return leaving
+    ? blend * blend * blend * (blend * (blend * 6 - 15) + 10)
+    : blend * blend * (3 - 2 * blend);
 }
 
 export function splitSchedule(level: number): SplitZone[] {

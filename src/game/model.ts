@@ -1034,8 +1034,17 @@ export class GameModel {
         this.playerX -= (this.splitBranch * roadWidth(world)) / 4;
       this.splitChoice = split.id;
     } else if (!split && this.splitChoice !== 0) {
-      if (!featureWorld(this.level, this.splitChoice))
-        this.playerX += (this.splitBranch * roadWidth(world)) / 4;
+      const left = splitSchedule(this.level).find(
+        (zone) => zone.id === this.splitChoice,
+      );
+      if (left && !featureWorld(this.level, left.id))
+        // Wrapped branches end on the opposite side, so follow the ribbon's own exit offset.
+        this.playerX += splitRibbonGeometry(
+          left.at + left.length + SPLIT_TRANSITION - 0.01,
+          this.level,
+          this.splitBranch,
+          left.lanes * 4,
+        ).offset;
       this.splitChoice = 0;
     }
     if (this.landing) {
