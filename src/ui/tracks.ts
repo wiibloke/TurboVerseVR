@@ -59,14 +59,16 @@ export function trackNote(level: number): string {
   const theme = LEVEL_THEMES[level - 1];
   const lighting = theme?.lighting;
   const weather =
-    theme?.weather === 'wind'
-      ? 'wind'
-      : lighting === 'night' ||
-          lighting === 'golden' ||
-          lighting === 'sunset' ||
-          lighting === 'dusk'
-        ? lighting
-        : (theme?.weather ?? 'clear');
+    theme?.weather === 'sandstorm'
+      ? `sandstorm/cyclones${lighting === 'night' ? '/night' : ''}`
+      : theme?.weather === 'wind'
+        ? 'wind'
+        : lighting === 'night' ||
+            lighting === 'golden' ||
+            lighting === 'sunset' ||
+            lighting === 'dusk'
+          ? lighting
+          : (theme?.weather ?? 'clear');
   const scheduled = levelRoadPatches(level).filter((patch) => patch.id < 100);
   const kinds = scheduled.length
     ? [...new Set(scheduled.map((patch) => patch.kind))]
@@ -307,6 +309,10 @@ export function trackScene(
   const theme = LEVEL_THEMES[level - 1] ?? LEVEL_THEMES[0];
   const color = (value: number) => `#${value.toString(16).padStart(6, '0')}`;
   const lighting = theme.lighting;
+  const sandstorm =
+    theme.weather === 'sandstorm'
+      ? '<g class="sandstorm" fill="none" stroke="#ffd08a" stroke-width="1.2" stroke-linecap="round"><path d="M12 20c-7-4 0-13 8-9s2 12-4 8 0-7 3-4M70 16c-8-4 0-13 8-9s2 12-4 8 0-7 3-4"/><path d="M5 23h22m37-4h22" opacity=".6"/></g>'
+      : '';
   const weather =
     lighting === 'night'
       ? '<g fill="#e6f4ff"><circle class="night-star" cx="12" cy="8" r=".8"/><circle class="night-star" cx="29" cy="15" r=".6"/><circle class="night-star" cx="52" cy="6" r=".8"/><circle class="night-star" cx="73" cy="18" r=".7"/><circle class="night-star" cx="88" cy="7" r=".6"/></g><circle cx="78" cy="10" r="5" fill="#dcecff"/><circle cx="80" cy="8" r="5" fill="#07142d"/>'
@@ -324,5 +330,5 @@ export function trackScene(
                   ? '<circle cx="80" cy="12" r="7" fill="#ffd36b"/><circle cx="80" cy="12" r="10" fill="#ffd36b" opacity=".2"/>'
                   : '<path d="M8 15q5-7 10 0q6-5 10 0M68 10q5-7 10 0q6-5 10 0" fill="none" stroke="#e8f7ff" stroke-width="2" opacity=".8"/>';
   const [startX, startY] = point(level, 0, -3);
-  return `<svg data-detail="${detail}" viewBox="${full ? fullFrame(level) : '0 0 96 64'}" preserveAspectRatio="${full ? 'xMidYMid meet' : 'xMidYMid slice'}" aria-hidden="true"><rect x="-100" y="-100" width="300" height="300" fill="${color(theme.sky)}"/><path d="M0 38 18 28 34 36 52 24 72 34 96 26V64H0Z" fill="${color(theme.hill)}" opacity=".25"/><path d="M0 44 20 38 40 46 60 38 80 44 96 40V64H0Z" fill="${color(theme.ground)}" opacity=".35"/>${weather}<g transform="translate(16 0)">${scenery(level, full)}<path d="${trackPath(level)}" fill="none" stroke="#071326" stroke-width="7" stroke-linejoin="round"/><path d="${trackPath(level)}" fill="none" stroke="${surfaceColors.asphalt}" stroke-width="4.5" stroke-linejoin="round"/>${splits(level)}${surfaces(level)}<path d="${trackPath(level)}" fill="none" stroke="#edf5ff" stroke-width=".65" stroke-dasharray="2 2" opacity=".75"/>${junctions(level)}${features(level)}${breakerMarker(level, full)}${spaceLaunch(level, full)}<g class="start-marker" transform="translate(${startX.toFixed(2)} ${startY.toFixed(2)})"><rect x="-1.5" y="-1.5" width="3" height="3" fill="#fff" stroke="#071326" stroke-width=".4"/><path d="M0-1.5v3M-1.5 0h3" stroke="#071326" stroke-width=".7"/></g></g></svg>`;
+  return `<svg data-detail="${detail}" viewBox="${full ? fullFrame(level) : '0 0 96 64'}" preserveAspectRatio="${full ? 'xMidYMid meet' : 'xMidYMid slice'}" aria-hidden="true"><rect x="-100" y="-100" width="300" height="300" fill="${color(theme.sky)}"/><path d="M0 38 18 28 34 36 52 24 72 34 96 26V64H0Z" fill="${color(theme.hill)}" opacity=".25"/><path d="M0 44 20 38 40 46 60 38 80 44 96 40V64H0Z" fill="${color(theme.ground)}" opacity=".35"/>${weather}${sandstorm}<g transform="translate(16 0)">${scenery(level, full)}<path d="${trackPath(level)}" fill="none" stroke="#071326" stroke-width="7" stroke-linejoin="round"/><path d="${trackPath(level)}" fill="none" stroke="${surfaceColors.asphalt}" stroke-width="4.5" stroke-linejoin="round"/>${splits(level)}${surfaces(level)}<path d="${trackPath(level)}" fill="none" stroke="#edf5ff" stroke-width=".65" stroke-dasharray="2 2" opacity=".75"/>${junctions(level)}${features(level)}${breakerMarker(level, full)}${spaceLaunch(level, full)}<g class="start-marker" transform="translate(${startX.toFixed(2)} ${startY.toFixed(2)})"><rect x="-1.5" y="-1.5" width="3" height="3" fill="#fff" stroke="#071326" stroke-width=".4"/><path d="M0-1.5v3M-1.5 0h3" stroke="#071326" stroke-width=".7"/></g></g></svg>`;
 }

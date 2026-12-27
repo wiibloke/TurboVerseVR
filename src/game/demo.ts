@@ -1,4 +1,4 @@
-import { CONFIG, LEVELS } from '../config/game.ts';
+import { CONFIG, LEVELS, cycloneX } from '../config/game.ts';
 import { emptyControls, type Controls, type GameModel } from './model.ts';
 import { SPACE } from './space.ts';
 import { BREAKER } from './breaker.ts';
@@ -142,7 +142,12 @@ export function demoControls(model: GameModel): Controls {
   const world = model.distance - CONFIG.playerZ;
   const ramp = model.spaceRamp;
   if (ramp && world >= ramp.at - 150 && world < ramp.pickup) target = ramp.lane;
-  else {
+  else if (model.upcomingCyclone) {
+    const cyclone = model.upcomingCyclone;
+    const x = cycloneX(cyclone, world);
+    if (Math.abs(x - model.playerX) < CONFIG.cycloneRadius + 1.5)
+      target = x >= 0 ? -4.5 : 4.5;
+  } else {
     const breaker = model.breakerPickup;
     const pickup = model.pickups
       .filter(

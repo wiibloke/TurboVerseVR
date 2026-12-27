@@ -30,6 +30,10 @@ export function lowGraphics(
   return setting === 'low' || (setting === 'auto' && lowPower);
 }
 
+export function weatherGraphics(setting: QualitySetting): boolean {
+  return setting === 'high' || setting === 'ultra';
+}
+
 // scale (0.5-1) is the automatic downscale applied after sustained slow frames.
 export function renderQuality(
   width: number,

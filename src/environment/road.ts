@@ -974,6 +974,7 @@ export class Road {
   private environment: Environment = 'real';
   private detail: 'standard' | 'ultra' = 'standard';
   private lowGraphics = false;
+  private weatherGraphics = true;
   private readonly extraTrees: InstancedMesh;
   private readonly extraTrunks: InstancedMesh;
   private readonly extraBranches: InstancedMesh;
@@ -1116,6 +1117,7 @@ export class Road {
   private breaker = false;
   private breakerWide = false;
   private tunnelShellVisible = true;
+  private readonly preview: boolean;
   private readonly tunnelLightMaterial = new MeshBasicMaterial({
     color: 0xffd27d,
     side: DoubleSide,
@@ -1257,7 +1259,8 @@ export class Road {
     depthWrite: false,
   });
 
-  constructor() {
+  constructor(preview = false) {
+    this.preview = preview;
     this.flyoverSupports.name = 'flyover-supports';
     this.flyoverSupports.frustumCulled = false;
     this.flyoverSupports.visible = false;
@@ -2280,6 +2283,11 @@ export class Road {
     this.applyTheme();
   }
 
+  setWeatherGraphics(enabled: boolean): void {
+    this.weatherGraphics = enabled;
+    this.weather.setGraphics(enabled);
+  }
+
   setTheme(level: number): LevelTheme {
     this.level = level;
     this.splitZones = splitSchedule(level);
@@ -2376,6 +2384,7 @@ export class Road {
       this.environment,
       this.lowGraphics,
     );
+    this.weather.setGraphics(this.weatherGraphics);
     this.white.emissive.setHex(
       this.environment === 'sci-fi'
         ? 0x188ba8
@@ -2761,7 +2770,12 @@ export class Road {
       center(playerWorld),
       level,
       tunnelSkyOccluded(playerWorld, level, this.environment),
+      distance,
+      bend,
+      branch,
+      this.environment,
     );
+    if (this.preview) this.weather.group.visible = false;
     for (const glow of this.edgeGlows) {
       const blend = splitProfile(playerWorld, level, 1).blend;
       this.edgeGlowMaterial.opacity =
@@ -3342,7 +3356,8 @@ export class Road {
         continue;
       }
       const z = distance - junction.at;
-      item.group.visible = z > -160 && z < 35;
+      item.group.visible = !this.preview && z > -160 && z < 35;
+      if (this.preview) continue;
       const location = point(
         junction.at,
         junction.side * (roadWidth(junction.at) / 2),
@@ -3399,7 +3414,8 @@ export class Road {
           : undefined;
       if (z < -160 || z >= 35) item.displayed = undefined;
       else if (z < CONFIG.playerZ || !item.displayed) item.displayed = target;
-      item.group.visible = z > -160 && z < 35 && !!item.displayed;
+      item.group.visible =
+        !this.preview && z > -160 && z < 35 && !!item.displayed;
       if (!item.group.visible) continue;
       const location = point(at);
       item.group.position.set(

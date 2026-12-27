@@ -555,6 +555,11 @@ main {
   border-color: #edc17d;
   color: #ffe1a3;
 }
+.notice[data-kind='cyclone'] {
+  border-color: #ffad55;
+  color: #ffe0a8;
+  box-shadow: 0 0 18px #ffad5599;
+}
 .notice[data-kind='fire'] {
   border-color: #5a8cff;
   color: #b8d3ff;

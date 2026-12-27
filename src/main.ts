@@ -1419,6 +1419,7 @@ if (view) {
     if (model.events.includes('enemy-shoot'))
       audio.enemyFire(model.lastEnemyFire ?? 'bullet');
     if (model.events.includes('pickup')) audio.pickup();
+    if (model.events.includes('cyclone')) audio.collision();
     if (model.events.includes('space-start')) audio.pickup();
     if (model.events.includes('breaker-start')) audio.pickup();
     if (model.events.includes('breaker-car')) audio.enemyFire('bullet');

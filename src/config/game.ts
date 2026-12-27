@@ -100,6 +100,9 @@ export const CONFIG = {
   jumpAirFactor: 0.75,
   jumpFallDuration: 1.2,
   roadPatchDuration: 4.25,
+  cycloneRadius: 2.4,
+  cycloneLead: 85,
+  cycloneSpin: 1.1,
   shieldDuration: 5,
   healthRepair: 50,
   distanceScore: 3,
@@ -198,7 +201,7 @@ const EARLY_LEVEL_THEMES = [
   },
   {
     name: 'GOLDEN WOODS',
-    weather: 'clear',
+    weather: 'wind',
     terrain: 'grass',
     lighting: 'golden',
     sky: 0x6a6a64,
@@ -232,7 +235,7 @@ const EARLY_LEVEL_THEMES = [
   },
   {
     name: 'SUNSET BEACH',
-    weather: 'wind',
+    weather: 'sandstorm',
     terrain: 'sand',
     lighting: 'sunset',
     sky: 0x805a73,
@@ -249,7 +252,7 @@ const EARLY_LEVEL_THEMES = [
   },
   {
     name: 'NIGHT OASIS',
-    weather: 'clear',
+    weather: 'sandstorm',
     terrain: 'sand',
     lighting: 'night',
     sky: 0x07142d,
@@ -266,9 +269,9 @@ const EARLY_LEVEL_THEMES = [
   },
   {
     name: 'VOLCANIC COAST',
-    weather: 'heat',
+    weather: 'rain',
     terrain: 'gravel',
-    lighting: 'dusk',
+    lighting: 'rain',
     sky: 0x633c53,
     horizon: 0xcf795e,
     fog: 0x633c53,
@@ -332,7 +335,7 @@ export const LEVEL_THEMES = [
   {
     ...EARLY_LEVEL_THEMES[6],
     name: 'DESERT STORM',
-    weather: 'wind',
+    weather: 'sandstorm',
     lighting: 'mist',
     sky: 0x8c6458,
     horizon: 0xe4a97d,
@@ -343,8 +346,8 @@ export const LEVEL_THEMES = [
   {
     ...EARLY_LEVEL_THEMES[2],
     name: 'EMERALD CANOPY',
-    weather: 'clear',
-    lighting: 'day',
+    weather: 'rain',
+    lighting: 'rain',
     sky: 0x245e67,
     ground: 0x286d49,
     hill: 0x3e855f,
@@ -364,6 +367,7 @@ export const LEVEL_THEMES = [
   {
     ...EARLY_LEVEL_THEMES[8],
     name: 'ASHEN VALLEY',
+    weather: 'wind',
     lighting: 'overcast',
     sky: 0x414b65,
     horizon: 0x9b9fb6,
@@ -455,6 +459,67 @@ export interface RoadPatch {
   duration: number;
   length: number;
   fadeStart?: boolean;
+}
+
+export interface Cyclone {
+  id: number;
+  at: number;
+  lane: number;
+}
+
+const cycloneSchedules = new Map<number, Cyclone[]>();
+
+export function cycloneSchedule(level: number): Cyclone[] {
+  const cached = cycloneSchedules.get(level);
+  if (cached) return cached;
+  if (LEVEL_THEMES[level - 1]?.weather !== 'sandstorm') {
+    cycloneSchedules.set(level, []);
+    return [];
+  }
+  const zones = splitSchedule(level);
+  const jumps = levelJumpSchedule(level);
+  const junctions = junctionSchedule(level);
+  const safe = (at: number) =>
+    zones.every(
+      (zone) =>
+        at < zone.at - SPLIT_TRANSITION - 25 ||
+        at > zone.at + zone.length + SPLIT_TRANSITION + 25,
+    ) &&
+    jumps.every(
+      (jump) =>
+        at < jump.at - 25 ||
+        at >
+          jump.at + jump.length + landingLength(jump.surface ?? 'gravel') + 25,
+    ) &&
+    junctions.every((junction) => Math.abs(at - junction.at) > 25);
+  const cyclones: Cyclone[] = [];
+  for (const [index, target] of [420, 1200, 2100].entries()) {
+    let at = target;
+    for (let delta = 0; delta <= 400; delta += 10) {
+      const candidate = [target - delta, target + delta].find(
+        (value) =>
+          value > 150 &&
+          value < RACE_DISTANCE - 150 &&
+          safe(value) &&
+          cyclones.every((cyclone) => Math.abs(value - cyclone.at) > 350),
+      );
+      if (candidate !== undefined) {
+        at = candidate;
+        break;
+      }
+    }
+    cyclones.push({
+      id: index + 1,
+      at,
+      lane: (index % 2 === 0 ? -1 : 1) * (index === 2 ? 1.8 : 3.5),
+    });
+  }
+  cycloneSchedules.set(level, cyclones);
+  return cyclones;
+}
+
+export function cycloneX(cyclone: Cyclone, world: number): number {
+  return cyclone.lane + Math.sin((world - cyclone.at) * 0.025) * 2;
 }
 
 export interface LevelDefinition {
@@ -551,7 +616,7 @@ const LEVEL_LAYOUTS: LevelDefinition[] = [
       { time: 74, required: 4, length: 64 },
     ],
     gravel: [15, 40, 68],
-    snow: [28, 58, 82],
+    snow: [],
   },
   {
     id: 8,
@@ -564,7 +629,7 @@ const LEVEL_LAYOUTS: LevelDefinition[] = [
       { time: 70, required: 4, length: 68 },
     ],
     gravel: [15, 38, 62],
-    snow: [26, 52, 78],
+    snow: [],
   },
   {
     id: 9,
@@ -578,7 +643,7 @@ const LEVEL_LAYOUTS: LevelDefinition[] = [
       { time: 80, required: 4, length: 72 },
     ],
     gravel: [12, 34, 56, 76],
-    snow: [24, 48, 70],
+    snow: [],
   },
   {
     id: 10,
@@ -592,7 +657,7 @@ const LEVEL_LAYOUTS: LevelDefinition[] = [
       { time: 76, required: 4, length: 80 },
     ],
     gravel: [12, 32, 52, 72],
-    snow: [22, 44, 66, 84],
+    snow: [],
   },
   {
     id: 11,
@@ -690,7 +755,7 @@ const LEVEL_LAYOUTS: LevelDefinition[] = [
       { time: 77, required: 4, length: 96 },
     ],
     gravel: [12, 34, 56, 76],
-    snow: [22, 44, 66, 84],
+    snow: [],
   },
   {
     id: 18,
@@ -718,7 +783,7 @@ const LEVEL_LAYOUTS: LevelDefinition[] = [
       { time: 76, required: 4, length: 100 },
     ],
     gravel: [12, 34, 56, 76],
-    snow: [22, 44, 66, 84],
+    snow: [],
   },
   {
     id: 20,
@@ -732,7 +797,7 @@ const LEVEL_LAYOUTS: LevelDefinition[] = [
       { time: 76, required: 4, length: 100 },
     ],
     gravel: [12, 34, 56, 76],
-    snow: [22, 44, 66, 84],
+    snow: [],
   },
 ];
 
@@ -1307,6 +1372,41 @@ export function junctionTransition(
   return undefined;
 }
 
+export function worldSwitchBoundary(
+  level: number,
+  world: number,
+  environment: Environment,
+  playerX: number,
+  featureExit?: Environment,
+): { at: number; target: Environment } | undefined {
+  const boundaries: { at: number; target: Environment }[] = [];
+  for (const junction of junctionSchedule(level)) {
+    const transition = junctionTransition(
+      junction,
+      environment,
+      junctionRoute(junction, playerX),
+    );
+    if (transition)
+      boundaries.push({ at: junction.at, target: transition.target });
+  }
+  for (const zone of splitSchedule(level)) {
+    const target = featureWorld(level, zone.id);
+    if (!target) continue;
+    const entry = zone.at - SPLIT_TRANSITION;
+    const exit = zone.at + zone.length + SPLIT_TRANSITION;
+    if (target !== environment) boundaries.push({ at: entry, target });
+    if (
+      featureExit &&
+      featureExit !== target &&
+      scheduledFeature(world, level)?.zone.id === zone.id
+    )
+      boundaries.push({ at: exit, target: featureExit });
+  }
+  return boundaries
+    .filter((boundary) => boundary.at > world && boundary.at - world < 160)
+    .sort((a, b) => a.at - b.at)[0];
+}
+
 export function obstacleSchedule(level: number): RoadObstacle[] {
   const kinds: ObstacleKind[] = ['hay', 'signal', 'sign'];
   return [0.18, 0.38, 0.62, 0.82]
@@ -1753,6 +1853,7 @@ export type GameEvent =
   | 'crash'
   | 'landing'
   | 'world'
+  | 'cyclone'
   | 'space-start'
   | 'space-miss'
   | 'space-collision'

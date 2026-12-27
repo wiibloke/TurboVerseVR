@@ -107,6 +107,8 @@ clear the portals, and the top-down camera keeps its distance on narrow screens
 while zooming back out. The front-bumper view keeps its normal framing
 in tunnels. Flyover and tunnel world changes happen under their portal
 signs; signed junctions outside the feature still honor the selected route.
+The destination landscape and road are visible immediately behind each
+overhead world sign while the current world remains in front of it.
 Adjacent feature windows share a boundary
 instead of overlapping, so world changes stay stable across all levels.
 
@@ -286,9 +288,14 @@ instead of overlapping, so world changes stay stable across all levels.
   grants a temporary fire boost and points. Landmines remain damaging hazards.
   Guided missiles appear early enough to see and dodge.
 - Each level has a fixed scenery and weather theme, from frost to tropical
-  heat, with extra trees, hills, rivers and left-side beaches. Snow falls, rain
+  heat, with extra trees, hills, rivers and left-side beaches. Three levels
+  feature snow; rain and wind recur across the campaign. Snow falls, rain
   streaks diagonally, mist drifts in soft layers, and windy levels show
-  directional gust lines without changing car handling. Rear opponents
+  directional gust lines without changing car handling. Weather is available
+  only in High and Ultra graphics and follows the road through bends, ramps
+  and over/under passes. Sand levels have
+  sandstorms with moving cyclones: dodge their funnels or the car spins.
+  Rear opponents
   appear at the far edge to give more reaction time.
 - Lighting follows each level: mist and rain reduce visibility, golden and
   sunset levels use warm light, and NIGHT RUN is dark with stars, a moon and

@@ -12,6 +12,7 @@ import {
   OrthographicCamera,
   PCFShadowMap,
   PerspectiveCamera,
+  Plane,
   PlaneGeometry,
   PMREMGenerator,
   Scene,
@@ -42,6 +43,12 @@ import { GameModel } from '../game/model.ts';
 import { Road } from '../environment/road.ts';
 import { SciFiLandscape } from '../environment/scifi.ts';
 import {
+  clipWorld,
+  worldBoundaryPlanes,
+  worldFog,
+  worldSkyTexture,
+} from '../environment/world-preview.ts';
+import {
   alignCarHeadlights,
   createCar,
   setCarEnvironment,
@@ -60,7 +67,12 @@ import {
   spaceRoadVisible,
 } from '../game/space.ts';
 import { headlightPoint, RoadHeadlights } from '../effects/headlights.ts';
-import { lowGraphics, renderQuality, type QualitySetting } from './quality.ts';
+import {
+  lowGraphics,
+  renderQuality,
+  weatherGraphics,
+  type QualitySetting,
+} from './quality.ts';
 import {
   cameraFraming,
   type CameraView,
@@ -89,6 +101,23 @@ export class GameView {
   readonly camera = new PerspectiveCamera(55, 1, 0.1, 360);
   readonly road = new Road();
   readonly sciFi = new SciFiLandscape();
+  private previewRoad: Road | undefined;
+  private previewEnvironment: Environment | undefined;
+  private previewLevel = 0;
+  private worldClipTarget: Environment | undefined;
+  private readonly worldForeground = new Plane();
+  private readonly worldDestination = new Plane();
+  private readonly worldBackdrop = new Mesh(
+    new PlaneGeometry(1000, 1000),
+    new MeshBasicMaterial({
+      color: 0x09172e,
+      map: worldSkyTexture(),
+      transparent: true,
+      fog: false,
+      toneMapped: false,
+      depthWrite: false,
+    }),
+  );
   readonly player = createCar();
   readonly enemies = Array.from({ length: CONFIG.enemyPool }, (_, index) => {
     const colors = [0x577dff, 0xba60f5, 0xffcf43];
@@ -226,6 +255,7 @@ export class GameView {
       antialias,
       powerPreference: 'high-performance',
     });
+    this.renderer.localClippingEnabled = true;
     this.contextAntialias = !!this.renderer.getContext().getContextAttributes()
       ?.antialias;
     this.reflectionGenerator = new PMREMGenerator(this.renderer);
@@ -237,6 +267,9 @@ export class GameView {
     this.player.group.visible = false;
     this.transitionOverlay.visible = false;
     this.transitionOverlay.renderOrder = 1000;
+    this.worldBackdrop.visible = false;
+    this.worldBackdrop.renderOrder = -1;
+    this.worldBackdrop.material.clippingPlanes = [this.worldDestination];
     this.scene.background = new Color(0x173a51);
     this.scene.fog = new Fog(0x173a51, 100, 320);
     this.scene.environment = this.reflections.texture;
@@ -249,6 +282,7 @@ export class GameView {
       this.roadHeadlights.group,
       this.road.group,
       this.sciFi.group,
+      this.worldBackdrop,
       this.player.group,
       this.effects.group,
       this.breaker.group,
@@ -430,6 +464,103 @@ export class GameView {
     this.transitionOverlay.position.copy(this.camera.position);
     this.transitionOverlay.quaternion.copy(this.camera.quaternion);
     this.transitionOverlay.translateZ(-0.6);
+  }
+
+  private updateWorldPreview(
+    model: GameModel,
+    distance: number,
+    roadVisible: boolean,
+  ): void {
+    const boundary =
+      roadVisible &&
+      !model.space.active &&
+      !model.breaker.active &&
+      !model.breakerTravel
+        ? model.worldBoundary
+        : undefined;
+    if (boundary) {
+      const planes = worldBoundaryPlanes(
+        boundary.at,
+        distance - CONFIG.playerZ,
+        model.levelConfig.bend,
+        model.level,
+      );
+      this.worldForeground.copy(planes.foreground);
+      this.worldDestination.copy(planes.destination);
+      if (!this.previewRoad) {
+        this.previewRoad = new Road(true);
+        this.previewRoad.group.name = 'destination-road';
+        this.previewRoad.setDetail(
+          this.qualitySetting === 'ultra' ? 'ultra' : 'standard',
+        );
+        this.previewRoad.setLowGraphics(this.lowGraphics);
+        this.previewRoad.setWeatherGraphics(false);
+        clipWorld(this.previewRoad.group, this.worldDestination);
+        worldFog(this.previewRoad.group, false);
+        this.scene.add(this.previewRoad.group);
+      }
+      if (this.previewEnvironment !== boundary.target) {
+        this.previewRoad.setEnvironment(boundary.target);
+        this.previewEnvironment = boundary.target;
+      }
+      if (this.previewLevel !== model.level) {
+        this.previewRoad.setTheme(model.level);
+        this.previewLevel = model.level;
+      }
+      this.previewRoad.group.visible = true;
+      this.previewRoad.update(
+        distance,
+        [],
+        model.levelConfig.bend,
+        [],
+        model.realElapsed,
+        [],
+        model.level,
+        model.playerX,
+        undefined,
+        model.splitBranch,
+      );
+      const sign = roadPoint(
+        boundary.at,
+        distance - CONFIG.playerZ,
+        model.levelConfig.bend,
+        model.level,
+      );
+      this.worldBackdrop.position.set(
+        sign.x - Math.sin(sign.heading) * 150,
+        0,
+        sign.z - Math.cos(sign.heading) * 150,
+      );
+      this.worldBackdrop.rotation.y = sign.heading;
+      this.worldBackdrop.material.color.setHex(
+        boundary.target === 'sci-fi' ? 0x09172e : this.theme.sky,
+      );
+    } else if (this.previewRoad) {
+      this.previewRoad.group.visible = false;
+    }
+    if (this.worldClipTarget !== boundary?.target) {
+      clipWorld(
+        this.road.group,
+        boundary ? this.worldForeground : undefined,
+        true,
+      );
+      clipWorld(
+        this.sciFi.group,
+        boundary
+          ? boundary.target === 'sci-fi'
+            ? this.worldDestination
+            : this.worldForeground
+          : undefined,
+      );
+      for (const sprite of [this.sunGlow, this.sunCore, ...this.clouds])
+        clipWorld(sprite, boundary ? this.worldForeground : undefined);
+      worldFog(this.sciFi.group, !boundary || boundary.target !== 'sci-fi');
+      this.worldClipTarget = boundary?.target;
+    }
+    this.worldBackdrop.visible = !!boundary;
+    this.sciFi.group.visible =
+      roadVisible &&
+      (model.environment === 'sci-fi' || boundary?.target === 'sci-fi');
   }
 
   update(model: GameModel, dt: number): void {
@@ -675,6 +806,7 @@ export class GameView {
       model.featureExitEnvironment,
       model.splitBranch,
     );
+    this.updateWorldPreview(model, visualDistance, roadVisible);
     this.sciFi.update(
       visualDistance,
       model.realElapsed,
@@ -1144,6 +1276,9 @@ export class GameView {
     }
     this.road.setDetail(setting === 'ultra' ? 'ultra' : 'standard');
     this.road.setLowGraphics(this.lowGraphics);
+    this.road.setWeatherGraphics(weatherGraphics(setting));
+    this.previewRoad?.setDetail(setting === 'ultra' ? 'ultra' : 'standard');
+    this.previewRoad?.setLowGraphics(this.lowGraphics);
     this.sciFi.setLowGraphics(this.lowGraphics);
     this.effects.setLowGraphics(this.lowGraphics);
     this.space.setLowGraphics(this.lowGraphics);

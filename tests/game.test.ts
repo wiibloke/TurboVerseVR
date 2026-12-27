@@ -40,12 +40,16 @@ import {
   turboCorridors,
   roadCurvature,
   levelRoadPatches,
+  levelJumpSchedule,
   junctionAt,
   playerBoundary,
   roadWidth,
   roadHeading,
   roadCenter,
   roadPoint,
+  worldSwitchBoundary,
+  cycloneSchedule,
+  cycloneX,
 } from '../src/config/game.ts';
 import {
   GameModel,
@@ -87,7 +91,15 @@ import {
   Points,
   Vector3,
 } from 'three';
-import { WeatherVisual } from '../src/environment/weather.ts';
+import {
+  WeatherVisual,
+  weatherPosition,
+  weatherTrackHeight,
+} from '../src/environment/weather.ts';
+import {
+  clipWorld,
+  worldBoundaryPlanes,
+} from '../src/environment/world-preview.ts';
 import { getHazard, WARNING_ICON } from '../src/ui/hazard.ts';
 import {
   fireProgress,
@@ -113,6 +125,7 @@ import {
   lowGraphics,
   readQuality,
   renderQuality,
+  weatherGraphics,
 } from '../src/core/quality.ts';
 import {
   DEFAULT_STEER_ASSIST,
@@ -1811,8 +1824,123 @@ test('REAL weather renders distinct snow, mist, rain, wind and heat without chan
   assert.equal(weather.group.visible, true);
   weather.setWeather('rain', 'sci-fi', false);
   assert.equal(weather.group.visible, false);
-  assert.match(trackNote(7), /wind/);
-  assert.match(trackScene(7), /stroke="#e8f7e6"/);
+  assert.match(trackNote(11), /wind/);
+  assert.match(trackScene(11), /stroke="#e8f7e6"/);
+  assert.match(trackNote(7), /sandstorm/);
+  assert.match(trackScene(7), /sandstorm/);
+});
+
+test('weather is limited to high and ultra and follows road bends and elevation', () => {
+  assert.equal(weatherGraphics('auto'), false);
+  assert.equal(weatherGraphics('low'), false);
+  assert.equal(weatherGraphics('medium'), false);
+  assert.equal(weatherGraphics('high'), true);
+  assert.equal(weatherGraphics('ultra'), true);
+  const road = new Road();
+  const weather = road.group.getObjectByName('real-weather');
+  assert.ok(weather);
+  assert.equal(weather.visible, true);
+  road.setWeatherGraphics(false);
+  assert.equal(weather.visible, false);
+  road.setWeatherGraphics(true);
+  assert.equal(weather.visible, true);
+  const visual = new WeatherVisual();
+  visual.setWeather('snow', 'real', false);
+  visual.setGraphics(false);
+  visual.update(1, 0, 1);
+  assert.equal(visual.group.visible, false);
+  visual.setGraphics(true);
+  visual.update(1, 0, 1, false, 100 + CONFIG.playerZ);
+  const particles = visual.group.getObjectByName('weather-particles');
+  assert.ok(particles instanceof Points);
+  const z = particles.geometry.getAttribute('position').getZ(0);
+  visual.update(1, 0, 1, false, 120 + CONFIG.playerZ);
+  assert.ok(particles.geometry.getAttribute('position').getZ(0) - z > 15);
+  const zone = splitSchedule(7).find(
+    (item) => item.wrap && !featureWorld(7, item.id),
+  )!;
+  const world = zone.at + zone.length * 0.25;
+  assert.ok(weatherTrackHeight(world, 7, 1) > weatherTrackHeight(world, 7, -1));
+  const point = weatherPosition(world, world - 30, 1, 7, 4, 2, 1);
+  assert.equal(point.y, splitProfile(world, 7, 1).height + 2);
+  const jump = levelJumpSchedule(2)[0]!;
+  assert.equal(weatherTrackHeight(jump.at - CONFIG.jumpRampLength - 1, 2), 0);
+  assert.ok(weatherTrackHeight(jump.at, 2) > 0.2);
+});
+
+test('snow is limited to three themes and rain, wind and sandstorms recur', () => {
+  const levels = (weather: string) =>
+    LEVEL_THEMES.flatMap((theme, index) =>
+      theme.weather === weather ? [index + 1] : [],
+    );
+  assert.deepEqual(levels('snow'), [1, 6, 13]);
+  assert.deepEqual(levels('rain'), [3, 9, 15, 19]);
+  assert.deepEqual(levels('wind'), [5, 11, 17]);
+  assert.deepEqual(levels('sandstorm'), [7, 8, 12, 14, 16, 18]);
+  assert.deepEqual(
+    LEVELS.filter((level) => level.snow.length).map((level) => level.id),
+    [6, 13],
+  );
+});
+
+test('sandstorms render moving cyclones and only a direct crossing spins the car', () => {
+  const weather = new WeatherVisual();
+  const cyclones = weather.group.getObjectByName('sandstorm-cyclones');
+  assert.ok(cyclones instanceof Group);
+  weather.setWeather('sandstorm', 'real', false);
+  const scheduled = cycloneSchedule(7);
+  assert.equal(scheduled.length, 3);
+  const cyclone = scheduled[0]!;
+  weather.update(1, 0, 7, false, cyclone.at + CONFIG.playerZ - 35);
+  const visual = cyclones.getObjectByName('cyclone-1');
+  assert.ok(visual);
+  assert.equal(visual.visible, true);
+  const before = visual.position.x;
+  weather.update(2, 0, 7, false, cyclone.at + CONFIG.playerZ - 15);
+  assert.notEqual(visual.position.x, before);
+  weather.setWeather('sandstorm', 'sci-fi', false);
+  assert.equal(weather.group.visible, false);
+  for (const level of [7, 8, 12, 14, 16, 18]) {
+    const items = cycloneSchedule(level);
+    assert.equal(items.length, 3);
+    for (const item of items) {
+      assert.ok(
+        !splitSchedule(level).some(
+          (zone) =>
+            item.at >= zone.at - SPLIT_TRANSITION - 25 &&
+            item.at <= zone.at + zone.length + SPLIT_TRANSITION + 25,
+        ),
+      );
+      assert.ok(
+        !junctionSchedule(level).some(
+          (junction) => Math.abs(junction.at - item.at) <= 25,
+        ),
+      );
+    }
+  }
+  assert.equal(cycloneX(cyclone, cyclone.at), cyclone.lane);
+  const game = new GameModel(() => 0.5);
+  game.startLevel(7);
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  game.turboNext = Infinity;
+  game.steerAssist = 'off';
+  game.distance = cyclone.at + CONFIG.playerZ - 1;
+  game.playerX = -cyclone.lane;
+  game.step(0.05, emptyControls());
+  assert.equal(game.spinTimer, 0);
+  assert.ok(!game.events.includes('cyclone'));
+  game.distance = cyclone.at + CONFIG.playerZ - 30;
+  assert.equal(getHazard(game)?.kind, 'cyclone');
+  game.distance = cyclone.at + CONFIG.playerZ - 1;
+  game.playerX = cyclone.lane;
+  game.step(0.05, emptyControls());
+  assert.ok(game.spinTimer > 0);
+  assert.ok(game.cycloneHitTimer > 0);
+  assert.ok(game.events.includes('cyclone'));
+  assert.equal(getHazard(game)?.kind, 'cyclone');
+  game.step(0.05, emptyControls());
+  assert.equal(game.events.filter((event) => event === 'cyclone').length, 1);
 });
 
 test('REAL scenery keeps its geometry clear of the road across every level and shore', () => {
@@ -1935,7 +2063,7 @@ test('gravel and snow patches never overlap jump gaps or their landing surfaces'
   }
   assert.equal(LEVELS[5]!.snow.length, 3);
   assert.equal(LEVELS[9]!.gravel.length, 4);
-  assert.equal(LEVELS[9]!.snow.length, 4);
+  assert.equal(LEVELS[9]!.snow.length, 0);
 });
 
 test('alternative surfaces stay active through their extended length', () => {
@@ -3021,6 +3149,55 @@ test('junctions switch worlds based on the car lane and reset on restart', () =>
   game.playerX = 0;
   game.step(0.05, emptyControls());
   assert.equal(game.environment, 'real');
+});
+
+test('destination previews start immediately behind junction and feature signs', () => {
+  const junction = junctionSchedule(1)[0]!;
+  assert.deepEqual(worldSwitchBoundary(1, junction.at - 100, 'real', -8), {
+    at: junction.at,
+    target: 'sci-fi',
+  });
+  assert.equal(worldSwitchBoundary(1, junction.at - 100, 'real', 0), undefined);
+  assert.equal(worldSwitchBoundary(1, junction.at, 'real', -8), undefined);
+  const zone = splitSchedule(8)[1]!;
+  const entry = zone.at - SPLIT_TRANSITION;
+  assert.deepEqual(worldSwitchBoundary(8, entry - 100, 'real', 0), {
+    at: entry,
+    target: 'sci-fi',
+  });
+  assert.equal(worldSwitchBoundary(8, entry, 'sci-fi', 0), undefined);
+  const exit = zone.at + zone.length + SPLIT_TRANSITION;
+  assert.deepEqual(worldSwitchBoundary(8, exit - 100, 'sci-fi', 0, 'real'), {
+    at: exit,
+    target: 'real',
+  });
+});
+
+test('world clipping divides foreground and destination without clipping the sign', () => {
+  const at = 1300;
+  const reference = at - 80;
+  const { foreground, destination } = worldBoundaryPlanes(at, reference, 1, 1);
+  const sign = roadPoint(at, reference, 1, 1);
+  const ahead = roadPoint(at + 5, reference, 1, 1);
+  const behind = roadPoint(at - 5, reference, 1, 1);
+  assert.ok(
+    Math.abs(foreground.distanceToPoint(new Vector3(sign.x, 0, sign.z))) <
+      0.001,
+  );
+  assert.ok(foreground.distanceToPoint(new Vector3(behind.x, 0, behind.z)) > 0);
+  assert.ok(destination.distanceToPoint(new Vector3(ahead.x, 0, ahead.z)) > 0);
+  const group = new Group();
+  const road = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
+  const signGroup = new Group();
+  signGroup.name = 'feature-sign-2-entry';
+  const label = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
+  signGroup.add(label);
+  group.add(road, signGroup);
+  clipWorld(group, foreground, true);
+  assert.equal(road.material.clippingPlanes?.[0], foreground);
+  assert.equal(label.material.clippingPlanes, null);
+  clipWorld(group, undefined, true);
+  assert.equal(road.material.clippingPlanes, null);
 });
 
 test('every scheduled junction honors its branch and main world on every level', () => {

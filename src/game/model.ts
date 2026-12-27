@@ -31,6 +31,9 @@ import {
   junctionSchedule,
   junctionTransition,
   junctionRoute,
+  worldSwitchBoundary,
+  cycloneSchedule,
+  cycloneX,
   playerBoundary,
   roadCurvature,
   roadCenter,
@@ -298,8 +301,10 @@ export class GameModel {
   environment: Environment = 'real';
   bonusTimer = 0;
   spinTimer = 0;
+  cycloneHitTimer = 0;
   afterburner = false;
   private readonly snowTriggered = new Set<number>();
+  private readonly cycloneTriggered = new Set<number>();
   private readonly passedJumps = new Set<number>();
   private readonly jumpLengths = new Map<number, number>();
   private readonly passedJunctions = new Set<number>();
@@ -562,6 +567,16 @@ export class GameModel {
       : undefined;
   }
 
+  get worldBoundary(): ReturnType<typeof worldSwitchBoundary> {
+    return worldSwitchBoundary(
+      this.level,
+      this.distance - CONFIG.playerZ,
+      this.environment,
+      this.playerX,
+      this.featureExitEnvironment,
+    );
+  }
+
   get featureCamera(): number {
     return featureCameraBlend(
       this.distance - CONFIG.playerZ,
@@ -615,6 +630,20 @@ export class GameModel {
       (time) =>
         world >= time * RACE_PACE &&
         world < (time + CONFIG.roadPatchDuration) * RACE_PACE,
+    );
+  }
+
+  get cyclones(): ReturnType<typeof cycloneSchedule> {
+    return cycloneSchedule(this.level);
+  }
+
+  get upcomingCyclone():
+    ReturnType<typeof cycloneSchedule>[number] | undefined {
+    if (this.environment !== 'real') return undefined;
+    const world = this.distance - CONFIG.playerZ;
+    return this.cyclones.find(
+      (cyclone) =>
+        cyclone.at > world && cyclone.at - world < CONFIG.cycloneLead,
     );
   }
 
@@ -990,8 +1019,10 @@ export class GameModel {
     this.environment = 'real';
     this.bonusTimer = 0;
     this.spinTimer = 0;
+    this.cycloneHitTimer = 0;
     this.afterburner = false;
     this.snowTriggered.clear();
+    this.cycloneTriggered.clear();
     this.passedJumps.clear();
     this.jumpLengths.clear();
     this.passedJunctions.clear();
@@ -1215,6 +1246,7 @@ export class GameModel {
     this.spaceReturn = Math.max(0, this.spaceReturn - dt);
     this.updateTurbo(wallDt);
     this.spinTimer = Math.max(0, this.spinTimer - dt);
+    this.cycloneHitTimer = Math.max(0, this.cycloneHitTimer - dt);
     this.shield = Math.max(0, this.shield - Math.max(0, wallDt));
     this.wallCooldown = Math.max(0, this.wallCooldown - dt);
     this.updateFirePower(dt);
@@ -1466,6 +1498,28 @@ export class GameModel {
       if (patch !== undefined && !this.snowTriggered.has(patch)) {
         this.snowTriggered.add(patch);
         if (this.random() < 0.6) this.spinTimer = 1.1;
+      }
+    }
+    if (
+      this.environment === 'real' &&
+      !this.jump &&
+      !this.landing &&
+      this.respawnTimer <= 0 &&
+      !track.active
+    ) {
+      for (const cyclone of this.cyclones) {
+        if (
+          this.cycloneTriggered.has(cyclone.id) ||
+          previousWorld > cyclone.at + 3 ||
+          world < cyclone.at - 3 ||
+          Math.abs(this.playerX - cycloneX(cyclone, cyclone.at)) >
+            CONFIG.cycloneRadius
+        )
+          continue;
+        this.cycloneTriggered.add(cyclone.id);
+        this.spinTimer = CONFIG.cycloneSpin;
+        this.cycloneHitTimer = CONFIG.cycloneSpin;
+        this.events.push('cyclone');
       }
     }
     if (this.spinTimer > 0)
