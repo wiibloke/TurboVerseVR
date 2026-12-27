@@ -33,6 +33,10 @@ const icons = {
     real: new URL('../../icons/Landmine_Real.png', import.meta.url).href,
     'sci-fi': new URL('../../icons/Landmine_SciFi.png', import.meta.url).href,
   },
+  breaker: {
+    real: new URL('../../icons/Breaker_Bonus.svg', import.meta.url).href,
+    'sci-fi': new URL('../../icons/Breaker_Bonus.svg', import.meta.url).href,
+  },
 } as const;
 
 export function iconUrl(

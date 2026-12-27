@@ -116,24 +116,6 @@ main {
     opacity: 0.06;
   }
 }
-#cockpit {
-  display: none;
-  position: absolute;
-  z-index: 2;
-  bottom: 0;
-  left: 50%;
-  width: min(100%, 850px);
-  height: auto;
-  transform: translateX(-50%);
-  pointer-events: none;
-}
-#viewport[data-camera='3'] #cockpit {
-  display: block;
-}
-#cockpit-wheel {
-  transform-origin: 0 0;
-  transform: rotate(var(--wheel-angle, 0deg));
-}
 #viewport::after {
   content: '';
   position: absolute;
@@ -371,6 +353,35 @@ main {
   font-size: clamp(0.65rem, 2vw, 1rem);
   white-space: nowrap;
   pointer-events: none;
+}
+#game[data-breaker='true']::after {
+  content: attr(data-breaker-status);
+  position: absolute;
+  z-index: 3;
+  top: 5.3rem;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff0a1;
+  text-shadow:
+    0 0 12px #ff9b36,
+    0 2px 3px #050b1c;
+  text-align: center;
+  font-weight: 900;
+  font-size: clamp(0.65rem, 2vw, 1rem);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.notice[data-kind='breaker'] {
+  color: #fff0a1;
+  border-color: #ff9b36;
+  box-shadow:
+    0 0 18px #64ff9b88,
+    inset 0 0 8px #ff9b3666;
+}
+.notice[data-kind='breaker-end'] {
+  color: #ffe2a0;
+  border-color: #ffbd55;
+  box-shadow: 0 0 18px #ffbd5588;
 }
 #game[data-space='true'] #hazard {
   --notice-size: clamp(28px, 5vw, 34px);
@@ -1188,7 +1199,7 @@ button:focus-visible {
 #level-panel[hidden] {
   display: none;
 }
-#level-panel > div {
+#level-list {
   width: 100%;
   height: 100%;
   max-height: none;
@@ -1203,6 +1214,10 @@ button:focus-visible {
   text-align: center;
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+}
+#level-list[hidden],
+#level-preview[hidden] {
+  display: none;
 }
 #level-panel h2 {
   margin: 0 0 0.6rem;
@@ -1256,6 +1271,41 @@ button:focus-visible {
   color: #c7e7ff;
   font-size: 0.65rem;
 }
+.level-bonuses,
+#level-preview-bonuses {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 0.4rem;
+}
+.level-bonuses:empty,
+#level-preview-bonuses:empty {
+  display: none;
+}
+.level-bonuses span,
+#level-preview-bonuses span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  color: #e8fbff;
+  font-size: 0.55rem;
+  white-space: nowrap;
+}
+.level-bonuses span::before,
+#level-preview-bonuses span::before {
+  content: '';
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 0.15rem;
+  background: var(--bonus-color);
+  box-shadow: 0 0 6px var(--bonus-color);
+}
+[data-bonus='space'] {
+  --bonus-color: #72eaff;
+}
+[data-bonus='breaker'] {
+  --bonus-color: #ff9b36;
+}
 #level-options button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -1269,9 +1319,88 @@ button:focus-visible {
   justify-self: center;
   min-width: 7rem;
 }
+#level-preview {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: 100%;
+  height: 100%;
+  padding: max(0.75rem, env(safe-area-inset-top))
+    max(0.75rem, env(safe-area-inset-right))
+    max(0.75rem, env(safe-area-inset-bottom))
+    max(0.75rem, env(safe-area-inset-left));
+  background: #101b32;
+}
+#level-preview header {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding: 0 7rem;
+  text-align: center;
+}
+#level-preview header h2 {
+  margin: 0;
+  font-size: clamp(1rem, 3vw, 1.8rem);
+}
+#level-preview-note {
+  margin: 0.2rem 0 0;
+  color: #c7e7ff;
+  font-size: clamp(0.65rem, 1.6vw, 0.9rem);
+}
+#level-preview-back {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+#level-preview-art {
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+#level-preview-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+#level-preview footer {
+  display: grid;
+  justify-items: center;
+  gap: 0.45rem;
+}
+#level-preview-bonuses span {
+  font-size: 0.75rem;
+}
+.level-preview-actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.6rem;
+}
+.level-preview-actions button {
+  min-width: 7rem;
+  min-height: 2.5rem;
+  font-size: 0.9rem;
+}
+#level-preview-play {
+  background: #ff9b36;
+  color: #101b32;
+}
+#level-preview-demo {
+  border: 1px solid #72eaff;
+}
 @media (max-width: 420px) {
   #level-options {
     grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  }
+  #level-preview header {
+    padding: 2.4rem 0 0;
+  }
+  #level-preview-back {
+    font-size: 0.65rem;
   }
 }
 #pause-panel {

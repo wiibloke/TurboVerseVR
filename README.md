@@ -30,9 +30,9 @@ starts with a different camera angle.
 | Fire (hold)        | Space        | Space |
 | Cycle camera       | C            | C     |
 
-Camera views cycle from almost top-down to 3D rear (default), low rear, in-car
-with a turning steering wheel, and front bumper. Camera changes ease smoothly; the
-bumper view sits higher for better visibility.
+Camera views cycle from almost top-down to close behind (default), and
+front bumper. Camera changes ease smoothly; the bumper view sits 25% higher
+above the road for better visibility.
 
 The main screen attempts to play the supplied 30-second theme immediately. If
 the browser blocks audible autoplay, it starts silently and shows **ENABLE
@@ -73,7 +73,9 @@ level adds a longer, livelier jingle and large staggered fireworks.
 The selector shows circular track previews with short track/weather notes.
 Previews map the actual gravel, snow, water and sand sections, split and wrap
 branches, start markers and themed scenery to each course. The level list
-scrolls independently so Close stays visible on mobile.
+scrolls independently so Close stays visible on mobile. Select a level to zoom
+its whole track into a full-screen overview with all surrounding scenery and
+bonus markers; choose **PLAY** to race or **PREVIEW** to run that level’s demo.
 Gameplay projects each preview's route into the visible road, including bends,
 split branches and roadside objects. Every level begins with a short straight
 opening before its first corner. The physical finish gantry and road label read
@@ -86,6 +88,8 @@ Wrapped upper roads stay solid when the camera is below them; higher views fade
 the overlapping surface only when it would otherwise hide the car.
 From level 8, selected split roads become a single two-lane REAL tunnel or
 SCI-FI flyover; from level 15, all three split sections can feature them.
+Levels 3, 7, 11, 15 and 19 also have a REAL tunnel at the first split for the
+optional Tunnel Breaker bonus (level 3 keeps its four-lane tunnel).
 Tunnels have stone walls and a high stone ceiling, occasional ceiling lights,
 and spaced ventilation fans; the sun and sky clouds are hidden inside.
 Repeated wall hits cost 8 damage points. Flyovers
@@ -93,11 +97,26 @@ are much higher, have no railings, and falling off immediately costs 35 damage
 points; the car falls outward toward the side it leaves. The camera smoothly pans down behind the car before either feature and
 returns afterward, including in demo mode; tunnel cameras stay low until they
 clear the portals, and the top-down camera keeps its distance on narrow screens
-while zooming back out. In-car and front-bumper views keep their normal framing
+while zooming back out. The front-bumper view keeps its normal framing
 in tunnels. Flyover and tunnel world changes happen under their portal
 signs; signed junctions outside the feature still honor the selected route.
 Adjacent feature windows share a boundary
 instead of overlapping, so world changes stay stable across all levels.
+
+- **Tunnel Breaker**: collect the orange/green BONUS pickup in the signed side
+  lane before entering the tunnel; crossing the entrance transitions into a
+  straight, four-lane underground road. Fire launches a ball; steer the car as
+  the paddle, using its wider front bumper, and clear three rows of glowing
+  bricks. The road fills the screen and rolls beneath the car at the ball’s pace;
+  the ball slowly speeds up, with a quicker ramp on later levels. A missed ball
+  can be relaunched, but three misses, one paddle wall hit, the tunnel exit or
+  the 15-second timer ends the bonus; failure returns to the tunnel with a spin
+  and crossed bonus icon. Bricks award 10 points, each cleared row
+  awards 100, reaching the tunnel exit awards 100, and clearing every brick
+  without a miss awards 1,000 extra.
+  Clearing the board repairs 50 damage if needed; otherwise it grants a fire
+  boost. Missing the pickup simply continues the race.
+  The level selector marks the bonus pickup in orange and green.
 
 - Every fourth level (4, 8, 12, 16 and 20) has a SCI-FI flyover launch ramp.
   The road drops quickly and bends upward into a TURBO pickup. Hit it to launch
@@ -212,7 +231,7 @@ instead of overlapping, so world changes stay stable across all levels.
   and glowing road edges add detail; mobile uses adaptive resolution and shadows.
   Graphics settings include **Low** to disable shadows, antialiasing, flag
   animation and decorative effects, reduce scenery and resolution, and limit
-  cameras to low rear, in-car and front bumper. **Ultra** is for high-end desktops; Auto keeps native
+  cameras to close behind and front bumper. **Ultra** is for high-end desktops; Auto keeps native
   desktop resolution and caps modern mobile rendering at 1.5×, with softer
   desktop shadows and 30 Hz shadow updates outside Ultra. Ultra adds
   denser trees and shrubs without changing the road or gameplay.
@@ -222,7 +241,7 @@ instead of overlapping, so world changes stay stable across all levels.
   neon stand out without a full-screen blur.
   SCI-FI keeps the same car body but hides the wheels; sharp left/right
   reversals have a small, quickly recoverable steering inertia.
-  A lower rear-view camera shows a longer road and a horizon about 15% down,
+  The close-behind camera shows a longer road and a horizon about 15% down,
   with a fixed sun; shadows disable automatically on slow hardware.
 - Steering now eases into and out of turns; the car turns toward the road
   while retaining driver-controlled yaw. In **CONTROLS → STEER ASSIST**, choose

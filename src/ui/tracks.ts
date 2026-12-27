@@ -10,6 +10,9 @@ import {
   splitSchedule,
   featureKind,
   featureWorld,
+  breakerLevel,
+  breakerPickupAt,
+  breakerPickupLane,
   type RoadPatch,
 } from '../config/game.ts';
 import { trackDirection, trackPath, trackPosition } from '../config/tracks.ts';
@@ -38,6 +41,16 @@ export function trackSurface(level: number): string {
   return courseSurfaces(level).join(' • ');
 }
 
+export function trackBonuses(level: number): {
+  space: boolean;
+  breaker: boolean;
+} {
+  return {
+    space: !!spaceRamp(level, splitSchedule(level)),
+    breaker: breakerLevel(level),
+  };
+}
+
 export function trackNote(level: number): string {
   const split = splitSchedule(level)[0];
   const track = !split
@@ -56,7 +69,11 @@ export function trackNote(level: number): string {
     ? [...new Set(scheduled.map((patch) => patch.kind))]
     : courseSurfaces(level).filter((kind) => kind !== 'asphalt');
   const surface = kinds.length ? `asphalt/${kinds.join('/')}` : 'asphalt';
-  const feature = featureKind(level, 1, 'real') ? ' • tunnel/flyover' : '';
+  const feature = breakerLevel(level)
+    ? ` • tunnel breaker${level >= 8 ? '/flyover' : ''}`
+    : featureKind(level, 1, 'real')
+      ? ' • tunnel/flyover'
+      : '';
   return `${track} • ${weather} • ${surface}${feature}`;
 }
 
@@ -90,15 +107,22 @@ function rangePath(
   );
 }
 
-function scenery(level: number): string {
+function scenery(level: number, full = false): string {
   const theme = LEVEL_THEMES[level - 1] ?? LEVEL_THEMES[0];
   const color = (value: number) => `#${value.toString(16).padStart(6, '0')}`;
   const items: string[] = [];
   const shores: string[] = [];
-  for (let index = 0; index < 18; index++) {
-    const world = (index / 18) * RACE_DISTANCE + 35;
+  const count = full ? 36 : 12;
+  for (let index = 0; index < count; index++) {
+    const world = (index / count) * RACE_DISTANCE + 35;
     const side = index % 2 === 0 ? -1 : 1;
-    const [x, y] = point(level, world, side * (7 + (index % 3) * 1.2));
+    const [px, py] = point(
+      level,
+      world,
+      side * (7 + (index % (full ? 5 : 3)) * (full ? 1.8 : 1.2)),
+    );
+    const x = Math.max(full ? -8 : 2, Math.min(full ? 70 : 60, px));
+    const y = Math.max(full ? -1 : 3, Math.min(full ? 65 : 61, py));
     const size = index % 3 === 0 ? 1.15 : 0.85;
     if (theme.terrain === 'snow' || theme.terrain === 'grass') {
       items.push(
@@ -217,16 +241,27 @@ function features(level: number): string {
     .join('');
 }
 
-function spaceLaunch(level: number): string {
+function spaceLaunch(level: number, full = false): string {
   const ramp = spaceRamp(level, splitSchedule(level));
   if (!ramp) return '';
   const [x, y] = point(level, ramp.pickup);
   const iconX = x.toFixed(2);
   const iconY = (y - 7).toFixed(2);
-  return `<g class="space-marker" data-world="${Math.round(ramp.pickup)}"><title>Space battle launch</title><path d="M${iconX} ${(y - 2).toFixed(2)}V${(y - 4.5).toFixed(2)}" fill="none" stroke="#a4f8ff" stroke-width=".7" stroke-dasharray=".6 .8" stroke-linecap="round"/><circle cx="${iconX}" cy="${y.toFixed(2)}" r="1.15" fill="#09172d" stroke="#9cf8ff" stroke-width=".55"/><g transform="translate(${iconX} ${iconY})">${spaceShipMarkup()}<path d="M-4-3h1m-.5-.5v1M4-2h1m-.5-.5v1" stroke="#fff" stroke-width=".4" stroke-linecap="round"/></g></g>`;
+  return `<g class="space-marker" data-world="${Math.round(ramp.pickup)}"><title>Space battle launch</title><path d="M${iconX} ${(y - 2).toFixed(2)}V${(y - 4.5).toFixed(2)}" fill="none" stroke="#a4f8ff" stroke-width=".7" stroke-dasharray=".6 .8" stroke-linecap="round"/><circle cx="${iconX}" cy="${y.toFixed(2)}" r="1.15" fill="#09172d" stroke="#9cf8ff" stroke-width=".55"/><g transform="translate(${iconX} ${iconY})"><g transform="scale(${full ? 1.5 : 1.2})">${spaceShipMarkup()}<path d="M-4-3h1m-.5-.5v1M4-2h1m-.5-.5v1" stroke="#fff" stroke-width=".4" stroke-linecap="round"/></g></g></g>`;
 }
 
-export function trackScene(level: number): string {
+function breakerMarker(level: number, full = false): string {
+  const at = breakerPickupAt(level);
+  if (at === undefined) return '';
+  const [x, y] = point(level, at, breakerPickupLane(level) * 0.6);
+  return `<g class="breaker-marker" data-world="${Math.round(at)}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)})"><title>Tunnel Breaker bonus pickup</title><g transform="scale(${full ? 1.5 : 1.2})"><circle r="2.8" fill="#09172d" stroke="#64ff9b" stroke-width=".8"/><path d="M-1.5-1h3v2h-3Z" fill="#ff9b36" stroke="#fff0a1" stroke-width=".4"/><path d="M-1 2h2" stroke="#64ff9b" stroke-width=".7" stroke-linecap="round"/></g></g>`;
+}
+
+export function trackScene(
+  level: number,
+  detail: 'thumbnail' | 'full' = 'thumbnail',
+): string {
+  const full = detail === 'full';
   const theme = LEVEL_THEMES[level - 1] ?? LEVEL_THEMES[0];
   const color = (value: number) => `#${value.toString(16).padStart(6, '0')}`;
   const weather =
@@ -246,5 +281,5 @@ export function trackScene(level: number): string {
                 ? '<circle cx="80" cy="12" r="7" fill="#ffd36b"/><circle cx="80" cy="12" r="10" fill="#ffd36b" opacity=".2"/>'
                 : '<path d="M8 15q5-7 10 0q6-5 10 0M68 10q5-7 10 0q6-5 10 0" fill="none" stroke="#e8f7ff" stroke-width="2" opacity=".8"/>';
   const [startX, startY] = point(level, 0, -3);
-  return `<svg viewBox="0 0 96 64" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="96" height="64" fill="${color(theme.sky)}"/><path d="M0 38 18 28 34 36 52 24 72 34 96 26V64H0Z" fill="${color(theme.hill)}" opacity=".25"/><path d="M0 44 20 38 40 46 60 38 80 44 96 40V64H0Z" fill="${color(theme.ground)}" opacity=".35"/>${weather}<g transform="translate(16 0)">${scenery(level)}<path d="${trackPath(level)}" fill="none" stroke="#071326" stroke-width="7" stroke-linejoin="round"/><path d="${trackPath(level)}" fill="none" stroke="${surfaceColors.asphalt}" stroke-width="4.5" stroke-linejoin="round"/>${splits(level)}${surfaces(level)}<path d="${trackPath(level)}" fill="none" stroke="#edf5ff" stroke-width=".65" stroke-dasharray="2 2" opacity=".75"/>${junctions(level)}${features(level)}${spaceLaunch(level)}<g class="start-marker" transform="translate(${startX.toFixed(2)} ${startY.toFixed(2)})"><rect x="-1.5" y="-1.5" width="3" height="3" fill="#fff" stroke="#071326" stroke-width=".4"/><path d="M0-1.5v3M-1.5 0h3" stroke="#071326" stroke-width=".7"/></g></g></svg>`;
+  return `<svg data-detail="${detail}" viewBox="${full ? '-4 -4 104 72' : '0 0 96 64'}" preserveAspectRatio="${full ? 'xMidYMid meet' : 'xMidYMid slice'}" aria-hidden="true"><rect x="${full ? -4 : 0}" y="${full ? -4 : 0}" width="${full ? 104 : 96}" height="${full ? 72 : 64}" fill="${color(theme.sky)}"/><path d="M0 38 18 28 34 36 52 24 72 34 96 26V64H0Z" fill="${color(theme.hill)}" opacity=".25"/><path d="M0 44 20 38 40 46 60 38 80 44 96 40V64H0Z" fill="${color(theme.ground)}" opacity=".35"/>${weather}<g transform="translate(16 0)">${scenery(level, full)}<path d="${trackPath(level)}" fill="none" stroke="#071326" stroke-width="7" stroke-linejoin="round"/><path d="${trackPath(level)}" fill="none" stroke="${surfaceColors.asphalt}" stroke-width="4.5" stroke-linejoin="round"/>${splits(level)}${surfaces(level)}<path d="${trackPath(level)}" fill="none" stroke="#edf5ff" stroke-width=".65" stroke-dasharray="2 2" opacity=".75"/>${junctions(level)}${features(level)}${breakerMarker(level, full)}${spaceLaunch(level, full)}<g class="start-marker" transform="translate(${startX.toFixed(2)} ${startY.toFixed(2)})"><rect x="-1.5" y="-1.5" width="3" height="3" fill="#fff" stroke="#071326" stroke-width=".4"/><path d="M0-1.5v3M-1.5 0h3" stroke="#071326" stroke-width=".7"/></g></g></svg>`;
 }

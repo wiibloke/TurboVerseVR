@@ -1021,6 +1021,8 @@ export class Road {
     bumpScale: 0.08,
     side: DoubleSide,
   });
+  private breaker = false;
+  private breakerWide = false;
   private readonly tunnelLightMaterial = new MeshBasicMaterial({
     color: 0xffd27d,
     side: DoubleSide,
@@ -2062,6 +2064,7 @@ export class Road {
       item.material.emissiveIntensity = this.splitAsphalt.emissiveIntensity;
       item.material.needsUpdate = true;
     }
+
     this.verge.color.setHex(sciFi ? 0x25345f : 0x9b805c);
     this.white.color.setHex(sciFi ? 0x75eeff : 0xf2edd7);
     this.lane.color.setHex(sciFi ? 0xb88bff : 0xe4e3cf);
@@ -2092,6 +2095,18 @@ export class Road {
       !sciFi && !this.lowGraphics && this.detail === 'ultra';
     this.flyoverSupports.visible = sciFi;
     this.applyTheme();
+  }
+
+  setBreaker(active: boolean, wide = false): void {
+    this.breaker = active;
+    this.breakerWide = wide;
+    for (const item of this.splits) {
+      item.tunnelRoof.visible = !active;
+      item.tunnelHill.visible = !active;
+      for (const wall of item.tunnelWalls) wall.mesh.visible = !active || wide;
+      for (const light of item.tunnelLights) light.visible = !active;
+      for (const fan of item.tunnelFans) fan.group.visible = !active;
+    }
   }
 
   setDetail(detail: 'standard' | 'ultra'): void {
@@ -2710,6 +2725,12 @@ export class Road {
       }
       item.tunnel.visible = feature === 'tunnel';
       if (item.tunnel.visible) {
+        item.tunnelRoof.visible = !this.breaker;
+        item.tunnelHill.visible = !this.breaker;
+        for (const wall of item.tunnelWalls)
+          wall.mesh.visible = !this.breaker || this.breakerWide;
+        for (const light of item.tunnelLights) light.visible = !this.breaker;
+        for (const fan of item.tunnelFans) fan.group.visible = !this.breaker;
         for (const wall of item.tunnelWalls)
           updateTunnelRibbon(
             wall.mesh,

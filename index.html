@@ -127,60 +127,7 @@
             >
           </div>
         </div>
-        <div id="viewport" role="img" aria-label="Top-down racing road">
-          <svg id="cockpit" viewBox="0 0 800 240" aria-hidden="true">
-            <path
-              d="M0 240V185Q60 155 130 175L220 188H580L670 175Q740 155 800 185V240Z"
-              fill="#0a1426"
-              stroke="#315675"
-              stroke-width="4"
-            />
-            <path
-              d="M0 217Q80 187 150 205L230 218H570L650 205Q720 187 800 217"
-              fill="none"
-              stroke="#75eaff"
-              stroke-width="3"
-              opacity=".7"
-            />
-            <path
-              d="M195 197H285M515 197H605"
-              stroke="#527591"
-              stroke-width="4"
-              stroke-linecap="round"
-            />
-            <g transform="translate(400 174)">
-              <g id="cockpit-wheel">
-                <circle
-                  r="65"
-                  fill="#071326"
-                  stroke="#152b45"
-                  stroke-width="15"
-                />
-                <circle r="65" fill="none" stroke="#7c9cb8" stroke-width="4" />
-                <circle r="52" fill="none" stroke="#355778" stroke-width="3" />
-                <path
-                  d="M-58-5-17 2M58-5 17 2M0 14v48"
-                  stroke="#7898b5"
-                  stroke-width="12"
-                  stroke-linecap="round"
-                />
-                <path
-                  d="M-58-5-17 2M58-5 17 2M0 14v48"
-                  stroke="#152b45"
-                  stroke-width="6"
-                  stroke-linecap="round"
-                />
-                <circle
-                  r="18"
-                  fill="#163b5d"
-                  stroke="#7ceaff"
-                  stroke-width="3"
-                />
-                <path d="M-6 0 0-6 6 0 0 6Z" fill="#a8f8ff" />
-              </g>
-            </g>
-          </svg>
-        </div>
+        <div id="viewport" role="img" aria-label="Racing road"></div>
         <div
           id="hazard"
           role="status"
@@ -296,8 +243,8 @@
           <button
             id="touch-camera"
             type="button"
-            aria-label="Camera view 2 of 5: 3D REAR"
-            title="Camera view 2 of 5: 3D REAR"
+            aria-label="Camera view 2 of 3: CLOSE BEHIND"
+            title="Camera view 2 of 3: CLOSE BEHIND"
             data-view="1"
           >
             <svg viewBox="0 0 48 48" aria-hidden="true">
@@ -505,7 +452,7 @@
           </div>
         </section>
         <section id="level-panel" aria-label="Select level" hidden>
-          <div>
+          <div id="level-list">
             <h2>SELECT LEVEL</h2>
             <div id="level-legend" aria-label="Course overview legend">
               <span style="--legend-color: #526273">ASPHALT</span>
@@ -516,10 +463,36 @@
               <span style="--legend-color: #68eaff">SPLIT</span>
               <span style="--legend-color: #ffd27d">TUNNEL</span>
               <span style="--legend-color: #72eaff">FLYOVER</span>
+              <span style="--legend-color: #ff9b36">TUNNEL BONUS</span>
             </div>
             <div id="level-options"></div>
             <p id="level-message" role="status"></p>
             <button id="level-close" type="button">CLOSE</button>
+          </div>
+          <div
+            id="level-preview"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Level preview"
+            hidden
+          >
+            <header>
+              <button id="level-preview-back" type="button">
+                BACK TO LEVELS
+              </button>
+              <div>
+                <h2 id="level-preview-name"></h2>
+                <p id="level-preview-note"></p>
+              </div>
+            </header>
+            <div id="level-preview-art"></div>
+            <footer>
+              <div id="level-preview-bonuses"></div>
+              <div class="level-preview-actions">
+                <button id="level-preview-play" type="button">PLAY</button>
+                <button id="level-preview-demo" type="button">PREVIEW</button>
+              </div>
+            </footer>
           </div>
         </section>
         <section

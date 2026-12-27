@@ -36,6 +36,7 @@ export interface Car {
   vectorLights?: MeshStandardMaterial | undefined;
   vectorArches?: Group | undefined;
   spaceship: Group;
+  breakerBumper: Group;
 }
 
 type Section = { z: number; width: number; bottom: number; top: number };
@@ -208,6 +209,10 @@ export function createCar(
   spaceship.name = 'car-spaceship';
   spaceship.visible = false;
   group.add(spaceship);
+  const breakerBumper = new Group();
+  breakerBumper.name = 'car-breaker-bumper';
+  breakerBumper.visible = false;
+  group.add(breakerBumper);
   const vectorArches = vector ? new Group() : undefined;
   if (vectorArches) {
     vectorArches.name = 'vector-arches';
@@ -581,6 +586,15 @@ export function createCar(
     box(spaceship, spaceNeon, side * 0.72, 0.75, 1.69, 0.22, 0.22, 0.1);
   }
   box(spaceship, spaceNeon, 0, 1.05, -1.3, 0.22, 0.18, 0.65);
+  const bumperMetal = material(0x173d60, 0x123d58, 0.3);
+  const bumperGlow = material(0x72eaff, 0x28dfff, 0.2);
+  const bumperTip = material(0xff9b36, 0xff6b21, 0.2);
+  box(breakerBumper, bumperMetal, 0, 0.62, -1.8, 4, 0.28, 0.55);
+  box(breakerBumper, bumperGlow, 0, 0.72, -2.08, 4.1, 0.12, 0.12);
+  for (const side of [-1, 1]) {
+    box(breakerBumper, bumperTip, side * 1.92, 0.66, -1.85, 0.28, 0.38, 0.62);
+    box(breakerBumper, bumperGlow, side * 1.35, 0.78, -1.8, 0.22, 0.08, 0.4);
+  }
   mergeStaticParts(group);
   return {
     group,
@@ -597,6 +611,7 @@ export function createCar(
     vectorLights,
     vectorArches,
     spaceship,
+    breakerBumper,
   };
 }
 

@@ -1,5 +1,6 @@
 import type { GameModel } from '../game/model.ts';
 import { SPACE } from '../game/space.ts';
+import { BREAKER } from '../game/breaker.ts';
 import {
   CONFIG,
   RACE_DISTANCE,
@@ -21,6 +22,7 @@ export interface Hazard {
     | 'tunnel'
     | 'flyover'
     | 'space'
+    | 'breaker'
     | 'finish'
     | 'bonus';
   title: string;
@@ -43,11 +45,35 @@ const icons = {
   tunnel: 'M3 22V11a9 9 0 0 1 18 0v11 M8 22V11a4 4 0 0 1 8 0v11 M2 22h20',
   flyover: 'M2 21h20 M4 21V9m16 12V9 M3 9h18 M8 9v12m8-12v12 M2 9 12 3l10 6',
   space: 'M12 2 4 14h6l-1 8 10-13h-6l2-7Z',
+  breaker: 'M3 4h8v5H3zm10 0h8v5h-8zM3 12h8v5H3zm10 0h8v5h-8zM8 22h8',
   finish: 'M3 3h18v18H3z M3 9h18 M3 15h18 M9 3v18 M15 3v18',
   bonus: 'm12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1 3-6Z',
 };
 
 export function getHazard(model: GameModel): Hazard | undefined {
+  if (model.breaker.active) {
+    const breaker = model.breaker;
+    return {
+      kind: 'breaker',
+      title: 'TUNNEL BREAKER',
+      detail:
+        breaker.phase === 'won'
+          ? `CLEAR! • +${breaker.score}${breaker.perfect ? ' • PERFECT' : ''}`
+          : breaker.phase === 'lost'
+            ? `BONUS ENDED • ${breaker.reason?.toUpperCase()}`
+            : breaker.phase === 'ready'
+              ? `FIRE TO LAUNCH • ${Math.ceil(breaker.remaining)}s`
+              : `${breaker.remainingBricks} BRICKS • ${breaker.misses}/${BREAKER.missLimit} MISSES • ${Math.ceil(breaker.remaining)}s${breaker.score ? ` • +${breaker.score}` : ''}`,
+      icon: icons.breaker,
+    };
+  }
+  if (model.breakerArmed)
+    return {
+      kind: 'breaker',
+      title: 'TUNNEL BREAKER READY',
+      detail: 'ENTER THE TUNNEL TO START',
+      icon: icons.breaker,
+    };
   if (model.space.active) {
     return {
       kind: 'space',
@@ -167,6 +193,13 @@ export function getHazard(model: GameModel): Hazard | undefined {
       icon: icons.gravel,
     };
   const feature = model.roadFeature;
+  if (model.breakerPickup && !model.breakerAttempted)
+    return {
+      kind: 'breaker',
+      title: 'TUNNEL BONUS AHEAD',
+      detail: 'COLLECT ORANGE / GREEN BEFORE THE TUNNEL',
+      icon: icons.breaker,
+    };
   if (feature && !model.junctionAhead)
     return {
       kind: feature.kind,

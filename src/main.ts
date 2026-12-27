@@ -62,8 +62,9 @@ import { fireProgress, speedProgress, turboProgress } from './ui/meters.ts';
 import { renderTouchFire } from './ui/fire-button.ts';
 import { iconUrl } from './ui/icons.ts';
 import { SPACE } from './game/space.ts';
+import { BREAKER } from './game/breaker.ts';
 import { spaceShipIcon } from './ui/space-icon.ts';
-import { trackNote, trackScene } from './ui/tracks.ts';
+import { trackBonuses, trackNote, trackScene } from './ui/tracks.ts';
 import { PROGRESS_COOKIE, readUnlocked, unlockLevel } from './ui/progress.ts';
 import { renderRaceFlag } from './ui/flag.ts';
 import { remoteDiagram } from './ui/remotes.ts';
@@ -140,9 +141,27 @@ const appleRemoteDiagram = document.querySelector<HTMLElement>(
   '#remote-apple-diagram',
 );
 const levelPanel = document.querySelector<HTMLElement>('#level-panel');
+const levelList = document.querySelector<HTMLElement>('#level-list');
 const levelOptions = document.querySelector<HTMLElement>('#level-options');
 const levelClose = document.querySelector<HTMLButtonElement>('#level-close');
 const levelMessage = document.querySelector('#level-message');
+const levelPreview = document.querySelector<HTMLElement>('#level-preview');
+const levelPreviewBack = document.querySelector<HTMLButtonElement>(
+  '#level-preview-back',
+);
+const levelPreviewArt =
+  document.querySelector<HTMLElement>('#level-preview-art');
+const levelPreviewName = document.querySelector('#level-preview-name');
+const levelPreviewNote = document.querySelector('#level-preview-note');
+const levelPreviewBonuses = document.querySelector<HTMLElement>(
+  '#level-preview-bonuses',
+);
+const levelPreviewPlay = document.querySelector<HTMLButtonElement>(
+  '#level-preview-play',
+);
+const levelPreviewDemo = document.querySelector<HTMLButtonElement>(
+  '#level-preview-demo',
+);
 const pausePanel = document.querySelector<HTMLElement>('#pause-panel');
 const pauseResume = document.querySelector<HTMLButtonElement>('#pause-resume');
 const pauseExit = document.querySelector<HTMLButtonElement>('#pause-exit');
@@ -243,9 +262,18 @@ if (
   !fireRemoteDiagram ||
   !appleRemoteDiagram ||
   !levelPanel ||
+  !levelList ||
   !levelOptions ||
   !levelClose ||
   !levelMessage ||
+  !levelPreview ||
+  !levelPreviewBack ||
+  !levelPreviewArt ||
+  !levelPreviewName ||
+  !levelPreviewNote ||
+  !levelPreviewBonuses ||
+  !levelPreviewPlay ||
+  !levelPreviewDemo ||
   !pausePanel ||
   !pauseResume ||
   !pauseExit ||
@@ -387,6 +415,7 @@ if (view) {
   const progressCookies = browserCookieStore(PROGRESS_COOKIE);
   let unlockedLevel = 1;
   let allowAllLevels = false;
+  let selectedLevel: number | undefined;
   try {
     unlockedLevel = readUnlocked(progressCookies.read());
   } catch {
@@ -409,12 +438,58 @@ if (view) {
   function openLevels(): void {
     if (!levelPanel || !levelOptions) return;
     renderLevels();
+    if (levelPreview) levelPreview.hidden = true;
+    if (levelList) levelList.hidden = false;
     levelPanel.hidden = false;
     levelOptions.scrollTop = 0;
     remote.active = false;
     levelOptions
       .querySelector<HTMLButtonElement>('button:not(:disabled)')
       ?.focus({ preventScroll: true });
+  }
+  function bonusMarkup(level: number): string {
+    const bonuses = trackBonuses(level);
+    return `${bonuses.space ? '<span data-bonus="space">SHOOT ’EM UP</span>' : ''}${bonuses.breaker ? '<span data-bonus="breaker">BRICKS</span>' : ''}`;
+  }
+  function openLevelPreview(level: number): void {
+    if (!allowAllLevels && level > unlockedLevel) return;
+    const definition = LEVELS[level - 1];
+    if (!definition || !levelPreview || !levelList) return;
+    selectedLevel = level;
+    levelList.hidden = true;
+    levelPreview.hidden = false;
+    levelPreview.dataset.level = String(level);
+    levelPreview.setAttribute(
+      'aria-label',
+      `Level preview: ${level}, ${definition.name}`,
+    );
+    levelPreviewPlay?.setAttribute('title', `Play level ${level}`);
+    levelPreviewDemo?.setAttribute(
+      'title',
+      `Preview demo lap for level ${level}`,
+    );
+    if (levelPreviewArt) levelPreviewArt.innerHTML = trackScene(level, 'full');
+    if (levelPreviewName)
+      levelPreviewName.textContent = `${level} • ${definition.name}`;
+    if (levelPreviewNote) levelPreviewNote.textContent = trackNote(level);
+    if (levelPreviewBonuses) levelPreviewBonuses.innerHTML = bonusMarkup(level);
+    levelPreviewPlay?.focus({ preventScroll: true });
+  }
+  function closeLevelPreview(): void {
+    if (!levelPreview || levelPreview.hidden) return;
+    levelPreview.hidden = true;
+    if (levelList) levelList.hidden = false;
+    const button = selectedLevel
+      ? levelOptions?.querySelector<HTMLButtonElement>(
+          `button[data-level="${selectedLevel}"]`,
+        )
+      : undefined;
+    button?.focus({ preventScroll: true });
+  }
+  function closeLevels(): void {
+    if (levelPreview) levelPreview.hidden = true;
+    if (levelList) levelList.hidden = false;
+    if (levelPanel) levelPanel.hidden = true;
   }
   function unlockCompleted(level: number): void {
     const next = unlockLevel(unlockedLevel, level);
@@ -941,6 +1016,7 @@ if (view) {
   });
 
   function startRace(level?: number): void {
+    closeLevels();
     model.demo = demoActive;
     homeMusic.stop();
     if (level !== undefined) model.startLevel(level);
@@ -948,6 +1024,8 @@ if (view) {
       model.nextLevel();
     else if (model.status === 'over') model.retryLevel();
     else model.start();
+    if (progress)
+      progress.textContent = `LEVEL ${model.level}/${LEVELS.length} • ${model.levelConfig.name} • ${LEVEL_THEMES[model.level - 1]?.name ?? ''}`;
     offered = false;
     playedEndJingle = false;
     notifications.clear();
@@ -990,7 +1068,7 @@ if (view) {
       'aria-label',
       `Next level: ${next.id}, ${next.name}`,
     );
-    if (nextLevelArt) nextLevelArt.innerHTML = trackScene(next.id);
+    if (nextLevelArt) nextLevelArt.innerHTML = trackScene(next.id, 'thumbnail');
     if (nextLevelName) nextLevelName.textContent = `${next.id} • ${next.name}`;
     if (nextLevelNote) nextLevelNote.textContent = trackNote(next.id);
   }
@@ -1016,6 +1094,8 @@ if (view) {
     homeMusic.enable();
     if (pausePanel) pausePanel.hidden = true;
     if (levelPanel) levelPanel.hidden = true;
+    if (levelPreview) levelPreview.hidden = true;
+    if (levelList) levelList.hidden = false;
     if (leaderboardPanel) leaderboardPanel.hidden = true;
     if (controlsPanel && !controlsPanel.hidden) closeControls();
     if (home) home.hidden = true;
@@ -1056,6 +1136,10 @@ if (view) {
       return;
     }
     if (levelPanel && !levelPanel.hidden) {
+      if (levelPreview && !levelPreview.hidden) {
+        closeLevelPreview();
+        return;
+      }
       levelPanel.hidden = true;
       play?.focus({ preventScroll: true });
       return;
@@ -1158,18 +1242,26 @@ if (view) {
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.level = String(level.id);
-    button.innerHTML = `${trackScene(level.id)}<strong>${level.id} • ${level.name}</strong><small>${trackNote(level.id)}</small>`;
+    button.innerHTML = `${trackScene(level.id, 'thumbnail')}<strong>${level.id} • ${level.name}</strong><small>${trackNote(level.id)}</small><span class="level-bonuses">${bonusMarkup(level.id)}</span>`;
     button.addEventListener('click', () => {
-      levelPanel.hidden = true;
-      startRace(level.id);
+      openLevelPreview(level.id);
     });
     levelOptions.append(button);
   }
   renderLevels();
   levelClose.addEventListener('click', () => {
-    levelPanel.hidden = true;
+    closeLevels();
     remote.active = model.status === 'playing';
     play.focus();
+  });
+  levelPreviewBack.addEventListener('click', closeLevelPreview);
+  levelPreviewPlay.addEventListener('click', () => {
+    if (selectedLevel !== undefined) startRace(selectedLevel);
+  });
+  levelPreviewDemo.addEventListener('click', () => {
+    if (selectedLevel === undefined) return;
+    closeLevels();
+    startDemo(selectedLevel);
   });
   layout.addEventListener('click', () => {
     keyboard.clear();
@@ -1332,6 +1424,38 @@ if (view) {
       audio.enemyFire(model.lastEnemyFire ?? 'bullet');
     if (model.events.includes('pickup')) audio.pickup();
     if (model.events.includes('space-start')) audio.pickup();
+    if (model.events.includes('breaker-start')) audio.pickup();
+    if (model.events.includes('breaker-brick')) audio.enemyFire('bullet');
+    if (
+      model.events.includes('breaker-row') ||
+      model.events.includes('breaker-reward')
+    )
+      audio.pickup();
+    if (model.events.includes('breaker-row'))
+      notifications.push({
+        key: `breaker-row:${model.breaker.clearedRows}`,
+        kind: 'breaker',
+        icon: 'M3 4h8v5H3zm10 0h8v5h-8zM3 12h8v5H3zm10 0h8v5h-8z',
+        label: `ROW CLEAR • +${BREAKER.rowScore}`,
+      });
+    if (model.events.includes('breaker-miss')) audio.collision();
+    if (model.events.includes('breaker-end')) {
+      const breaker = model.breaker;
+      const label =
+        breaker.phase === 'won'
+          ? `TUNNEL BREAKER CLEAR • +${breaker.score}${breaker.perfect ? ' • PERFECT' : ''} • ${model.breakerReward === 'repair' ? 'REPAIR +50' : 'FIRE BOOST'}`
+          : `BONUS ENDED • ${breaker.reason === 'wall' ? 'WALL HIT' : breaker.reason === 'misses' ? '3 BALLS MISSED' : breaker.reason === 'exit' ? 'TUNNEL EXIT' : 'TIME UP'}`;
+      notifications.push({
+        key: `breaker-end:${model.level}`,
+        kind: breaker.phase === 'won' ? 'breaker' : 'breaker-end',
+        icon: 'M3 4h8v5H3zm10 0h8v5h-8zM3 12h8v5H3zm10 0h8v5h-8zM8 22h8',
+        image:
+          breaker.phase === 'won'
+            ? iconUrl('breaker', model.environment)
+            : spaceShipIcon(true, true),
+        label,
+      });
+    }
     if (
       model.events.includes('space-collision') ||
       model.events.includes('space-hit')
@@ -1390,11 +1514,13 @@ if (view) {
           icon,
           image,
           label:
-            pickup.kind === 'ammo'
-              ? `AMMO • ${(pickup.ammoKind ?? 'bullet').toUpperCase()}`
-              : pickup.kind === 'health'
-                ? `REPAIR • -${CONFIG.healthRepair} DAMAGE`
-                : pickup.kind.toUpperCase(),
+            pickup.kind === 'breaker'
+              ? 'BONUS • TUNNEL BREAKER'
+              : pickup.kind === 'ammo'
+                ? `AMMO • ${(pickup.ammoKind ?? 'bullet').toUpperCase()}`
+                : pickup.kind === 'health'
+                  ? `REPAIR • -${CONFIG.healthRepair} DAMAGE`
+                  : pickup.kind.toUpperCase(),
         });
       }
     }
@@ -1516,6 +1642,28 @@ if (view) {
       }
       if (game) {
         game.dataset.space = String(model.space.active);
+        game.dataset.breaker = String(
+          model.breaker.active ||
+            model.breakerPickupAvailable ||
+            model.breakerArmed,
+        );
+        if (model.breaker.active) {
+          const breaker = model.breaker;
+          game.dataset.breakerStatus =
+            breaker.phase === 'ready'
+              ? `TUNNEL BREAKER • FIRE TO LAUNCH • ${Math.ceil(breaker.remaining)}s`
+              : breaker.phase === 'playing'
+                ? `TUNNEL BREAKER • ${breaker.remainingBricks} BRICKS • ${breaker.misses}/${BREAKER.missLimit} MISSES • ${Math.ceil(breaker.remaining)}s${breaker.score ? ` • +${breaker.score}` : ''}`
+                : breaker.phase === 'won'
+                  ? `TUNNEL BREAKER CLEAR • +${breaker.score}${breaker.perfect ? ' • PERFECT' : ''}`
+                  : `BONUS ENDED • ${breaker.reason?.toUpperCase()}`;
+        } else if (model.breakerArmed)
+          game.dataset.breakerStatus =
+            'TUNNEL BREAKER READY • ENTER THE TUNNEL';
+        else if (model.breakerPickupAvailable)
+          game.dataset.breakerStatus =
+            'TUNNEL BONUS • COLLECT BEFORE THE TUNNEL';
+        else game.dataset.breakerStatus = '';
         if (model.space.active) {
           const battle = model.space;
           const mode =
@@ -1628,11 +1776,13 @@ if (view) {
             : controlMode === 'remote'
               ? 'PLAY/PAUSE TO RACE • D-PAD TO STEER • BACK TO PAUSE'
               : 'PRESS RACE • 3 MINUTES • ARROWS / QAOP • SPACE TO FIRE'
-          : model.status === 'playing'
-            ? `${controlMode === 'touch' ? 'JOYSTICK STEER • ↑ GAS • ↓ BRAKE • HOLD FIRE' : controlMode === 'remote' ? 'D-PAD STEER • PLAY/PAUSE FIRE • BACK PAUSE' : keyboard.layout === 'arrows' ? '← → STEER • ↑ GAS • ↓ BRAKE • SPACE FIRE' : 'O / P STEER • Q GAS • A BRAKE • SPACE FIRE'} • ${formatRaceClock(CONFIG.duration - model.realElapsed)}`
-            : model.status === 'complete' && model.level < LEVELS.length
-              ? 'PRESS NEXT LEVEL TO CONTINUE'
-              : 'PRESS RESTART TO RACE AGAIN',
+          : model.breaker.active
+            ? `TUNNEL BREAKER • STEER TO BOUNCE • FIRE TO LAUNCH • ${Math.ceil(model.breaker.remaining)}s`
+            : model.status === 'playing'
+              ? `${controlMode === 'touch' ? 'JOYSTICK STEER • ↑ GAS • ↓ BRAKE • HOLD FIRE' : controlMode === 'remote' ? 'D-PAD STEER • PLAY/PAUSE FIRE • BACK PAUSE' : keyboard.layout === 'arrows' ? '← → STEER • ↑ GAS • ↓ BRAKE • SPACE FIRE' : 'O / P STEER • Q GAS • A BRAKE • SPACE FIRE'} • ${formatRaceClock(CONFIG.duration - model.realElapsed)}`
+              : model.status === 'complete' && model.level < LEVELS.length
+                ? 'PRESS NEXT LEVEL TO CONTINUE'
+                : 'PRESS RESTART TO RACE AGAIN',
     );
     frame = requestAnimationFrame(tick);
   }

@@ -51,6 +51,7 @@ const pickupColors: Record<PickupKind, number> = {
   bonus: 0xffad36,
   ammo: 0x55dfff,
   turbo: 0xff8b3d,
+  breaker: 0xff9b36,
 };
 const pickupLabels: Record<PickupKind, string> = {
   speed: 'SPEED',
@@ -60,6 +61,7 @@ const pickupLabels: Record<PickupKind, string> = {
   bonus: 'BONUS',
   ammo: 'AMMO',
   turbo: 'TURBO',
+  breaker: 'BONUS',
 };
 
 export function pickupArtwork(kind: PickupKind) {
@@ -68,7 +70,7 @@ export function pickupArtwork(kind: PickupKind) {
     fire: kind === 'fire',
     ring: kind === 'bonus',
     gem: kind === 'bonus',
-    halo: kind === 'bonus',
+    halo: kind === 'bonus' || kind === 'breaker',
     label: kind === 'bonus',
     ammo: false,
   };
@@ -83,17 +85,18 @@ export function pickupFloatHeight(
 ): number {
   if (kind === 'ammo' && ammoKind === 'mine')
     return enemyFireHeight('mine') + Math.sin(elapsed * 4 + index) * 0.08;
+  if (kind === 'breaker') return 1.8 + Math.sin(elapsed * 4 + index) * 0.2;
   return iconUrl(kind, environment, ammoKind)
     ? 1.25 + Math.sin(elapsed * 3 + index) * 0.15
     : 0.2 + Math.sin(elapsed * 4 + index) * 0.13;
 }
 
 export function pickupIconScale(kind: PickupKind): number {
-  return kind === 'turbo' ? 4 : 3.1;
+  return kind === 'breaker' ? 4.5 : kind === 'turbo' ? 4 : 3.1;
 }
 
 export function pickupGlowScale(kind: PickupKind): number {
-  return kind === 'turbo' ? 7.2 : 6.4;
+  return kind === 'breaker' ? 9 : kind === 'turbo' ? 7.2 : 6.4;
 }
 
 export function pickupHasGoodGlow(
@@ -420,6 +423,10 @@ export class VisualEffects {
     bonus: new MeshBasicMaterial({ color: pickupColors.bonus }),
     ammo: new MeshBasicMaterial({ color: pickupColors.ammo }),
     turbo: new MeshBasicMaterial({ color: pickupColors.turbo }),
+    breaker: new MeshBasicMaterial({
+      color: pickupColors.breaker,
+      toneMapped: false,
+    }),
   };
   private readonly labels: Record<PickupKind, MeshBasicMaterial> = {
     speed: new MeshBasicMaterial({
@@ -454,6 +461,11 @@ export class VisualEffects {
     }),
     turbo: new MeshBasicMaterial({
       map: icon('turbo'),
+      transparent: true,
+      depthWrite: false,
+    }),
+    breaker: new MeshBasicMaterial({
+      map: icon('breaker'),
       transparent: true,
       depthWrite: false,
     }),
@@ -506,6 +518,25 @@ export class VisualEffects {
     color: 0x8fffff,
     transparent: true,
     opacity: 0.75,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+    fog: false,
+  });
+  private readonly breakerAuraMaterial = new SpriteMaterial({
+    color: 0xff9b36,
+    map: this.pickupGlowMap,
+    transparent: true,
+    opacity: 1,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+    fog: false,
+  });
+  private readonly breakerGroundMaterial = new MeshBasicMaterial({
+    color: 0x64ff9b,
+    transparent: true,
+    opacity: 1,
     blending: AdditiveBlending,
     depthWrite: false,
     toneMapped: false,
@@ -1033,6 +1064,8 @@ export class VisualEffects {
     this.enemyGlowMaterial.dispose();
     this.enemyGlowMap.dispose();
     this.transitionGlow.material.dispose();
+    this.breakerAuraMaterial.dispose();
+    this.breakerGroundMaterial.dispose();
   }
 
   update(model: GameModel, dt: number): void {
@@ -1191,11 +1224,19 @@ export class VisualEffects {
         }
         const goodGlow = pickupHasGoodGlow(pickup.kind, pickup.ammoKind);
         visual.aura.visible = goodGlow;
+        visual.aura.material =
+          pickup.kind === 'breaker'
+            ? this.breakerAuraMaterial
+            : this.pickupAuraMaterial;
         visual.aura.scale.setScalar(
           pickupGlowScale(pickup.kind) *
             (1 + Math.sin(model.elapsed * 3 + index) * 0.04),
         );
         visual.groundRing.visible = goodGlow;
+        visual.groundRing.material =
+          pickup.kind === 'breaker'
+            ? this.breakerGroundMaterial
+            : this.pickupGroundMaterial;
         visual.groundRing.position.y = -float + 0.12;
         visual.groundRing.scale.setScalar(
           1.35 + Math.sin(model.elapsed * 3 + index) * 0.04,
@@ -1212,7 +1253,8 @@ export class VisualEffects {
         visual.halo.material = this.pickupMaterials[pickup.kind];
         visual.halo.scale.setScalar(pickup.kind === 'ammo' ? 1.35 : 1);
         const artwork = pickupArtwork(pickup.kind);
-        visual.halo.visible = artwork.halo && !url;
+        visual.halo.visible =
+          artwork.halo && (!url || pickup.kind === 'breaker');
         visual.ring.visible = artwork.ring;
         visual.gem.visible = artwork.gem;
         visual.speedIcon.visible = artwork.speed && !url;

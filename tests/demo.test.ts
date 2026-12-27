@@ -16,6 +16,7 @@ import {
   cameraViews,
   cameraViewLabel,
   cameraTopDownFraming,
+  cameraFrontFraming,
   cameraRearLookZ,
   cameraTunnel,
   cameraTunnelExitZ,
@@ -34,26 +35,24 @@ import { SPACE, spacePosition } from '../src/game/space.ts';
 import { HomeMusic, HOME_MUSIC_URL } from '../src/audio/home.ts';
 import { PerspectiveCamera, Vector3 } from 'three';
 
-test('camera modes cycle through rear, low rear, cockpit and bumper without a middle mode', () => {
-  assert.deepEqual(CAMERA_VIEWS, [
-    'TOP DOWN',
-    '3D REAR',
-    'LOW REAR',
-    'IN CAR',
-    'FRONT BUMPER',
-  ]);
-  assert.ok(cameraRearBlend(1) >= 0.7);
+test('camera modes cycle from rear views directly to the raised front bumper', () => {
+  assert.deepEqual(CAMERA_VIEWS, ['TOP DOWN', 'CLOSE BEHIND', 'FRONT BUMPER']);
+  assert.equal(cameraRearBlend(1), 1);
   assert.equal(nextCameraView(0), 1);
   assert.equal(nextCameraView(1), 2);
-  assert.equal(nextCameraView(2), 3);
-  assert.equal(nextCameraView(3), 4);
-  assert.equal(nextCameraView(4), 0);
+  assert.equal(nextCameraView(2), 0);
+  assert.deepEqual(cameraFrontFraming(), {
+    y: 1.375,
+    lookY: 1.25,
+    z: CONFIG.playerZ - 2.05,
+    fov: 76,
+  });
   assert.equal(cameraRearBlend(0), 0);
   const topDown = cameraTopDownFraming(1024, 768);
   assert.equal(topDown.y, 39);
   assert.equal(topDown.z, 26);
   assert.equal(topDown.lookZ, -10);
-  assert.ok(cameraRearLookZ(1, 2.4, 0.75) < cameraRearLookZ(1, 1, 0.75));
+  assert.equal(cameraRearLookZ(1, 2.4, 0.75), cameraRearLookZ(1, 1, 0.75));
   const camera = new PerspectiveCamera(55, 1024 / 768, 0.1, 360);
   camera.position.set(0, topDown.y, topDown.z);
   camera.lookAt(0, 0.5, topDown.lookZ);
@@ -62,15 +61,16 @@ test('camera modes cycle through rear, low rear, cockpit and bumper without a mi
   const rear = new Vector3(0, 0, CONFIG.playerZ + 6).project(camera);
   assert.ok(player.y < -0.5);
   assert.ok(rear.y > -1);
-  assert.deepEqual(cameraViews(true), [2, 3, 4]);
+  assert.deepEqual(cameraViews(true), [1, 2]);
   assert.equal(nextCameraView(1, true), 2);
-  assert.equal(nextCameraView(4, true), 2);
-  assert.equal(cameraViewLabel(2, true), 'Camera view 1 of 3: LOW REAR');
+  assert.equal(nextCameraView(2, true), 1);
+  assert.equal(cameraViewLabel(1, true), 'Camera view 1 of 2: CLOSE BEHIND');
+  assert.equal(cameraViewLabel(2), 'Camera view 3 of 3: FRONT BUMPER');
   assert.notEqual(
     randomDemoCamera(() => 0, 1),
     1,
   );
-  assert.ok(cameraViews(true).includes(randomDemoCamera(() => 0.99, 4, true)));
+  assert.ok(cameraViews(true).includes(randomDemoCamera(() => 0.99, 2, true)));
   assert.ok(cameraTransitionBlend(0.25) > 0 && cameraTransitionBlend(0.25) < 1);
 });
 
@@ -123,7 +123,7 @@ test('demo and gameplay cameras clear tunnel portals before zooming out at any s
     ]) {
       const framing = cameraFraming(width!, height!);
       const topDown = cameraTopDownFraming(width!, height!);
-      for (const view of [0, 1, 2] as const) {
+      for (const view of [0, 1] as const) {
         for (let world = entrance - 120; world <= exit + 120; world += 2) {
           game.distance = world + CONFIG.playerZ;
           const tunnel = cameraTunnel(world, level);

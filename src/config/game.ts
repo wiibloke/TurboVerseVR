@@ -856,7 +856,14 @@ export type Environment = 'real' | 'sci-fi';
 export type Layout = 'arrows' | 'qaop';
 export type GameStatus = 'ready' | 'playing' | 'over' | 'complete';
 export type PickupKind =
-  'speed' | 'fire' | 'shield' | 'health' | 'bonus' | 'ammo' | 'turbo';
+  | 'speed'
+  | 'fire'
+  | 'shield'
+  | 'health'
+  | 'bonus'
+  | 'ammo'
+  | 'turbo'
+  | 'breaker';
 export type EnemyAmmoKind = 'bullet' | 'missile' | 'mine';
 export function enemyAmmoKind(variant: number): EnemyAmmoKind {
   return (['bullet', 'missile', 'mine'] as const)[variant % 3] ?? 'bullet';
@@ -889,6 +896,7 @@ export function featureWorld(
   level: number,
   zone: number,
 ): Environment | undefined {
+  if (breakerLevel(level) && zone === 1) return 'real';
   if (level === 4 && zone === 2) return 'sci-fi';
   const count = level >= 15 ? 3 : level >= 8 ? 2 : 0;
   if (zone < 1 || zone > count) return undefined;
@@ -1021,6 +1029,30 @@ export function splitSchedule(level: number): SplitZone[] {
     lanes,
     wrap: level >= 5,
   }));
+}
+
+export function breakerLevel(level: number): boolean {
+  return level >= 3 && (level - 3) % 4 === 0;
+}
+
+export function breakerTunnel(level: number): SplitZone | undefined {
+  return breakerLevel(level) ? splitSchedule(level)[0] : undefined;
+}
+
+export function breakerEntry(level: number): number | undefined {
+  const zone = breakerTunnel(level);
+  return zone ? zone.at - SPLIT_TRANSITION : undefined;
+}
+
+export function breakerPickupAt(level: number): number | undefined {
+  const entry = breakerEntry(level);
+  return entry === undefined ? undefined : entry - 60;
+}
+
+export function breakerPickupLane(level: number): number {
+  const zone = breakerTunnel(level);
+  const side = Math.floor((level - 3) / 4) % 2 === 0 ? -1 : 1;
+  return side * (zone && zone.lanes >= 4 ? 3.2 : 2.2);
 }
 
 function outsideSplitTime(level: number, time: number, margin = 4): number {
@@ -1725,6 +1757,12 @@ export type GameEvent =
   | 'space-repair'
   | 'space-bonus'
   | 'space-return'
+  | 'breaker-start'
+  | 'breaker-brick'
+  | 'breaker-row'
+  | 'breaker-miss'
+  | 'breaker-end'
+  | 'breaker-reward'
   | 'over'
   | 'complete';
 

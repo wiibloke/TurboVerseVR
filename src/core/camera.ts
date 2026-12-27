@@ -12,18 +12,16 @@ import {
 } from '../config/game.ts';
 import { trackDirection } from '../config/tracks.ts';
 
-export type CameraView = 0 | 1 | 2 | 3 | 4;
+export type CameraView = 0 | 1 | 2;
 
 export const CAMERA_VIEWS = [
   'TOP DOWN',
-  '3D REAR',
-  'LOW REAR',
-  'IN CAR',
+  'CLOSE BEHIND',
   'FRONT BUMPER',
 ] as const;
 
 export function cameraViews(low = false): readonly CameraView[] {
-  return low ? [2, 3, 4] : [0, 1, 2, 3, 4];
+  return low ? [1, 2] : [0, 1, 2];
 }
 
 export function nextCameraView(view: CameraView, low = false): CameraView {
@@ -38,7 +36,7 @@ export function cameraViewLabel(view: CameraView, low = false): string {
 }
 
 export function cameraRearBlend(view: CameraView): number {
-  return view === 1 ? 0.75 : view === 0 ? 0 : 1;
+  return view === 0 ? 0 : 1;
 }
 
 export function cameraTransitionBlend(time: number): number {
@@ -64,13 +62,23 @@ export function cameraTopDownFraming(width: number, height: number) {
   };
 }
 
+export function cameraFrontFraming() {
+  return {
+    y: 1.1 * 1.25,
+    lookY: 1.25,
+    z: CONFIG.playerZ - 2.05,
+    fov: 76,
+  };
+}
+
 export function cameraRearLookZ(
   view: CameraView,
   zoom: number,
   featureBlend: number,
 ): number {
-  const base = -8 + 4 * featureBlend;
-  return view === 1 ? base - 3 - Math.max(0, zoom - 1) * 4 : base;
+  void view;
+  void zoom;
+  return -8 + 4 * featureBlend;
 }
 
 export function cameraTunnel(

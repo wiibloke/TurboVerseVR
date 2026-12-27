@@ -170,6 +170,7 @@ import {
   trackNote,
   trackPath,
   trackScene,
+  trackBonuses,
   trackSurface,
 } from '../src/ui/tracks.ts';
 import { trackCenter, trackFrame } from '../src/config/tracks.ts';
@@ -491,11 +492,11 @@ test('opponents ease into lane changes and remain fully inside narrow bridge bra
 test('opponents on the opposite split do not collide with the player', () => {
   const game = new GameModel(() => 0.5);
   game.start();
-  game.level = 3;
+  game.level = 5;
   game.enemyTimer = Infinity;
   game.pickupNext = Infinity;
   game.turboNext = Infinity;
-  const zone = splitSchedule(3)[0]!;
+  const zone = splitSchedule(5)[0]!;
   game.distance = zone.at + CONFIG.playerZ + 20;
   game.splitBranch = 1;
   game.playerX = 0;
@@ -512,7 +513,7 @@ test('opponents on the opposite split do not collide with the player', () => {
   assert.equal(enemy.active, true);
   assert.equal(game.damage, 0);
   assert.ok(
-    game.enemyPoint(enemy).x < roadCenter(game.distance - CONFIG.playerZ, 1, 3),
+    game.enemyPoint(enemy).x < roadCenter(game.distance - CONFIG.playerZ, 1, 5),
   );
 });
 
@@ -1002,6 +1003,16 @@ test('junction signs and obstacles do not appear on overlapping split roads', ()
     [],
     3,
   );
+  assert.equal(road.group.getObjectByName('split-sign-1')?.visible, false);
+  road.update(
+    splitSchedule(5)[0]!.at - 120 + CONFIG.playerZ,
+    [],
+    1,
+    [],
+    0,
+    [],
+    5,
+  );
   assert.equal(road.group.getObjectByName('split-sign-1')?.visible, true);
   road.update(100, [], 1, [], 0, [], 1);
   assert.equal(road.group.getObjectByName('split-sign-1')?.visible, false);
@@ -1444,15 +1455,15 @@ test('sci-fi lighting contrasts with real lighting without hiding road detail', 
 });
 
 test('split ribbons meet without overlapping and scenery clears roadside objects', () => {
-  const zone = splitSchedule(3)[0]!;
+  const zone = splitSchedule(5)[0]!;
   const start = zone.at - 110;
-  const left = splitRibbonGeometry(start, 3, -1, 16);
-  const right = splitRibbonGeometry(start, 3, 1, 16);
+  const left = splitRibbonGeometry(start, 5, -1, 16);
+  const right = splitRibbonGeometry(start, 5, 1, 16);
   assert.ok(
     Math.abs(left.offset + left.width / 2 - (right.offset - right.width / 2)) <
       0.001,
   );
-  assert.ok(splitClearance(zone.at, 3) > 0);
+  assert.ok(splitClearance(zone.at, 5) > 0);
   assert.equal(
     roadsideClear(100, 1, 1, [{ id: 1, at: 100, side: 1, kind: 'sign' }], []),
     false,
@@ -1588,11 +1599,12 @@ test('split barriers are continuous curved rails instead of segmented boxes', ()
 
 test('flyover road markings draw farther ahead and fade in earlier', () => {
   const road = new Road();
-  const zone = splitSchedule(3)[0]!;
-  road.update(zone.at - 300, [], 1, [], 0, [], 3);
-  assert.equal(road.group.getObjectByName('split-road-1')?.visible, true);
-  road.update(zone.at - 340, [], 1, [], 0, [], 3);
-  assert.equal(road.group.getObjectByName('split-road-1')?.visible, false);
+  road.setEnvironment('sci-fi');
+  const zone = splitSchedule(8)[1]!;
+  road.update(zone.at - 300, [], 1, [], 0, [], 8);
+  assert.equal(road.group.getObjectByName('split-road-4')?.visible, true);
+  road.update(zone.at - 340, [], 1, [], 0, [], 8);
+  assert.equal(road.group.getObjectByName('split-road-4')?.visible, false);
   assert.equal(CONFIG.splitDrawDistance, 320);
   assert.ok(CONFIG.splitMarkingFade < 0.4);
   assert.ok(CONFIG.bridgeDrawDistance > 220);
@@ -4067,6 +4079,25 @@ test('course previews map actual surface sections, splits and scenery', () => {
   assert.match(trackSurface(6), /asphalt.*gravel.*snow/);
 });
 
+test('full level previews retain the whole track and more scenery than thumbnails', () => {
+  const thumbnail = trackScene(8, 'thumbnail');
+  const full = trackScene(8, 'full');
+  assert.match(thumbnail, /data-detail="thumbnail"/);
+  assert.match(thumbnail, /preserveAspectRatio="xMidYMid slice"/);
+  assert.match(full, /data-detail="full"/);
+  assert.match(full, /preserveAspectRatio="xMidYMid meet"/);
+  assert.ok(
+    (full.match(/class="course-scenery"/g) ?? []).length >
+      (thumbnail.match(/class="course-scenery"/g) ?? []).length,
+  );
+  assert.match(full, /class="space-marker"/);
+  assert.match(thumbnail, /class="space-marker"/);
+  assert.match(trackScene(3, 'full'), /class="breaker-marker"/);
+  assert.match(trackScene(3, 'thumbnail'), /class="breaker-marker"/);
+  assert.deepEqual(trackBonuses(8), { space: true, breaker: false });
+  assert.deepEqual(trackBonuses(3), { space: false, breaker: true });
+});
+
 test('rear opponents keep their speed when the player accelerates or brakes', () => {
   const game = new GameModel(() => 0.5);
   game.start();
@@ -4105,7 +4136,7 @@ test('split barriers keep the car on the branch and apply damage', () => {
 });
 
 test('special roads are world-specific and camera pans start early and ease back out', () => {
-  assert.equal(featureKind(7, 1, 'real'), undefined);
+  assert.equal(featureKind(7, 1, 'real'), 'tunnel');
   assert.equal(featureKind(8, 1, 'real'), 'tunnel');
   assert.equal(featureKind(8, 1, 'sci-fi'), undefined);
   assert.equal(featureKind(8, 2, 'sci-fi'), 'flyover');
