@@ -967,8 +967,10 @@ export function tunnelSkyOccluded(
 ): boolean {
   const feature = roadFeature(world, level, environment);
   if (feature?.kind !== 'tunnel') return false;
-  return world >= feature.zone.at - SPLIT_TRANSITION &&
-    world <= feature.zone.at + feature.zone.length + SPLIT_TRANSITION + 20;
+  return (
+    world >= feature.zone.at - SPLIT_TRANSITION &&
+    world <= feature.zone.at + feature.zone.length + SPLIT_TRANSITION + 20
+  );
 }
 
 export function featureCameraBlend(
