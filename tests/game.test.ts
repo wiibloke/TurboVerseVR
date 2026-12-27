@@ -33,6 +33,7 @@ import {
   featureKind,
   featureWorld,
   roadFeature,
+  tunnelSkyOccluded,
   featureCameraBlend,
   featureWindow,
   turboSchedule,
@@ -102,7 +103,12 @@ import {
   readControlMode,
   readHandedness,
 } from '../src/input/touch.ts';
-import { isLowPower, readQuality, renderQuality } from '../src/core/quality.ts';
+import {
+  isLowPower,
+  lowGraphics,
+  readQuality,
+  renderQuality,
+} from '../src/core/quality.ts';
 import {
   DEFAULT_STEER_ASSIST,
   readSteerAssist,
@@ -619,10 +625,23 @@ test('pickup glow has a bright outer halo and a softer center', () => {
 
 test('audio settings are independent, bounded and persist safely', () => {
   assert.deepEqual(readAudioVolumes(undefined), DEFAULT_AUDIO_VOLUMES);
-  assert.deepEqual(readAudioVolumes('0,100'), { music: 0, effects: 100 });
+  assert.deepEqual(readAudioVolumes('0,100'), {
+    music: 0,
+    intro: 0,
+    effects: 100,
+  });
+  assert.deepEqual(readAudioVolumes('25,60,80'), {
+    music: 25,
+    intro: 60,
+    effects: 80,
+  });
   assert.deepEqual(readAudioVolumes('101,50'), DEFAULT_AUDIO_VOLUMES);
+  assert.deepEqual(readAudioVolumes('25,101,80'), DEFAULT_AUDIO_VOLUMES);
   assert.deepEqual(readAudioVolumes('bad'), DEFAULT_AUDIO_VOLUMES);
-  assert.equal(serializeAudioVolumes({ music: 42, effects: 73 }), '42,73');
+  assert.equal(
+    serializeAudioVolumes({ music: 42, intro: 55, effects: 73 }),
+    '42,55,73',
+  );
   assert.equal(volumeLevel(-5), 0);
   assert.equal(volumeLevel(120), 100);
   assert.equal(volumeLevel(Number.NaN), 0);
@@ -631,11 +650,18 @@ test('audio settings are independent, bounded and persist safely', () => {
 test('racing music loops and the campaign jingle is twice as long and lively', () => {
   assert.equal(musicNote(0), musicNote(32));
   assert.equal(musicNote(1), undefined);
-  assert.deepEqual(MUSIC_CHANNELS, ['lead', 'bass', 'arp', 'drums']);
+  assert.equal(MUSIC_CHANNELS.length, 10);
+  assert.ok(MUSIC_CHANNELS.includes('pad'));
+  assert.ok(MUSIC_CHANNELS.includes('percussion'));
+  assert.ok(MUSIC_CHANNELS.includes('sub'));
   assert.ok(musicChannels(0).lead);
   assert.ok(musicChannels(0).bass);
   assert.ok(musicChannels(0).arp);
   assert.ok(musicChannels(0).drums.includes('kick'));
+  assert.ok(musicChannels(0).pad?.length === 3);
+  assert.ok(musicChannels(0).sub);
+  assert.ok(musicChannels(1).percussion.includes('shaker'));
+  assert.ok(musicChannels(15).fx);
   assert.ok(musicChannels(4).drums.includes('snare'));
   const level = jingleNotes(false);
   const campaign = jingleNotes(true);
@@ -975,7 +1001,11 @@ test('world transition signs are overhead and only label the changing route', ()
   const leftPost = group.getObjectByName('gantry-left-post');
   const rightPost = group.getObjectByName('gantry-right-post');
   assert.ok(sciFi && real && beam && leftPost && rightPost);
+  assert.equal(beam.position.z, 0);
+  assert.equal(leftPost.position.z, 0);
+  assert.equal(rightPost.position.z, 0);
   for (const label of [sciFi, real]) {
+    assert.equal(label.position.z, 0.55);
     assert.ok(label.position.y > beam.position.y);
     assert.ok(label.position.z > beam.position.z + beam.scale.z / 2);
     assert.ok(label.position.z > leftPost.position.z + leftPost.scale.z / 2);
@@ -996,6 +1026,7 @@ test('world transition signs are overhead and only label the changing route', ()
   road.update(junction.at + CONFIG.playerZ + 1);
   assert.equal(gantry.visible, true);
   assert.equal(real.visible, true);
+  assert.ok(group.position.z > CONFIG.playerZ);
   road.update(junction.at + 36);
   assert.equal(group.visible, false);
   assert.equal(gantry.visible, false);
@@ -2343,6 +2374,10 @@ test('junctions switch worlds based on the car lane and reset on restart', () =>
   game.start();
   game.enemyTimer = Infinity;
   game.pickupNext = Infinity;
+  game.distance = JUNCTIONS[0]!.at + CONFIG.playerZ - 1;
+  game.playerX = -8;
+  game.step(0.02, emptyControls());
+  assert.equal(game.environment, 'real');
   game.distance = JUNCTIONS[0]!.at + CONFIG.playerZ - 0.1;
   game.playerX = -8;
   game.step(0.05, emptyControls());
@@ -3582,6 +3617,11 @@ test('graphics quality caps mobile resolution and shadows while retaining deskto
   const low = renderQuality(1920, 2, false, 'auto', true);
   assert.equal(low.pixelRatio, 1);
   assert.equal(low.shadows, false);
+  assert.equal(renderQuality(1920, 2, false, 'low').pixelRatio, 0.75);
+  assert.equal(renderQuality(1920, 2, false, 'low').shadows, false);
+  assert.equal(lowGraphics('low'), true);
+  assert.equal(lowGraphics('auto', true), true);
+  assert.equal(lowGraphics('auto', false), false);
   assert.equal(
     renderQuality(1920, 2, false, 'auto', true, 0.6).pixelRatio,
     0.6,
@@ -3814,7 +3854,23 @@ test('special roads are world-specific and camera pans start early and ease back
     );
 });
 
-test('feature windows switch worlds early and hold SCI-FI through flyovers', () => {
+test('tunnels occlude the sun through the physical entrance and exit', () => {
+  const level = 8;
+  const tunnel = splitSchedule(level)[0]!;
+  const start = tunnel.at - SPLIT_TRANSITION;
+  const end = tunnel.at + tunnel.length + SPLIT_TRANSITION;
+  assert.equal(tunnelSkyOccluded(start - 1, level, 'real'), false);
+  assert.equal(tunnelSkyOccluded(start, level, 'real'), true);
+  assert.equal(
+    tunnelSkyOccluded(tunnel.at + tunnel.length / 2, level, 'real'),
+    true,
+  );
+  assert.equal(tunnelSkyOccluded(end + 20, level, 'real'), true);
+  assert.equal(tunnelSkyOccluded(end + 21, level, 'real'), false);
+  assert.equal(tunnelSkyOccluded(tunnel.at, level, 'sci-fi'), false);
+});
+
+test('feature worlds switch under their portal signs and hold SCI-FI through flyovers', () => {
   const game = new GameModel(() => 0.5);
   game.startLevel(8);
   game.enemyTimer = Infinity;
@@ -3824,15 +3880,48 @@ test('feature windows switch worlds early and hold SCI-FI through flyovers', () 
   game.environment = 'sci-fi';
   game.distance = tunnel.at - CONFIG.featureCameraLead + CONFIG.playerZ;
   game.step(0.01, emptyControls());
+  assert.equal(game.environment, 'sci-fi');
+  game.distance = tunnel.at - SPLIT_TRANSITION + CONFIG.playerZ - 0.1;
+  game.step(0.05, emptyControls());
   assert.equal(game.environment, 'real');
   const flyover = splitSchedule(8)[1]!;
   game.distance = flyover.at - CONFIG.featureCameraLead + CONFIG.playerZ;
   game.step(0.01, emptyControls());
+  assert.equal(game.environment, 'real');
+  game.distance = flyover.at - SPLIT_TRANSITION + CONFIG.playerZ - 0.1;
+  game.step(0.05, emptyControls());
   assert.equal(game.environment, 'sci-fi');
   game.distance =
     flyover.at + flyover.length + CONFIG.featureCameraLead + 1 + CONFIG.playerZ;
   game.step(0.01, emptyControls());
   assert.equal(game.environment, 'real');
+});
+
+test('feature portal signs align with automatic world crossings and remain visible after passing', () => {
+  const road = new Road();
+  const zone = splitSchedule(8)[1]!;
+  const entry = zone.at - SPLIT_TRANSITION;
+  const exit = zone.at + zone.length + SPLIT_TRANSITION;
+  road.setEnvironment('real');
+  road.update(entry - 50 + CONFIG.playerZ, [], 1, [], 0, [], 8, 0, 'real');
+  const sign = road.group.getObjectByName('feature-sign-2-entry')!;
+  assert.equal(sign.visible, true);
+  assert.equal(
+    sign.getObjectByName('feature-transition-sci-fi')?.visible,
+    true,
+  );
+  road.update(entry + CONFIG.playerZ, [], 1, [], 0, [], 8, 0, 'real');
+  assert.equal(sign.position.z, CONFIG.playerZ);
+  road.setEnvironment('sci-fi');
+  road.update(entry + CONFIG.playerZ + 1, [], 1, [], 0, [], 8, 0, 'real');
+  assert.equal(sign.visible, true);
+  road.update(exit - 50 + CONFIG.playerZ, [], 1, [], 0, [], 8, 0, 'real');
+  const exitSign = road.group.getObjectByName('feature-sign-2-exit')!;
+  assert.equal(exitSign.visible, true);
+  assert.equal(
+    exitSign.getObjectByName('feature-transition-real')?.visible,
+    true,
+  );
 });
 
 test('level 16 entry junction and flyover do not flip worlds back and forth', () => {
@@ -4116,12 +4205,13 @@ test('camera centers the selected road and only shifts sideways under an overlap
   assert.equal(cameraTracking(entry, 1, 6, -1).obscured, false);
 });
 
-test('the upper split surface fades only while the selected car is underneath', () => {
+test('the upper split surface fades only when the camera is above it and the car is underneath', () => {
   const road = new Road();
   const zone = splitSchedule(6)[0]!;
   const world = zone.at + zone.length / 2;
+  const upperHeight = splitProfile(world, 6, 1).height;
   road.update(world + CONFIG.playerZ, [], 1, [], 0, [], 6);
-  road.setOcclusion(world, 6, -1);
+  road.setOcclusion(world, 6, -1, upperHeight - 1);
   const lower = road.group.getObjectByName('split-road-1');
   const upper = road.group.getObjectByName('split-road-2');
   assert.ok(lower instanceof Group && upper instanceof Group);
@@ -4133,8 +4223,20 @@ test('the upper split surface fades only while the selected car is underneath', 
       upperRoad.material instanceof MeshStandardMaterial,
   );
   assert.equal(lowerRoad.material.opacity, 1);
+  assert.equal(upperRoad.material.opacity, 1);
+  assert.equal(upperRoad.material.transparent, false);
+  assert.equal(upperRoad.material.depthWrite, true);
+  road.setOcclusion(world, 6, -1, upperHeight + 1);
+  assert.ok(upperRoad.material.opacity > 0.6 && upperRoad.material.opacity < 1);
+  road.setOcclusion(world, 6, -1, upperHeight + 2);
   assert.ok(upperRoad.material.opacity < 0.4);
-  road.setOcclusion(zone.at + zone.length + 111, 6, -1);
+  assert.equal(upperRoad.material.transparent, true);
+  assert.equal(upperRoad.material.depthWrite, false);
+  road.setOcclusion(world, 6, 1, upperHeight + 2);
+  assert.equal(upperRoad.material.opacity, 1);
+  assert.equal(lowerRoad.material.opacity, 1);
+  road.setOcclusion(world, 6, -1, upperHeight + 2);
+  road.setOcclusion(zone.at + zone.length + 111, 6, -1, upperHeight + 2);
   assert.equal(upperRoad.material.opacity, 1);
 });
 

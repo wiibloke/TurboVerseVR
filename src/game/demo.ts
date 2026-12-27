@@ -1,6 +1,7 @@
 import { CONFIG, LEVELS } from '../config/game.ts';
 import { emptyControls, type Controls, type GameModel } from './model.ts';
 import { SPACE } from './space.ts';
+import { cameraViews, type CameraView } from '../core/camera.ts';
 
 export const DEMO_IDLE_SECONDS = 30;
 
@@ -28,6 +29,24 @@ export function randomDemoLevel(random: () => number, previous = 0): number {
         Math.max(0, Math.floor(random() * levels.length)),
       )
     ]?.id ?? 1
+  );
+}
+
+export function randomDemoCamera(
+  random: () => number,
+  previous: CameraView,
+  low = false,
+): CameraView {
+  const available = cameraViews(low);
+  const options = available.filter((view) => view !== previous);
+  const choices = options.length ? options : available;
+  return (
+    choices[
+      Math.min(
+        choices.length - 1,
+        Math.max(0, Math.floor(random() * choices.length)),
+      )
+    ] ?? available[0]!
   );
 }
 

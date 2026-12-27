@@ -960,6 +960,17 @@ export function roadFeature(
     : undefined;
 }
 
+export function tunnelSkyOccluded(
+  world: number,
+  level: number,
+  environment: Environment,
+): boolean {
+  const feature = roadFeature(world, level, environment);
+  if (feature?.kind !== 'tunnel') return false;
+  return world >= feature.zone.at - SPLIT_TRANSITION &&
+    world <= feature.zone.at + feature.zone.length + SPLIT_TRANSITION + 20;
+}
+
 export function featureCameraBlend(
   world: number,
   level: number,
@@ -1697,6 +1708,7 @@ export type GameEvent =
   | 'space-collision'
   | 'space-hit'
   | 'space-enemy-shoot'
+  | 'space-repair'
   | 'space-bonus'
   | 'space-return'
   | 'over'

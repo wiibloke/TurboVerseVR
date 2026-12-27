@@ -83,6 +83,7 @@ export class SciFiLandscape {
   private readonly crown = new CylinderGeometry(0.7, 1.4, 2.2, 6);
   private readonly fin = new BoxGeometry(0.22, 1, 0.4);
   private readonly ring = new TorusGeometry(1.6, 0.08, 6, 24);
+  private lowGraphics = false;
 
   constructor() {
     this.group.name = 'sci-fi-landscape';
@@ -182,10 +183,19 @@ export class SciFiLandscape {
     }
   }
 
+  setLowGraphics(low: boolean): void {
+    this.lowGraphics = low;
+    for (const [index, item] of this.islands.entries())
+      item.group.visible = !low || index % 2 === 0;
+    for (const [index, item] of this.buildings.entries())
+      item.group.visible = !low || index % 2 === 0;
+  }
+
   update(distance: number, time: number, bend: number, level: number): void {
     if (!this.group.visible) return;
     const reference = distance - CONFIG.playerZ;
     for (const [index, item] of this.islands.entries()) {
+      if (this.lowGraphics && index % 2 !== 0) continue;
       const z = ((item.z + distance * 0.6) % 180) - 150;
       const world = distance - z;
       const point = roadPoint(
@@ -203,6 +213,7 @@ export class SciFiLandscape {
       item.group.rotation.y = Math.sin(time * 0.2 + index) * 0.18;
     }
     for (const [index, item] of this.buildings.entries()) {
+      if (this.lowGraphics && index % 2 !== 0) continue;
       const z = ((item.z + distance * 0.45) % 180) - 150;
       const world = distance - z;
       const point = roadPoint(

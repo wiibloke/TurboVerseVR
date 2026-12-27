@@ -7,7 +7,17 @@ import {
 
 type AudioWindow = Window & { webkitAudioContext?: typeof AudioContext };
 type Bus = 'music' | 'effects';
-type MusicChannel = 'lead' | 'bass' | 'arp' | 'drums';
+type MusicChannel =
+  | 'lead'
+  | 'harmony'
+  | 'bass'
+  | 'arp'
+  | 'pad'
+  | 'pulse'
+  | 'drums'
+  | 'percussion'
+  | 'fx'
+  | 'sub';
 type Output = Bus | MusicChannel;
 
 const MELODY = [
@@ -16,7 +26,34 @@ const MELODY = [
 ];
 const BASS = [48, 53, 55, 50];
 const ARP = [0, 7, 12, 15, 12, 7, 3, 7];
-export const MUSIC_CHANNELS = ['lead', 'bass', 'arp', 'drums'] as const;
+export const MUSIC_CHANNELS = [
+  'lead',
+  'harmony',
+  'bass',
+  'arp',
+  'pad',
+  'pulse',
+  'drums',
+  'percussion',
+  'fx',
+  'sub',
+] as const;
+
+const CHANNEL_MIX: Record<
+  MusicChannel,
+  { gain: number; cutoff: number; pan: number }
+> = {
+  lead: { gain: 0.72, cutoff: 3200, pan: -0.12 },
+  harmony: { gain: 0.42, cutoff: 2300, pan: 0.22 },
+  bass: { gain: 0.75, cutoff: 720, pan: 0 },
+  arp: { gain: 0.38, cutoff: 4800, pan: 0.28 },
+  pad: { gain: 0.28, cutoff: 1600, pan: -0.35 },
+  pulse: { gain: 0.28, cutoff: 2800, pan: 0.4 },
+  drums: { gain: 0.72, cutoff: 9000, pan: 0 },
+  percussion: { gain: 0.35, cutoff: 7200, pan: -0.22 },
+  fx: { gain: 0.25, cutoff: 5200, pan: 0.35 },
+  sub: { gain: 0.65, cutoff: 180, pan: 0 },
+};
 
 export function musicNote(step: number): number | undefined {
   return (
@@ -27,24 +64,43 @@ export function musicNote(step: number): number | undefined {
 
 export function musicChannels(step: number): {
   lead?: number | undefined;
+  harmony?: number | undefined;
   bass?: number | undefined;
   arp?: number | undefined;
+  pad?: number[] | undefined;
+  pulse?: number | undefined;
   drums: ('kick' | 'snare' | 'hat')[];
+  percussion: ('clap' | 'shaker' | 'ride')[];
+  fx?: number | undefined;
+  sub?: number | undefined;
 } {
   const beat = ((step % 16) + 16) % 16;
   const bar = Math.floor(step / 16);
   const root = BASS[((bar % BASS.length) + BASS.length) % BASS.length] ?? 48;
   const lead = step % 2 === 0 ? musicNote(Math.floor(step / 2)) : undefined;
+  const harmony = lead !== undefined && step % 4 === 0 ? lead + 7 : undefined;
   const bass = [0, 6, 10, 14].includes(beat) ? root : undefined;
   const arp =
     beat === 7 || beat === 15
       ? undefined
       : root + 24 + (ARP[step % ARP.length] ?? 0);
+  const pad =
+    beat === 0 || beat === 8 ? [root + 12, root + 15, root + 19] : undefined;
+  const pulse = [2, 6, 10, 14].includes(beat)
+    ? root + 24 + (beat === 10 ? 7 : 0)
+    : undefined;
+  const sub = beat === 0 || beat === 8 ? root - 12 : undefined;
+  const fx = beat === 15 ? root + 36 : undefined;
   const drums: ('kick' | 'snare' | 'hat')[] = [];
   if (beat === 0 || beat === 8) drums.push('kick');
   if (beat === 4 || beat === 12) drums.push('snare');
   if (step % 2 === 0) drums.push('hat');
-  return { lead, bass, arp, drums };
+  const percussion: ('clap' | 'shaker' | 'ride')[] = [];
+  if (beat === 4 || beat === 12) percussion.push('clap');
+  if (beat % 2 === 1) percussion.push('shaker');
+  if (beat === 2 || beat === 6 || beat === 10 || beat === 14)
+    percussion.push('ride');
+  return { lead, harmony, bass, arp, pad, pulse, drums, percussion, fx, sub };
 }
 
 export function jingleNotes(
@@ -73,6 +129,7 @@ export class ArcadeAudio {
   private space = false;
   private reverb: ConvolverNode | undefined;
   private reverbGain: GainNode | undefined;
+  private musicDelay: DelayNode | undefined;
 
   setSpace(active: boolean): void {
     if (this.space === active) return;
@@ -88,6 +145,7 @@ export class ArcadeAudio {
   setVolumes(volumes: AudioVolumes): void {
     this.volumes = {
       music: volumeLevel(volumes.music),
+      intro: volumeLevel(volumes.intro),
       effects: volumeLevel(volumes.effects),
     };
     if (!this.context) return;
@@ -113,8 +171,28 @@ export class ArcadeAudio {
       this.effectsGain = this.context.createGain();
       this.musicGain.gain.value = this.volumes.music / 100;
       this.effectsGain.gain.value = this.volumes.effects / 100;
-      this.musicGain.connect(this.context.destination);
+      const compressor = this.context.createDynamicsCompressor();
+      compressor.threshold.value = -18;
+      compressor.knee.value = 18;
+      compressor.ratio.value = 3;
+      compressor.attack.value = 0.003;
+      compressor.release.value = 0.18;
+      this.musicGain.connect(compressor).connect(this.context.destination);
       this.effectsGain.connect(this.context.destination);
+      this.musicDelay = this.context.createDelay(0.5);
+      this.musicDelay.delayTime.value = 60 / 144 / 2;
+      const feedback = this.context.createGain();
+      feedback.gain.value = 0.22;
+      const delayFilter = this.context.createBiquadFilter();
+      delayFilter.type = 'lowpass';
+      delayFilter.frequency.value = 2600;
+      const delayGain = this.context.createGain();
+      delayGain.gain.value = 0.18;
+      this.musicDelay
+        .connect(delayFilter)
+        .connect(feedback)
+        .connect(this.musicDelay);
+      delayFilter.connect(delayGain).connect(this.musicGain);
       this.reverb = this.context.createConvolver();
       const length = Math.floor(this.context.sampleRate * 1.4);
       const impulse = this.context.createBuffer(
@@ -137,30 +215,18 @@ export class ArcadeAudio {
         const gain = this.context.createGain();
         const filter = this.context.createBiquadFilter();
         const pan = this.context.createStereoPanner?.();
-        gain.gain.value =
-          channel === 'lead'
-            ? 0.8
-            : channel === 'bass'
-              ? 0.85
-              : channel === 'arp'
-                ? 0.55
-                : 0.8;
+        const mix = CHANNEL_MIX[channel];
+        gain.gain.value = mix.gain;
         filter.type = 'lowpass';
-        filter.frequency.value =
-          channel === 'lead'
-            ? 2600
-            : channel === 'bass'
-              ? 520
-              : channel === 'arp'
-                ? 4200
-                : 9000;
+        filter.frequency.value = mix.cutoff;
         filter.Q.value = 0.7;
         gain.connect(filter);
         if (pan) {
-          pan.pan.value =
-            channel === 'lead' ? -0.12 : channel === 'arp' ? 0.18 : 0;
+          pan.pan.value = mix.pan;
           filter.connect(pan).connect(this.musicGain);
         } else filter.connect(this.musicGain);
+        if (['lead', 'harmony', 'arp', 'pulse', 'fx'].includes(channel))
+          gain.connect(this.musicDelay);
         this.channels[channel] = gain;
       }
       this.engine = this.context.createOscillator();
@@ -205,37 +271,107 @@ export class ArcadeAudio {
       const step = this.musicStep++;
       const channels = musicChannels(step);
       if (channels.lead !== undefined)
+        for (const detune of [-6, 6])
+          this.tone(
+            channels.lead,
+            this.nextMusicTime,
+            0.2,
+            'sawtooth',
+            0.045,
+            'lead',
+            detune,
+          );
+      if (channels.harmony !== undefined)
         this.tone(
-          channels.lead,
+          channels.harmony,
           this.nextMusicTime,
-          0.18,
-          'sawtooth',
-          0.065,
-          'lead',
+          0.28,
+          'triangle',
+          0.055,
+          'harmony',
+          4,
         );
       if (channels.bass !== undefined)
-        this.tone(
-          channels.bass,
-          this.nextMusicTime,
-          0.24,
-          'sawtooth',
-          0.12,
-          'bass',
-        );
+        for (const detune of [-3, 3])
+          this.tone(
+            channels.bass,
+            this.nextMusicTime,
+            0.25,
+            'sawtooth',
+            0.075,
+            'bass',
+            detune,
+          );
       if (channels.arp !== undefined)
         this.tone(
           channels.arp,
           this.nextMusicTime,
-          0.09,
+          0.11,
           'square',
           0.035,
           'arp',
+        );
+      if (channels.pad)
+        for (const [index, note] of channels.pad.entries())
+          this.tone(
+            note,
+            this.nextMusicTime,
+            0.65,
+            'triangle',
+            0.035,
+            'pad',
+            index % 2 ? 5 : -5,
+          );
+      if (channels.pulse !== undefined)
+        this.tone(
+          channels.pulse,
+          this.nextMusicTime,
+          0.13,
+          'square',
+          0.035,
+          'pulse',
+        );
+      if (channels.sub !== undefined)
+        this.tone(channels.sub, this.nextMusicTime, 0.3, 'sine', 0.16, 'sub');
+      if (channels.fx !== undefined)
+        this.sweep(
+          420,
+          1400,
+          0.14,
+          'sawtooth',
+          0.025,
+          'fx',
+          this.nextMusicTime,
         );
       for (const drum of channels.drums) {
         if (drum === 'kick') this.kick(this.nextMusicTime);
         if (drum === 'snare') this.snare(this.nextMusicTime);
         if (drum === 'hat')
           this.hat(this.nextMusicTime, step % 4 === 0 ? 0.022 : 0.012);
+      }
+      for (const percussion of channels.percussion) {
+        if (percussion === 'clap') {
+          this.noiseBurst(0.08, 0.045, 1800, 'percussion', this.nextMusicTime);
+          this.noiseBurst(
+            0.06,
+            0.035,
+            2100,
+            'percussion',
+            this.nextMusicTime + 0.018,
+          );
+        } else if (percussion === 'shaker')
+          this.noiseBurst(0.035, 0.018, 7200, 'percussion', this.nextMusicTime);
+        else {
+          this.noiseBurst(0.1, 0.02, 5600, 'percussion', this.nextMusicTime);
+          this.tone(
+            90,
+            this.nextMusicTime,
+            0.08,
+            'triangle',
+            0.015,
+            'percussion',
+          );
+        }
       }
       this.nextMusicTime += 60 / 144 / 4;
     }
@@ -305,6 +441,7 @@ export class ArcadeAudio {
     type: OscillatorType,
     volume: number,
     bus: Output,
+    detune = 0,
   ): void {
     const context = this.context;
     const gain = this.bus(bus);
@@ -313,6 +450,7 @@ export class ArcadeAudio {
     const envelope = context.createGain();
     oscillator.type = type;
     oscillator.frequency.value = 440 * 2 ** ((note - 69) / 12);
+    oscillator.detune.value = detune;
     envelope.gain.setValueAtTime(0, at);
     envelope.gain.linearRampToValueAtTime(volume, at + 0.012);
     envelope.gain.exponentialRampToValueAtTime(0.001, at + length);
@@ -328,11 +466,12 @@ export class ArcadeAudio {
     type: OscillatorType,
     volume: number,
     bus: Output,
+    at?: number,
   ): void {
     const context = this.context;
     const gain = this.bus(bus);
     if (!context || !gain) return;
-    const now = context.currentTime;
+    const now = at ?? context.currentTime;
     const oscillator = context.createOscillator();
     const envelope = context.createGain();
     oscillator.type = type;
@@ -358,10 +497,12 @@ export class ArcadeAudio {
     oscillator.connect(envelope).connect(gain);
     oscillator.start(at);
     oscillator.stop(at + 0.2);
+    this.noiseBurst(0.025, 0.025, 1800, 'drums', at);
   }
 
   private snare(at: number): void {
     this.noiseBurst(0.13, 0.07, 1400, 'drums', at);
+    this.tone(48, at, 0.08, 'triangle', 0.045, 'drums');
   }
 
   private hat(at: number, volume: number): void {

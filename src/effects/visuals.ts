@@ -636,6 +636,7 @@ export class VisualEffects {
     }),
   );
   private confettiAge = 0;
+  private lowGraphics = false;
 
   constructor() {
     if (typeof document !== 'undefined') {
@@ -1016,6 +1017,16 @@ export class VisualEffects {
     this.transition.start(environment, reducedMotion);
   }
 
+  setLowGraphics(low: boolean): void {
+    this.lowGraphics = low;
+    if (!low) return;
+    for (const trail of this.trails) trail.visible = false;
+    for (const particle of this.landingParticles) particle.visible = false;
+    for (const particle of this.confetti) particle.visible = false;
+    for (const particle of this.fireworks) particle.visible = false;
+    for (const ring of this.fireworkRings) ring.visible = false;
+  }
+
   dispose(): void {
     this.pickupAuraMaterial.dispose();
     this.pickupGlowMap.dispose();
@@ -1046,7 +1057,8 @@ export class VisualEffects {
       );
     };
     for (const [index, particle] of this.landingParticles.entries()) {
-      particle.visible = !!model.landing && model.status === 'playing';
+      particle.visible =
+        !this.lowGraphics && !!model.landing && model.status === 'playing';
       if (!model.landing || !particle.visible) continue;
       particle.material = this.landingMaterials[model.landing.surface];
       const phase = (model.landing.age * 3 + index * 0.37) % 1;
@@ -1064,7 +1076,7 @@ export class VisualEffects {
       const bullet = model.bullets[index];
       visual.visible = bullet?.active ?? false;
       const trail = this.trails[index];
-      if (trail) trail.visible = visual.visible;
+      if (trail) trail.visible = !this.lowGraphics && visual.visible;
       if (bullet?.active) {
         const location = projectilePosition(bullet, center);
         const heading = Math.atan2(
@@ -1304,7 +1316,7 @@ export class VisualEffects {
         burst.branch ?? model.splitBranch,
       );
       const worldX = location.x;
-      if (burst.kind === 'pickup') {
+      if (burst.kind === 'pickup' && !this.lowGraphics) {
         const bubble = this.bubbles[bubbleIndex++];
         if (bubble && bubble.material instanceof MeshBasicMaterial) {
           bubble.visible = true;
@@ -1316,13 +1328,24 @@ export class VisualEffects {
       }
       const amount =
         burst.kind === 'explosion'
-          ? 64
+          ? this.lowGraphics
+            ? 20
+            : 64
           : burst.kind === 'enemy'
-            ? 18
+            ? this.lowGraphics
+              ? 6
+              : 18
             : burst.kind === 'collision'
-              ? 9
-              : 5;
-      if (burst.kind === 'enemy' || burst.kind === 'explosion') {
+              ? this.lowGraphics
+                ? 3
+                : 9
+              : this.lowGraphics
+                ? 2
+                : 5;
+      if (
+        !this.lowGraphics &&
+        (burst.kind === 'enemy' || burst.kind === 'explosion')
+      ) {
         for (let i = 0; i < (burst.kind === 'explosion' ? 12 : 4); i++) {
           const smoke = this.smoke[smokeIndex++];
           if (!smoke || !(smoke.material instanceof MeshBasicMaterial)) break;
@@ -1391,7 +1414,7 @@ export class VisualEffects {
     }
     this.transition.update(dt);
     this.transitionGlow.visible =
-      this.transition.active && model.status === 'playing';
+      !this.lowGraphics && this.transition.active && model.status === 'playing';
     if (this.transitionGlow.visible) {
       this.transitionGlow.position.set(
         center + model.playerX + model.playerOffset,
@@ -1441,9 +1464,10 @@ export class VisualEffects {
     const campaignWin =
       model.status === 'complete' && model.level === LEVELS.length;
     for (const [index, ring] of this.fireworkRings.entries()) {
-      const burst = campaignWin
-        ? fireworkBurst(index, this.confettiAge)
-        : undefined;
+      const burst =
+        campaignWin && !this.lowGraphics
+          ? fireworkBurst(index, this.confettiAge)
+          : undefined;
       ring.visible = !!burst;
       if (!burst || !(ring.material instanceof MeshBasicMaterial)) continue;
       ring.position.set(center + burst.x, burst.y, burst.z);
@@ -1468,13 +1492,14 @@ export class VisualEffects {
       }
     }
     for (const [index, particle] of this.fireworks.entries()) {
-      const burst = campaignWin
-        ? fireworkBurst(Math.floor(index / 24), this.confettiAge)
-        : undefined;
+      const burst =
+        campaignWin && !this.lowGraphics
+          ? fireworkBurst(Math.floor(index / 24), this.confettiAge)
+          : undefined;
       if (!burst) particle.visible = false;
     }
     for (const [index, flake] of this.snow.entries()) {
-      flake.visible = model.snowActive;
+      flake.visible = !this.lowGraphics && model.snowActive;
       if (!flake.visible) continue;
       flake.position.set(
         center +
@@ -1486,6 +1511,7 @@ export class VisualEffects {
     }
     for (const [i, piece] of this.confetti.entries()) {
       piece.visible =
+        !this.lowGraphics &&
         model.status === 'complete' &&
         this.confettiAge < celebrationDuration(campaignWin);
       if (!piece.visible) continue;

@@ -4,6 +4,7 @@ import {
   demoShouldStart,
   gamepadInput,
   randomDemoLevel,
+  randomDemoCamera,
 } from './game/demo.ts';
 import { formatRaceClock, formatScore } from './game/time-bonus.ts';
 import {
@@ -39,7 +40,7 @@ import {
   type ControlMode,
 } from './input/touch.ts';
 import { GameView } from './core/view.ts';
-import { CAMERA_VIEWS } from './core/camera.ts';
+import { cameraViewLabel, type CameraView } from './core/camera.ts';
 import { ArcadeAudio } from './audio/arcade.ts';
 import { HomeMusic, HOME_MUSIC_URL } from './audio/home.ts';
 import {
@@ -60,7 +61,7 @@ import { Notifications } from './ui/notifications.ts';
 import { fireProgress, speedProgress, turboProgress } from './ui/meters.ts';
 import { renderTouchFire } from './ui/fire-button.ts';
 import { iconUrl } from './ui/icons.ts';
-import { SPACE, SPACE_SEQUENCES } from './game/space.ts';
+import { SPACE } from './game/space.ts';
 import { spaceShipIcon } from './ui/space-icon.ts';
 import { trackNote, trackScene } from './ui/tracks.ts';
 import { PROGRESS_COOKIE, readUnlocked, unlockLevel } from './ui/progress.ts';
@@ -111,9 +112,11 @@ const steerAssistDescription = document.querySelector(
 const qualitySelect =
   document.querySelector<HTMLSelectElement>('#quality-select');
 const musicVolume = document.querySelector<HTMLInputElement>('#music-volume');
+const introVolume = document.querySelector<HTMLInputElement>('#intro-volume');
 const effectsVolume =
   document.querySelector<HTMLInputElement>('#effects-volume');
 const musicValue = document.querySelector('#music-value');
+const introValue = document.querySelector('#intro-value');
 const effectsValue = document.querySelector('#effects-value');
 const modeKeyboard =
   document.querySelector<HTMLButtonElement>('#mode-keyboard');
@@ -254,9 +257,33 @@ if (
 
 game?.addEventListener('dblclick', (event) => event.preventDefault());
 
+let initialQuality: QualitySetting = 'auto';
+try {
+  initialQuality = readQuality(browserCookieStore(QUALITY_COOKIE).read());
+} catch {
+  // Use automatic graphics when saved settings are unavailable.
+}
+const initialDevice = detectDevice({
+  userAgent: navigator.userAgent,
+  platform: navigator.platform,
+  maxTouchPoints: navigator.maxTouchPoints,
+  coarse: window.matchMedia?.('(pointer: coarse)').matches ?? false,
+  width: window.innerWidth,
+});
+const initialLowPower = isLowPower({
+  fireTv: initialDevice === 'fire-tv',
+  cores: navigator.hardwareConcurrency,
+  memory: (navigator as { deviceMemory?: number }).deviceMemory,
+});
 let view: GameView | undefined;
 try {
-  view = new GameView(viewport);
+  view = new GameView(
+    viewport,
+    !(
+      initialQuality === 'low' ||
+      (initialQuality === 'auto' && initialLowPower)
+    ),
+  );
 } catch (error) {
   console.error('Unable to initialize the Three.js renderer:', error);
   status.textContent =
@@ -270,14 +297,18 @@ try {
 
 if (view) {
   const gameView = view;
+  function syncCameraButton(): void {
+    if (!touchCamera) return;
+    const current = gameView.cameraView;
+    touchCamera.dataset.view = String(current);
+    const label = cameraViewLabel(current, gameView.lowGraphics);
+    touchCamera.setAttribute('aria-label', label);
+    touchCamera.title = label;
+  }
   const cycleCamera = (): void => {
-    const next = gameView.cycleCameraView();
-    if (touchCamera) {
-      touchCamera.dataset.view = String(next);
-      const label = `Camera view ${next + 1} of ${CAMERA_VIEWS.length}: ${CAMERA_VIEWS[next]}`;
-      touchCamera.setAttribute('aria-label', label);
-      touchCamera.title = label;
-    }
+    gameView.cycleCameraView();
+    renderedReady = false;
+    syncCameraButton();
   };
   // Touch screens can drop the synthesized click, so act on pointerdown and swallow its follow-up click.
   let cameraPointerHandled = false;
@@ -338,13 +369,7 @@ if (view) {
   const controlCookies = browserCookieStore(CONTROL_COOKIE);
   const modeCookies = browserCookieStore(CONTROL_MODE_COOKIE);
   const orientationCookies = browserCookieStore(REMOTE_ORIENTATION_COOKIE);
-  const device = detectDevice({
-    userAgent: navigator.userAgent,
-    platform: navigator.platform,
-    maxTouchPoints: navigator.maxTouchPoints,
-    coarse: window.matchMedia?.('(pointer: coarse)').matches ?? false,
-    width: window.innerWidth,
-  });
+  const device = initialDevice;
   if (game) game.dataset.device = device;
   let controlMode: ControlMode = preferredControlMode(device);
   let remoteOrientation: RemoteOrientation = 'left';
@@ -570,20 +595,25 @@ if (view) {
   }
   function renderAudio(): void {
     if (musicVolume) musicVolume.value = String(audioVolumes.music);
+    if (introVolume) introVolume.value = String(audioVolumes.intro);
     if (effectsVolume) effectsVolume.value = String(audioVolumes.effects);
     if (musicValue) musicValue.textContent = `${audioVolumes.music}%`;
+    if (introValue) introValue.textContent = `${audioVolumes.intro}%`;
     if (effectsValue) effectsValue.textContent = `${audioVolumes.effects}%`;
     audio.setVolumes(audioVolumes);
-    homeMusic.setVolume(audioVolumes.music);
+    homeMusic.setVolume(audioVolumes.intro);
   }
-  function changeAudio(channel: 'music' | 'effects', value: string): void {
+  function changeAudio(
+    channel: keyof typeof audioVolumes,
+    value: string,
+  ): void {
     audioVolumes = { ...audioVolumes, [channel]: volumeLevel(Number(value)) };
     audioChanged = true;
     audio.unlock();
     renderAudio();
-    homeMusic.play();
+    if (channel === 'intro' && model.status === 'ready') homeMusic.play();
   }
-  function saveAudio(channel?: 'music' | 'effects'): void {
+  function saveAudio(channel?: keyof typeof audioVolumes): void {
     try {
       if (audioCookies.write(serializeAudioVolumes(audioVolumes))) {
         audioChanged = false;
@@ -596,34 +626,35 @@ if (view) {
         controlMessage.textContent =
           'Audio settings could not be saved; they apply for this session.';
     }
-    if (channel) audio.preview(channel);
+    if (channel && channel !== 'intro') audio.preview(channel);
   }
   musicVolume?.addEventListener('input', () =>
     changeAudio('music', musicVolume.value),
+  );
+  introVolume?.addEventListener('input', () =>
+    changeAudio('intro', introVolume.value),
   );
   effectsVolume?.addEventListener('input', () =>
     changeAudio('effects', effectsVolume.value),
   );
   musicVolume?.addEventListener('change', () => saveAudio('music'));
+  introVolume?.addEventListener('change', () => saveAudio('intro'));
   effectsVolume?.addEventListener('change', () => saveAudio('effects'));
   renderAudio();
+  homeMusic.play();
   const qualityCookies = browserCookieStore(QUALITY_COOKIE);
-  const lowPower = isLowPower({
-    fireTv: device === 'fire-tv',
-    cores: navigator.hardwareConcurrency,
-    memory: (navigator as { deviceMemory?: number }).deviceMemory,
-  });
-  let quality: QualitySetting = 'auto';
-  try {
-    quality = readQuality(qualityCookies.read());
-  } catch {
-    // Defaults to automatic detection for this session.
-  }
+  const lowPower = initialLowPower;
+  let quality: QualitySetting = initialQuality;
   if (qualitySelect) qualitySelect.value = quality;
   gameView.setQuality(quality, lowPower);
+  if (game) game.dataset.quality = gameView.lowGraphics ? 'low' : quality;
+  syncCameraButton();
   qualitySelect?.addEventListener('change', () => {
     quality = readQuality(qualitySelect.value);
     gameView.setQuality(quality, lowPower);
+    if (game) game.dataset.quality = gameView.lowGraphics ? 'low' : quality;
+    syncCameraButton();
+    if (gameView.lowGraphics) renderRaceFlag(play!, 0);
     try {
       qualityCookies.write(quality);
     } catch {
@@ -655,7 +686,9 @@ if (view) {
   let previewLevel = 0;
   let renderedReady = false;
   let demoActive = false;
-  let demoCompletedAt = 0;
+  let lastDemoLevel = 0;
+  let lastDemoCamera: CameraView | undefined;
+  let demoCameraBefore: CameraView | undefined;
   let lastInput = performance.now();
   let gamepadWasActive = false;
 
@@ -694,9 +727,19 @@ if (view) {
       passive: type === 'pointermove' || type === 'touchstart',
     });
 
-  function startDemo(level = randomDemoLevel(Math.random, model.level)): void {
+  function startDemo(
+    level = randomDemoLevel(Math.random, lastDemoLevel),
+  ): void {
     demoActive = true;
-    demoCompletedAt = 0;
+    lastDemoLevel = level;
+    demoCameraBefore = gameView.cameraView;
+    lastDemoCamera = randomDemoCamera(
+      Math.random,
+      lastDemoCamera ?? gameView.cameraView,
+      gameView.lowGraphics,
+    );
+    gameView.setCameraView(lastDemoCamera);
+    syncCameraButton();
     model.demo = true;
     startRace(level);
     if (game) game.dataset.demo = 'true';
@@ -908,8 +951,13 @@ if (view) {
     pauseResume?.blur();
   }
   function exitRace(): void {
+    if (demoActive && demoCameraBefore !== undefined) {
+      gameView.setCameraView(demoCameraBefore);
+      syncCameraButton();
+    }
+    demoCameraBefore = undefined;
     demoActive = false;
-    demoCompletedAt = 0;
+    lastInput = performance.now();
     model.demo = false;
     if (game) game.dataset.demo = 'false';
     model.exit();
@@ -1149,11 +1197,6 @@ if (view) {
       )
     )
       startDemo();
-    if (demoActive && model.status === 'complete') {
-      if (!demoCompletedAt) demoCompletedAt = now;
-      if (now - demoCompletedAt > 2500)
-        startDemo(randomDemoLevel(Math.random, model.level));
-    } else demoCompletedAt = 0;
     if (mobileExit) mobileExit.hidden = model.status !== 'playing';
     if (home)
       home.hidden = !(model.showGameOver || model.status === 'complete');
@@ -1186,6 +1229,8 @@ if (view) {
             : keyboard.controls,
       wallDt,
     );
+    if (demoActive && (model.status === 'complete' || model.showGameOver))
+      exitRace();
     remote.active =
       model.status === 'playing' &&
       (!leaderboardPanel || leaderboardPanel.hidden) &&
@@ -1211,7 +1256,7 @@ if (view) {
       if (menuVisible) requestAnimationFrame(positionMenu);
     }
     renderNextLevelPreview();
-    if (menuVisible && now - lastFlagFrame > 32) {
+    if (menuVisible && !gameView.lowGraphics && now - lastFlagFrame > 32) {
       renderRaceFlag(play!, reducedMotion?.matches ? 0 : now / 1000);
       lastFlagFrame = now;
     }
@@ -1265,6 +1310,14 @@ if (view) {
         label: `SPACE BONUS • +${model.space.bonus}`,
       });
     }
+    if (model.events.includes('space-repair'))
+      notifications.push({
+        key: 'space-repair',
+        kind: 'health',
+        icon: '',
+        image: iconUrl('health', 'sci-fi'),
+        label: 'BONUS COMPLETE • DAMAGE RESET TO 0%',
+      });
     audio.setSpace(model.space.active);
     if (model.events.includes('pickup') && model.lastPickup) {
       const pickup = model.lastPickup;
@@ -1421,7 +1474,7 @@ if (view) {
                   ? battle.collision
                     ? 'SPACE HIT • RETURNING TO THE ROAD'
                     : 'RETURNING TO THE ROAD'
-                  : `WAVE ${battle.sequence + 1}/8 • ${SPACE_SEQUENCES[battle.sequence]}`;
+                  : 'SPACE BATTLE';
           game.dataset.spaceStatus =
             battle.bonusTime > 0 ? `${mode} • +${battle.bonus} BONUS` : mode;
           if (battle.canShoot && battle.phase === 'battle')

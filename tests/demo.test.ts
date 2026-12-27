@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CONFIG } from '../src/config/game.ts';
+import { CONFIG, featureWindow, splitSchedule } from '../src/config/game.ts';
 import {
   nextCameraView,
   CAMERA_VIEWS,
   cameraRearBlend,
+  cameraTransitionBlend,
+  cameraViews,
+  cameraViewLabel,
+  cameraTopDownFraming,
+  cameraRearLookZ,
+  cameraTunnel,
 } from '../src/core/camera.ts';
 import {
   DEMO_IDLE_SECONDS,
@@ -13,23 +19,76 @@ import {
   gamepadInput,
   randomDemoLevel,
   demoShouldShoot,
+  randomDemoCamera,
 } from '../src/game/demo.ts';
 import { emptyControls, GameModel } from '../src/game/model.ts';
 import { SPACE, spacePosition } from '../src/game/space.ts';
 import { HomeMusic, HOME_MUSIC_URL } from '../src/audio/home.ts';
+import { PerspectiveCamera, Vector3 } from 'three';
 
 test('camera modes cycle through rear, low rear, cockpit and bumper without a middle mode', () => {
   assert.deepEqual(CAMERA_VIEWS, [
+    'TOP DOWN',
     '3D REAR',
     'LOW REAR',
     'IN CAR',
     'FRONT BUMPER',
   ]);
-  assert.ok(cameraRearBlend(0) >= 0.7);
+  assert.ok(cameraRearBlend(1) >= 0.7);
   assert.equal(nextCameraView(0), 1);
   assert.equal(nextCameraView(1), 2);
   assert.equal(nextCameraView(2), 3);
-  assert.equal(nextCameraView(3), 0);
+  assert.equal(nextCameraView(3), 4);
+  assert.equal(nextCameraView(4), 0);
+  assert.equal(cameraRearBlend(0), 0);
+  const topDown = cameraTopDownFraming(1024, 768);
+  assert.equal(topDown.y, 39);
+  assert.equal(topDown.z, 26);
+  assert.equal(topDown.lookZ, -10);
+  assert.ok(cameraRearLookZ(1, 2.4, 0.75) < cameraRearLookZ(1, 1, 0.75));
+  const camera = new PerspectiveCamera(55, 1024 / 768, 0.1, 360);
+  camera.position.set(0, topDown.y, topDown.z);
+  camera.lookAt(0, 0.5, topDown.lookZ);
+  camera.updateMatrixWorld();
+  const player = new Vector3(0, 0, CONFIG.playerZ).project(camera);
+  const rear = new Vector3(0, 0, CONFIG.playerZ + 6).project(camera);
+  assert.ok(player.y < -0.5);
+  assert.ok(rear.y > -1);
+  assert.deepEqual(cameraViews(true), [2, 3, 4]);
+  assert.equal(nextCameraView(1, true), 2);
+  assert.equal(nextCameraView(4, true), 2);
+  assert.equal(cameraViewLabel(2, true), 'Camera view 1 of 3: LOW REAR');
+  assert.notEqual(
+    randomDemoCamera(() => 0, 1),
+    1,
+  );
+  assert.ok(cameraViews(true).includes(randomDemoCamera(() => 0.99, 4, true)));
+  assert.ok(cameraTransitionBlend(0.25) > 0 && cameraTransitionBlend(0.25) < 1);
+});
+
+test('tunnel camera zoom applies in demo and returns smoothly for rear views', () => {
+  const zone = splitSchedule(8)[0]!;
+  const window = featureWindow(8, zone);
+  assert.equal(cameraTunnel(0, 8).active, false);
+  assert.equal(cameraTunnel(window.start, 8).blend, 0);
+  assert.ok(cameraTunnel(zone.at - 80, 8).blend > 0);
+  assert.equal(cameraTunnel(zone.at, 8).blend, 1);
+  assert.equal(cameraTunnel(zone.at + zone.length, 8).blend, 1);
+  assert.ok(cameraTunnel(zone.at + zone.length + 100, 8).blend > 0.9);
+  assert.equal(cameraTunnel(window.end, 8).blend, 0);
+  assert.equal(cameraTunnel(window.end + 1, 8).active, false);
+  assert.equal(cameraTunnel(zone.at, 8).active, true);
+  assert.equal(cameraTunnel(splitSchedule(8)[1]!.at, 8).active, false);
+  const game = new GameModel(() => 0.5);
+  game.demo = true;
+  game.startLevel(8);
+  game.distance = zone.at + CONFIG.playerZ;
+  assert.equal(game.featureCamera, 1);
+  assert.ok(
+    cameraViews()
+      .slice(0, 3)
+      .every((view) => cameraRearBlend(view) <= 1),
+  );
 });
 
 test('demo starts only after thirty idle seconds on the unobstructed main screen', () => {
@@ -58,6 +117,12 @@ test('demo starts only after thirty idle seconds on the unobstructed main screen
     randomDemoLevel(() => 0.99, 20),
     19,
   );
+  const previousDemo = 8;
+  for (const random of [0, 0.25, 0.5, 0.75, 0.99])
+    assert.notEqual(
+      randomDemoLevel(() => random, previousDemo),
+      previousDemo,
+    );
   assert.equal(
     gamepadInput([
       null,

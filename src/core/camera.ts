@@ -1,27 +1,48 @@
 import {
+  CONFIG,
   RACE_DISTANCE,
   roadCenter,
   splitProfile,
   splitRibbonGeometry,
+  scheduledFeature,
+  featureWorld,
+  featureCameraBlend,
   type Environment,
 } from '../config/game.ts';
 import { trackDirection } from '../config/tracks.ts';
 
-export type CameraView = 0 | 1 | 2 | 3;
+export type CameraView = 0 | 1 | 2 | 3 | 4;
 
 export const CAMERA_VIEWS = [
+  'TOP DOWN',
   '3D REAR',
   'LOW REAR',
   'IN CAR',
   'FRONT BUMPER',
 ] as const;
 
-export function nextCameraView(view: CameraView): CameraView {
-  return ((view + 1) % CAMERA_VIEWS.length) as CameraView;
+export function cameraViews(low = false): readonly CameraView[] {
+  return low ? [2, 3, 4] : [0, 1, 2, 3, 4];
+}
+
+export function nextCameraView(view: CameraView, low = false): CameraView {
+  const views = cameraViews(low);
+  const index = views.indexOf(view);
+  return views[(index + 1) % views.length] ?? views[0]!;
+}
+
+export function cameraViewLabel(view: CameraView, low = false): string {
+  const views = cameraViews(low);
+  return `Camera view ${Math.max(0, views.indexOf(view)) + 1} of ${views.length}: ${CAMERA_VIEWS[view]}`;
 }
 
 export function cameraRearBlend(view: CameraView): number {
-  return view === 0 ? 0.75 : 1;
+  return view === 1 ? 0.75 : view === 0 ? 0 : 1;
+}
+
+export function cameraTransitionBlend(time: number): number {
+  const progress = Math.max(0, Math.min(1, time / 0.55));
+  return progress * progress * (3 - 2 * progress);
 }
 
 export function cameraFraming(
@@ -31,6 +52,36 @@ export function cameraFraming(
   const aspect = width / Math.max(1, height);
   const zoom = Math.min(2.4, Math.max(1, 0.95 / Math.max(0.1, aspect)));
   return { zoom, y: 1 + 15 * zoom, z: 8 + 20 * zoom };
+}
+
+export function cameraTopDownFraming(width: number, height: number) {
+  const framing = cameraFraming(width, height);
+  return {
+    y: (framing.y + 10) * 1.5,
+    z: CONFIG.playerZ + (framing.z - 8 - CONFIG.playerZ) * 1.5,
+    lookZ: -10,
+  };
+}
+
+export function cameraRearLookZ(
+  view: CameraView,
+  zoom: number,
+  featureBlend: number,
+): number {
+  const base = -8 + 4 * featureBlend;
+  return view === 1 ? base - 3 - Math.max(0, zoom - 1) * 4 : base;
+}
+
+export function cameraTunnel(
+  world: number,
+  level: number,
+): { active: boolean; blend: number } {
+  const feature = scheduledFeature(world, level);
+  const active = !!feature && featureWorld(level, feature.zone.id) === 'real';
+  return {
+    active,
+    blend: active ? featureCameraBlend(world, level, 'real') : 0,
+  };
 }
 
 export function cameraTracking(

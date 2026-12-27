@@ -178,8 +178,8 @@
 - The optional TOP 10 leaderboard stores only three initials and scores in a
   cookie after explicit consent; denial/removal clears access, and no other
   personal details are stored.
-- Original four-channel synthesized racing music (lead, bass, arpeggio and
-  drums) plays during gameplay, with separate saved
+- Original ten-layer synthesized racing music plays during gameplay, with
+  stereo movement, delay and compression plus separate saved
   Music and Sound effects sliders in Controls. Player fire, enemy fire, pickups
   and collisions have distinct effects. Level completion and Game Over play an
   ascending jingle; final campaign victory doubles the jingle and adds staggered

@@ -17,6 +17,13 @@ import {
   spaceShotHitsPlayer,
   spaceLaunchMotion,
   spaceCameraBlend,
+  spaceCombatFov,
+  spaceCombatIntensity,
+  spaceFlightIntensity,
+  spaceReturnMotion,
+  spaceEnemyHeading,
+  spaceRoadVisible,
+  spaceSequenceDifficulty,
 } from '../src/game/space.ts';
 import { getHazard } from '../src/ui/hazard.ts';
 import { trackPosition } from '../src/config/tracks.ts';
@@ -34,7 +41,17 @@ test('only every fourth level has a ramp on its sci-fi flyover', () => {
       assert.equal(spaceRampHeight(ramp.at, ramp.at), 0);
       assert.ok(spaceRampHeight(ramp.at + 15, ramp.at) < 0);
       assert.ok(spaceRampHeight(ramp.pickup, ramp.at) > 0);
-      assert.equal(spaceRampHeight(ramp.end, ramp.at), 0);
+      assert.equal(spaceRampHeight(ramp.end, ramp.at), SPACE.rampRise);
+      assert.ok(
+        spaceRampHeight(ramp.end, ramp.at) >
+          spaceRampHeight(ramp.end - 3, ramp.at),
+      );
+      assert.ok(
+        spaceRampHeight(ramp.end, ramp.at) -
+          spaceRampHeight(ramp.end - 1, ramp.at) >
+          1.5,
+      );
+      assert.equal(ramp.banner, ramp.at + SPACE.rampLength * 0.7);
       assert.ok(spaceFlightHeight(ramp.end + 12, ramp.end) > 0);
       assert.equal(spaceFlightHeight(ramp.end + SPACE.rampAfter, ramp.end), 0);
     }
@@ -136,6 +153,21 @@ test('the bonus turbo is off center and the car visibly flies away before hypers
   assert.equal(end.x, 0);
   assert.ok(end.forward >= 6 && end.forward <= 10);
   assert.ok(end.height >= 30);
+  assert.ok(end.trackDrop >= 30);
+  assert.ok(
+    spaceLaunchMotion(SPACE.launchDuration * 0.5, -SPACE.rampLane).trackDrop >
+      40,
+  );
+  assert.equal(spaceRoadVisible(false, 'launch', 0), true);
+  assert.equal(
+    spaceRoadVisible(true, 'launch', SPACE.launchDuration * 0.6),
+    true,
+  );
+  assert.equal(
+    spaceRoadVisible(true, 'launch', SPACE.launchDuration * 0.75),
+    false,
+  );
+  assert.equal(spaceRoadVisible(true, 'flight', 0), false);
   assert.equal(spaceCameraBlend(0), 0);
   assert.equal(spaceCameraBlend(SPACE.cameraTransitionDuration), 1);
   assert.ok(spaceCameraBlend(SPACE.cameraTransitionDuration / 2) > 0);
@@ -217,6 +249,8 @@ test('ascent pickups reach maximum fire, and later enemy sequences require it', 
     battle.step(0.05, false, false, false);
   }
   assert.equal(battle.fire, 8);
+  assert.equal(battle.pickups.length, 2);
+  assert.equal(battle.pickups.filter((pickup) => pickup.big).length, 1);
   battle.sequence = 5;
   battle.spawned = 1;
   battle.fire = 4;
@@ -237,7 +271,7 @@ test('ascent pickups reach maximum fire, and later enemy sequences require it', 
 });
 
 test('all eight formations contain ten killable cars and award clear and perfect bonuses', () => {
-  const battle = new SpaceBattle();
+  const battle = new SpaceBattle(() => 0.5);
   battle.start(8);
   battle.phase = 'battle';
   battle.phaseTime = 0;
@@ -264,6 +298,9 @@ test('all eight formations contain ten killable cars and award clear and perfect
 });
 
 test('the formations enter and turn in their distinct directions', () => {
+  assert.equal(spaceEnemyHeading(0, 1), Math.PI);
+  assert.equal(spaceEnemyHeading(0, -1), 0);
+  assert.equal(spaceEnemyHeading(1, 0), -Math.PI / 2);
   assert.equal(spacePosition(0, 4, 3, 0).x, -1.9);
   assert.notEqual(spacePosition(1, 4, 2, 0).x, spacePosition(1, 4, 3, 0).x);
   assert.ok(spacePosition(2, 1, 0.5, 0).x < 0);
@@ -289,7 +326,8 @@ test('space sequences move faster, keep enemy spacing and use long hyperspace st
   assert.ok(spaceStarMotion(true, 0).speed >= 100);
   assert.ok(spaceStarMotion(true, 0).length >= 8);
   assert.ok(spaceStarMotion(false, 0).speed < 20);
-  assert.ok(SPACE.pickupScale > 4);
+  assert.ok(SPACE.pickupScale < 4);
+  assert.ok(SPACE.bigPickupScale > 6);
   assert.ok(SPACE.rampPickupScale > 5);
 });
 
@@ -315,7 +353,26 @@ test('space difficulty increases after level four and varies enemy paths', () =>
   assert.ok(final.spread < later.spread);
   assert.ok(final.accuracy > first.accuracy);
   assert.ok(final.pace > first.pace);
+  assert.equal(first.pace, 3.36);
+  assert.ok(later.fireInterval < 0.7);
+  assert.ok(later.fireGap < 0.2);
   assert.ok(first.spawnInterval > 0.4);
+  const opening = spaceSequenceDifficulty(4, 0);
+  const finale = spaceSequenceDifficulty(4, 7);
+  assert.ok(finale.pace > opening.pace * 1.6);
+  assert.ok(finale.spawnInterval > opening.spawnInterval + 0.3);
+  assert.ok(finale.accuracy > opening.accuracy);
+  assert.ok(
+    spaceStarMotion(true, 0, 0.5).speed < spaceStarMotion(true, 0, 1).speed,
+  );
+  assert.ok(spaceFlightIntensity(3.5) < spaceFlightIntensity(2));
+  assert.ok(spaceCombatIntensity(0) > spaceCombatIntensity(1.2));
+  assert.ok(spaceCombatFov('battle', 0) > spaceCombatFov('battle', 1.2));
+  assert.equal(spaceReturnMotion(0.5, false).spin, 0);
+  assert.ok(spaceReturnMotion(0.5, true).spin > 0);
+  assert.ok(
+    spaceReturnMotion(0, false).height > spaceReturnMotion(1, false).height,
+  );
   assert.notDeepEqual(
     spacePosition(0, 3, 2, 0, -0.8),
     spacePosition(0, 3, 2, 0, 0.8),
@@ -324,6 +381,43 @@ test('space difficulty increases after level four and varies enemy paths', () =>
     spacePosition(5, 0, 4, 12, 0, final.accuracy).x >
       spacePosition(5, 0, 4, 12, 0, first.accuracy).x,
   );
+});
+
+test('the large ascent pickup grants two tiers and finishing the bonus resets damage', () => {
+  const game = new GameModel(() => 0.5);
+  game.startLevel(4);
+  game.space.start(1);
+  game.space.phase = 'flight';
+  const pickup = game.space.pickups[1]!;
+  pickup.z = SPACE.playerZ - 0.1;
+  pickup.x = 0;
+  game.space.playerX = 0;
+  game.step(0.02, emptyControls());
+  assert.equal(game.space.fire, 4);
+  assert.equal(game.fireMultiplier, 4);
+  assert.equal(game.fireCollected, 2);
+  game.damage = 75;
+  game.space.phase = 'battle';
+  game.space.sequence = 7;
+  game.space.spawned = 10;
+  for (const enemy of game.space.enemies) enemy.active = false;
+  game.step(0.05, emptyControls());
+  assert.equal(game.space.completed, true);
+  assert.equal(game.damage, 0);
+  game.space.phaseTime = 1.49;
+  game.step(0.05, emptyControls());
+  assert.equal(game.damage, 0);
+  assert.ok(game.events.includes('space-repair'));
+  const failed = new GameModel(() => 0.5);
+  failed.startLevel(4);
+  failed.damage = 75;
+  failed.space.start(8);
+  failed.space.phase = 'return';
+  failed.space.collision = true;
+  failed.space.phaseTime = SPACE.collisionReturn - 0.01;
+  failed.step(0.05, emptyControls());
+  assert.equal(failed.damage, 75);
+  assert.equal(failed.events.includes('space-repair'), false);
 });
 
 test('only later space levels fire and enemy shots take three hits to end the mode', () => {
@@ -354,6 +448,7 @@ test('only later space levels fire and enemy shots take three hits to end the mo
   assert.equal(event.enemyShot, true);
   assert.equal(battle.enemyShots.filter((shot) => shot.active).length, 1);
   assert.equal(battle.hits, 0);
+  enemy.fireTimer = Infinity;
   assert.equal(spaceShotHitsPlayer(0, { x: 0, z: 13 }, { x: 0, z: 10 }), true);
   assert.equal(spaceShotHitsPlayer(5, { x: 0, z: 13 }, { x: 0, z: 10 }), false);
   for (let hit = 1; hit <= SPACE.maxHits; hit++) {

@@ -60,7 +60,7 @@ export function getHazard(model: GameModel): Hazard | undefined {
               ? model.space.collision
                 ? 'SPACE HIT'
                 : 'RETURNING'
-              : `WAVE ${model.space.sequence + 1}/8`,
+              : 'SPACE BATTLE',
       detail:
         model.space.bonusTime > 0
           ? `+${model.space.bonus} BONUS`
@@ -73,8 +73,8 @@ export function getHazard(model: GameModel): Hazard | undefined {
                   model.space.fire < 8
                 ? 'ARMORED • FIRE ×8 REQUIRED'
                 : model.space.canShoot && model.space.phase === 'battle'
-                  ? `HITS ${model.space.hits}/${SPACE.maxHits} • ${model.space.kills}/80 • DODGE ENEMY FIRE`
-                  : `${model.space.kills}/80 • LEFT / RIGHT / FIRE`,
+                  ? `HITS ${model.space.hits}/${SPACE.maxHits} • DODGE ENEMY FIRE`
+                  : 'LEFT / RIGHT / FIRE',
       icon: icons.space,
     };
   }

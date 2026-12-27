@@ -8,6 +8,6 @@ export function spaceShipIcon(crossed = false, amber = false): string {
 }
 
 export function spaceBonusBanner(): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 120"><rect x="4" y="4" width="504" height="112" rx="12" fill="#071326" stroke="#72eaff" stroke-width="7"/><path d="M21 25h34m-34 70h34m402-70h34m-34 70h34" fill="none" stroke="#b58cff" stroke-width="6" stroke-linecap="round"/><text x="256" y="68" text-anchor="middle" dominant-baseline="middle" font-family="system-ui,sans-serif" font-size="76" font-weight="900" fill="#fff3a6" stroke="#173d62" stroke-width="7" paint-order="stroke">BONUS!</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="768" height="180" viewBox="0 0 512 120"><rect x="4" y="4" width="504" height="112" rx="12" fill="#071326" stroke="#72eaff" stroke-width="7"/><path d="M21 25h34m-34 70h34m402-70h34m-34 70h34" fill="none" stroke="#b58cff" stroke-width="6" stroke-linecap="round"/><text x="256" y="68" text-anchor="middle" dominant-baseline="middle" font-family="system-ui,sans-serif" font-size="76" font-weight="900" fill="#fff3a6" stroke="#173d62" stroke-width="7" paint-order="stroke">BONUS!</text></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }

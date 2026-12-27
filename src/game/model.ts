@@ -342,6 +342,7 @@ export class GameModel {
   private spaceAttempted = false;
   private spaceFlight = false;
   private spaceRampSide: -1 | 1 = -1;
+  private spaceRepairAwarded = false;
   spaceReturn = 0;
   spaceLaunch: 'pending' | 'hit' | 'missed' = 'pending';
 
@@ -353,6 +354,8 @@ export class GameModel {
     const ramp = this.spaceRamp;
     if (!ramp) return 0;
     const world = this.distance - CONFIG.playerZ;
+    if (this.spaceFlight && world >= ramp.end)
+      return spaceFlightHeight(world, ramp.end);
     return (
       spaceRampHeight(world, ramp.at) +
       (this.spaceFlight ? spaceFlightHeight(world, ramp.end) : 0)
@@ -448,6 +451,12 @@ export class GameModel {
       this.level,
       this.environment,
     );
+  }
+
+  get featureExitEnvironment(): Environment | undefined {
+    return this.featureZone && !this.featureJunctionOverride
+      ? this.featurePreviousEnvironment
+      : undefined;
   }
 
   get featureCamera(): number {
@@ -885,6 +894,8 @@ export class GameModel {
     this.spaceLaunch = 'pending';
     this.spaceRampSide = this.random() < 0.5 ? -1 : 1;
     this.space.score = 0;
+    this.space.completed = false;
+    this.spaceRepairAwarded = false;
     for (const enemy of this.enemies) {
       enemy.active = false;
       enemy.hitFlash = 0;
@@ -949,11 +960,13 @@ export class GameModel {
       if (event.shot) this.events.push('shoot');
       if (event.pickup) {
         this.fireMultiplier = this.space.fire;
-        this.fireCollected++;
-        this.fireEncountered++;
+        this.fireCollected += event.pickupPower;
+        this.fireEncountered += event.pickupPower;
         this.fireTracked = true;
-        this.fireBoosts.push(CONFIG.fireBoostDuration);
+        for (let index = 0; index < event.pickupPower; index++)
+          this.fireBoosts.push(CONFIG.fireBoostDuration);
         this.updateFirePower();
+        this.fireMultiplier = Math.max(this.fireMultiplier, this.space.fire);
         this.events.push('pickup');
       }
       if (event.kill) this.events.push('enemy');
@@ -961,6 +974,11 @@ export class GameModel {
       if (event.collision) this.events.push('space-collision');
       if (event.hit) this.events.push('space-hit');
       if (event.enemyShot) this.events.push('space-enemy-shoot');
+      if (this.space.completed && !this.spaceRepairAwarded) {
+        this.damage = 0;
+        this.spaceRepairAwarded = true;
+        this.events.push('space-repair');
+      }
       if (event.done) {
         const ramp = this.spaceRamp;
         if (ramp) {
@@ -975,7 +993,7 @@ export class GameModel {
         }
         this.spaceReturn = 1;
         this.spaceFlight = false;
-        this.playerX = 0;
+        this.playerX = clamp(this.space.playerX, -2.4, 2.4);
         this.steering = 0;
         this.steeringVelocity = 0;
         this.assistVelocity = 0;
@@ -1875,13 +1893,6 @@ export class GameModel {
     const feature = scheduledFeature(world, this.level);
     if (feature) {
       const window = featureWindow(this.level, feature.zone);
-      const entryJunction = junctionSchedule(this.level).find(
-        (junction) =>
-          (junction.branch === feature.environment ||
-            junction.main === feature.environment) &&
-          junction.at >= window.start - 32 &&
-          junction.at < feature.zone.at - SPLIT_TRANSITION,
-      );
       if (this.featureZone !== feature.zone.id) {
         const previous = splitSchedule(this.level).find(
           (zone) => zone.id === this.featureZone,
@@ -1893,10 +1904,6 @@ export class GameModel {
           this.featurePreviousEnvironment = this.environment;
         this.featureZone = feature.zone.id;
         this.featureJunctionOverride = false;
-        if (!entryJunction && this.environment !== feature.environment) {
-          this.environment = feature.environment;
-          this.events.push('world');
-        }
       }
       if (
         world >= feature.zone.at - SPLIT_TRANSITION &&
@@ -1905,6 +1912,14 @@ export class GameModel {
       ) {
         this.environment = feature.environment;
         this.featureJunctionOverride = false;
+        this.events.push('world');
+      }
+      if (
+        world >= feature.zone.at + feature.zone.length + SPLIT_TRANSITION &&
+        !this.featureJunctionOverride &&
+        this.environment !== this.featurePreviousEnvironment
+      ) {
+        this.environment = this.featurePreviousEnvironment;
         this.events.push('world');
       }
     } else if (this.featureZone) {

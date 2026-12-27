@@ -18,7 +18,9 @@ After 30 seconds without input on the main screen and once the intro tune has
 finished, a random level starts in
 autopilot demo mode. It drives, fires only at aligned enemies and enters available
 space bonus zones without failing. Any key, mouse input, touch or controller input returns to the
-main screen and ends the demo.
+main screen and ends the demo. Completing one level also returns to the main
+screen; after another idle interval and intro tune, a different random level
+starts with a different camera angle.
 
 | Action             | Arrows       | QAOP  |
 | ------------------ | ------------ | ----- |
@@ -28,8 +30,9 @@ main screen and ends the demo.
 | Fire (hold)        | Space        | Space |
 | Cycle camera       | C            | C     |
 
-Camera views are 3D rear (default), low rear, in-car with a turning steering wheel, and
-front bumper. The in-car and bumper views stay close to the road.
+Camera views cycle from almost top-down to 3D rear (default), low rear, in-car
+with a turning steering wheel, and front bumper. Camera changes ease smoothly; the
+bumper view sits higher for better visibility.
 
 The main screen plays the supplied 30-second theme when browser autoplay permits
 it; after a user interaction it can also start from the beginning.
@@ -55,12 +58,13 @@ carry between completed campaign levels.
 Press **Escape** during a race to pause and choose Resume or Exit Race.
 Mobile has an exit icon immediately left of Damage that opens the same pause
 menu.
-Open **CONTROLS** for separate Music and Sound effects volume sliders; values
+Open **CONTROLS** for separate In-game music, Intro music and Sound effects volume sliders; values
 are saved in this browser when changed or when the panel is dismissed. The
 panel scrolls to fit the screen; use **CLOSE** or click outside it to dismiss.
 With a TV remote, use left/right to adjust a slider and up/down to move between
-settings. Racing music is an original four-channel arcade
-soundtrack: lead synth, syncopated bass, arpeggio and drums at 144 BPM.
+settings. Racing music is an original ten-layer arcade soundtrack at 144 BPM:
+layered lead and harmony, bass and sub, arpeggio, pads, pulse, drums, percussion
+and risers, with stereo movement, delay and compression.
 Player shots, enemy bullets, guided missiles and landmines have distinct sounds.
 Level completion and Game Over play a short ascending jingle; winning the final
 level adds a longer, livelier jingle and large staggered fireworks.
@@ -75,15 +79,18 @@ the same canvas-rendered style as world transitions and includes confetti.
 Tracks split from level 3, narrow progressively, and wrap over/under from
 level 5; level 7 onward keeps two lanes per wrapped route. Barriers prevent leaving
 the branch and add damage on contact.
+Wrapped upper roads stay solid when the camera is below them; higher views fade
+the overlapping surface only when it would otherwise hide the car.
 From level 8, selected split roads become a single two-lane REAL tunnel or
 SCI-FI flyover; from level 15, all three split sections can feature them.
 Tunnels have stone walls and a high stone ceiling, occasional ceiling lights,
-and spaced ventilation fans. Repeated wall hits cost 8 damage points. Flyovers
+and spaced ventilation fans; the sun and sky clouds are hidden inside.
+Repeated wall hits cost 8 damage points. Flyovers
 are much higher, have no railings, and falling off immediately costs 35 damage
 points; the car falls outward toward the side it leaves. The camera smoothly pans down behind the car before either feature and
-returns afterward. Flyover sections switch to SCI-FI early and keep it through
-the full feature and camera transition; signed junctions outside the flyover
-still honor the selected route. Adjacent feature windows share a boundary
+returns afterward, including in demo mode; in-car and front-bumper views keep their normal framing in tunnels. Flyover and tunnel world changes happen under their portal
+signs; signed junctions outside the feature still honor the selected route.
+Adjacent feature windows share a boundary
 instead of overlapping, so world changes stay stable across all levels.
 
 - Every fourth level (4, 8, 12, 16 and 20) has a SCI-FI flyover launch ramp.
@@ -91,13 +98,15 @@ instead of overlapping, so world changes stay stable across all levels.
   into a top-down space battle; miss it to jump back onto the road normally.
   The pickup sits left or right of center and can change each run. A hit sends
   the car off the road and then straight up into hyperspace through a continuous
-  camera and star-field transition.
+  camera and star-field transition; the track drops below as the stars build up.
   Hold Fire and steer left or right to clear eight ten-car sequences. Collect
-  the three fire pickups on ascent to reach ×8; the final three sequences are
+  the two fire pickups on ascent to reach ×8; one is larger and grants two
+  tiers. The final three sequences are
   armored and require ×8. Each car is worth 10 points, clearing a sequence
   awards 100, and clearing all eight awards 1,000 extra. The race timer and road
   progress pause during the battle; the car drops back onto the road after the
-  ramp when it ends. Bonuses appear in the icon area and in the space HUD.
+  ramp when it ends. Finishing all eight sequences resets damage to zero,
+  even if some cars escaped. Bonuses appear in the icon area and in the space HUD.
   Level 4 enemies cannot fire. From level 8 they fire, with faster and more
   accurate tracking each later space level; three enemy shots end the bonus
   zone. The HUD shows hits taken. The level selector and next-level preview mark the launch point with a small
@@ -190,7 +199,9 @@ instead of overlapping, so world changes stay stable across all levels.
   road and scenery use original procedural textures, softer lighting and
   immediate contact shadows. Procedural reflections, underglow, headlight halos
   and glowing road edges add detail; mobile uses adaptive resolution and shadows.
-  Graphics settings include **Ultra** for high-end desktops; Auto keeps native
+  Graphics settings include **Low** to disable shadows, antialiasing, flag
+  animation and decorative effects, reduce scenery and resolution, and limit
+  cameras to low rear, in-car and front bumper. **Ultra** is for high-end desktops; Auto keeps native
   desktop resolution and caps modern mobile rendering at 1.5×, with softer
   desktop shadows and 30 Hz shadow updates outside Ultra. Ultra adds
   denser trees and shrubs without changing the road or gameplay.

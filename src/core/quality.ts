@@ -23,6 +23,13 @@ export function isLowPower(info: {
   );
 }
 
+export function lowGraphics(
+  setting: QualitySetting,
+  lowPower = false,
+): boolean {
+  return setting === 'low' || (setting === 'auto' && lowPower);
+}
+
 // scale (0.5-1) is the automatic downscale applied after sustained slow frames.
 export function renderQuality(
   width: number,
@@ -42,7 +49,10 @@ export function renderQuality(
           : 'high';
   if (level === 'low')
     return {
-      pixelRatio: Math.max(0.5, Math.min(1, deviceRatio) * scale),
+      pixelRatio: Math.max(
+        0.5,
+        Math.min(setting === 'low' ? 0.75 : 1, deviceRatio) * scale,
+      ),
       shadowSize: 512,
       shadows: false,
       reflectionIntensity: 0.25,

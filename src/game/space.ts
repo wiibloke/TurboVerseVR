@@ -20,6 +20,7 @@ export interface SpaceEnemy {
   shot: boolean;
   jitter: number;
   fireTimer: number;
+  heading: number;
 }
 
 export interface SpaceShot {
@@ -33,6 +34,7 @@ export interface SpacePickup {
   active: boolean;
   x: number;
   z: number;
+  big: boolean;
 }
 
 export interface SpaceEnemyShot {
@@ -49,25 +51,28 @@ export const SPACE = {
   speed: 22,
   shotSpeed: 90,
   shotCooldown: 0.11,
-  sequencePace: 2.4,
+  sequencePace: 3.36,
   spawnInterval: 0.42,
-  pickupScale: 4.8,
+  pickupScale: 3.2,
+  bigPickupScale: 6.5,
   rampPickupScale: 5.5,
   enemyCount: 10,
   enemyScore: 10,
   sequenceBonus: 100,
   perfectBonus: 1000,
   rampLength: 58,
+  rampRise: 24,
   rampAfter: 24,
   launchDuration: 1.5,
   cameraTransitionDuration: 0.65,
   rampLane: 2.8,
   rampCollectionRadius: 1.8,
   collisionRadius: 1.65,
-  collisionReturn: 0.65,
+  collisionReturn: 1.2,
+  successReturn: 1.5,
   maxHits: 3,
   hitInvulnerability: 0.7,
-  enemyProjectilePool: 32,
+  enemyProjectilePool: 64,
 };
 
 export function spaceDifficulty(level: number) {
@@ -77,10 +82,23 @@ export function spaceDifficulty(level: number) {
     spawnInterval: SPACE.spawnInterval - stage * 0.015,
     accuracy: Math.min(1, 0.78 + stage * 0.06),
     tracking: stage * 0.8,
-    fireInterval: stage === 0 ? Infinity : 1.5 - stage * 0.18,
-    fireGap: 0.42 - stage * 0.05,
+    fireInterval: stage === 0 ? Infinity : (1.5 - stage * 0.18) / 2,
+    fireGap: (0.42 - stage * 0.05) / 2,
     projectileSpeed: 24 + stage * 4,
     spread: 4.5 - stage * 0.85,
+  };
+}
+
+export function spaceSequenceDifficulty(level: number, sequence: number) {
+  const base = spaceDifficulty(level);
+  const wave = Math.max(0, Math.min(SPACE_SEQUENCES.length - 1, sequence));
+  return {
+    pace: base.pace * (0.75 + wave * 0.085),
+    spawnInterval: base.spawnInterval + wave * 0.055,
+    accuracy: Math.min(1, base.accuracy + wave * 0.035),
+    tracking: base.tracking + wave * 0.15,
+    fireInterval: base.fireInterval * (1 - wave * 0.045),
+    projectileSpeed: base.projectileSpeed + wave * 1.2,
   };
 }
 
@@ -97,6 +115,29 @@ export function spaceShotHitsPlayer(
   const x = previous.x + (shot.x - previous.x) * t;
   const z = previous.z + delta * t;
   return Math.abs(x - playerX) < 1.05 && Math.abs(z - SPACE.playerZ) < 1.3;
+}
+
+export function spaceBulletHitsEnemy(
+  start: { x: number; z: number },
+  end: { x: number; z: number },
+  enemyStart: { x: number; z: number },
+  enemyEnd: { x: number; z: number },
+): boolean {
+  const x = start.x - enemyStart.x;
+  const z = start.z - enemyStart.z;
+  const dx = end.x - enemyEnd.x - x;
+  const dz = end.z - enemyEnd.z - z;
+  const denominator = (dx / 1.35) ** 2 + (dz / 2.2) ** 2;
+  const t = denominator
+    ? Math.max(
+        0,
+        Math.min(
+          1,
+          -((x * dx) / 1.35 ** 2 + (z * dz) / 2.2 ** 2) / denominator,
+        ),
+      )
+    : 0;
+  return Math.abs(x + dx * t) < 1.35 && Math.abs(z + dz * t) < 2.2;
 }
 
 export function spaceCollision(
@@ -117,10 +158,55 @@ export function spaceCollision(
   );
 }
 
-export function spaceStarMotion(flight: boolean, index: number) {
+export function spaceEnemyHeading(
+  dx: number,
+  dz: number,
+  previous = Math.PI,
+): number {
+  if (Math.hypot(dx, dz) < 0.001) return previous;
+  const heading = Math.atan2(-dx, -dz);
+  return Math.abs(heading) < 0.0001
+    ? 0
+    : heading <= -Math.PI + 0.0001
+      ? Math.PI
+      : heading;
+}
+
+export function spaceStarMotion(flight: boolean, index: number, intensity = 1) {
+  const amount = Math.max(0, Math.min(1, intensity));
   return flight
-    ? { speed: 105 + (index % 4) * 20, length: 8 + (index % 5) * 2 }
+    ? {
+        speed: (105 + (index % 4) * 20) * amount,
+        length: 0.4 + (7.6 + (index % 5) * 2) * amount,
+      }
     : { speed: 12 + (index % 4) * 3, length: 0.4 };
+}
+
+export function spaceFlightIntensity(time: number): number {
+  const progress = Math.max(0, Math.min(1, (time - 2.2) / 1.3));
+  return 1 - progress * progress * (3 - 2 * progress) * 0.75;
+}
+
+export function spaceCombatIntensity(time: number): number {
+  const progress = Math.max(0, Math.min(1, time / 1.2));
+  return 0.25 - progress * progress * (3 - 2 * progress) * 0.13;
+}
+
+export function spaceCombatFov(phase: string, time: number): number {
+  if (phase === 'flight') return 60;
+  if (phase !== 'battle' || time >= 1.2) return 55;
+  const progress = Math.max(0, time / 1.2);
+  return 60 - 5 * progress * progress * (3 - 2 * progress);
+}
+
+export function spaceReturnMotion(progress: number, failed: boolean) {
+  const amount = Math.max(0, Math.min(1, progress));
+  const remaining = 1 - amount;
+  return {
+    height: 8 * remaining * remaining,
+    spin: failed ? amount * Math.PI * 4 : 0,
+    pitch: failed ? 0 : -remaining * 0.25,
+  };
 }
 
 export function spaceRamp(
@@ -136,6 +222,7 @@ export function spaceRamp(
     at,
     end: at + SPACE.rampLength,
     pickup: at + SPACE.rampLength - 3,
+    banner: at + SPACE.rampLength * 0.7,
     lane: side * SPACE.rampLane,
   };
 }
@@ -145,13 +232,23 @@ export function spaceLaunchMotion(time: number, lane: number) {
   const smooth = (value: number) => value * value * (3 - 2 * value);
   const departure = smooth(Math.min(1, progress / 0.35));
   const ascent = smooth(Math.max(0, (progress - 0.35) / 0.65));
+  const drop = smooth(Math.min(1, Math.max(0, (progress - 0.2) / 0.45)));
   return {
     progress,
     height: departure * 3 + ascent * 32,
     forward: departure * 8,
     x: departure >= 1 ? 0 : lane * (1 - departure),
-    pitch: departure * 0.25 + ascent * 0.65,
+    pitch: departure * 0.2 + ascent * (Math.PI / 2 - 0.2),
+    trackDrop: drop * 65,
   };
+}
+
+export function spaceRoadVisible(
+  active: boolean,
+  phase: string,
+  time: number,
+): boolean {
+  return !active || (phase === 'launch' && time / SPACE.launchDuration < 0.7);
 }
 
 export function spaceCameraBlend(time: number): number {
@@ -173,14 +270,18 @@ export function spaceBannerVisible(
 
 export function spaceRampHeight(world: number, at: number): number {
   const progress = (world - at) / SPACE.rampLength;
-  if (progress <= 0 || progress >= 1) return 0;
-  if (progress < 0.5) return -Math.sin(progress * Math.PI) * 5;
-  return Math.sin((progress - 0.5) * Math.PI) * 6;
+  if (progress <= 0 || progress > 1) return 0;
+  if (progress <= 0.45)
+    return -Math.sin(((progress / 0.45) * Math.PI) / 2) * 4.5;
+  const rise = (progress - 0.45) / 0.55;
+  return -4.5 + 4.5 * rise + SPACE.rampRise * rise ** 3;
 }
 
 export function spaceFlightHeight(world: number, end: number): number {
   const progress = (world - end) / SPACE.rampAfter;
-  return progress > 0 && progress < 1 ? Math.sin(progress * Math.PI) * 3 : 0;
+  return progress >= 0 && progress < 1
+    ? SPACE.rampRise * (1 - progress) ** 2
+    : 0;
 }
 
 export function spacePosition(
@@ -198,7 +299,10 @@ export function spacePosition(
     target,
     accuracy,
   );
-  return { x: point.x + variation * 0.75, z: point.z + variation * 2.4 };
+  return {
+    x: point.x + variation * (0.75 + sequence * 0.1),
+    z: point.z + variation * (2.4 + sequence * 0.3),
+  };
 }
 
 function spaceFormation(
@@ -304,6 +408,7 @@ export class SpaceBattle {
   bonus = 0;
   bonusTime = 0;
   collision = false;
+  completed = false;
   demo = false;
   level = 4;
   hits = 0;
@@ -311,6 +416,10 @@ export class SpaceBattle {
   private invulnerability = 0;
   private enemyFireCooldown = 0;
   private readonly random: () => number;
+  private readonly previousEnemies = new WeakMap<
+    SpaceEnemy,
+    { x: number; z: number }
+  >();
   readonly enemies: SpaceEnemy[] = Array.from({ length: 10 }, () => ({
     active: false,
     x: 0,
@@ -322,6 +431,7 @@ export class SpaceBattle {
     shot: false,
     jitter: 0,
     fireTimer: 0,
+    heading: Math.PI,
   }));
   readonly bullets: SpaceShot[] = Array.from({ length: 96 }, () => ({
     active: false,
@@ -329,10 +439,11 @@ export class SpaceBattle {
     z: 0,
     vx: 0,
   }));
-  readonly pickups: SpacePickup[] = Array.from({ length: 3 }, () => ({
+  readonly pickups: SpacePickup[] = Array.from({ length: 2 }, () => ({
     active: false,
     x: 0,
     z: 0,
+    big: false,
   }));
   readonly enemyShots: SpaceEnemyShot[] = Array.from(
     { length: SPACE.enemyProjectilePool },
@@ -375,6 +486,7 @@ export class SpaceBattle {
     this.bonus = 0;
     this.bonusTime = 0;
     this.collision = false;
+    this.completed = false;
     this.hits = 0;
     this.hitFlash = 0;
     this.invulnerability = 0;
@@ -388,8 +500,9 @@ export class SpaceBattle {
     for (const shot of this.enemyShots) shot.active = false;
     for (const [index, pickup] of this.pickups.entries()) {
       pickup.active = true;
-      pickup.x = index === 1 ? -2.2 : index === 2 ? 2.2 : 0;
-      pickup.z = -20 - index * 13;
+      pickup.big = index === 1;
+      pickup.x = index === 0 ? -2.2 : 2.2;
+      pickup.z = -20 - index * 18;
     }
   }
 
@@ -401,6 +514,7 @@ export class SpaceBattle {
   ): {
     shot: boolean;
     pickup: boolean;
+    pickupPower: number;
     kill: boolean;
     bonus: number;
     done: boolean;
@@ -411,6 +525,7 @@ export class SpaceBattle {
     const event = {
       shot: false,
       pickup: false,
+      pickupPower: 0,
       kill: false,
       bonus: 0,
       done: false,
@@ -446,11 +561,13 @@ export class SpaceBattle {
         if (
           pickup.z >= SPACE.playerZ - 4 &&
           pickup.z <= SPACE.playerZ + 4 &&
-          Math.abs(pickup.x - this.playerX) < 3.4
+          Math.abs(pickup.x - this.playerX) < (pickup.big ? 4.2 : 2.4)
         ) {
           pickup.active = false;
-          this.fire = Math.min(8, this.fire * 2);
+          const power = pickup.big ? 2 : 1;
+          this.fire = Math.min(8, this.fire * 2 ** power);
           event.pickup = true;
+          event.pickupPower = power;
         } else if (pickup.z > SPACE.playerZ + 5) pickup.active = false;
       }
       if (this.phaseTime >= 3.5) {
@@ -460,10 +577,11 @@ export class SpaceBattle {
         this.spawned = 0;
       }
     } else if (this.phase === 'battle') {
+      const sequence = spaceSequenceDifficulty(this.level, this.sequence);
       this.sequenceTime += dt;
       while (
         this.spawned < SPACE.enemyCount &&
-        this.sequenceTime >= this.spawned * this.difficulty.spawnInterval + 0.28
+        this.sequenceTime >= this.spawned * sequence.spawnInterval + 0.28
       ) {
         const enemy = this.enemies[this.spawned]!;
         enemy.active = true;
@@ -472,39 +590,55 @@ export class SpaceBattle {
         enemy.variant = this.spawned % 3;
         enemy.target = this.playerX;
         enemy.shot = false;
-        enemy.fireTimer = 0.75 + this.random() * 0.8;
+        enemy.fireTimer = 0.375 + this.random() * 0.4;
         const position = spacePosition(
           this.sequence,
           enemy.index,
           0,
           enemy.target,
           enemy.jitter,
-          this.difficulty.accuracy,
+          sequence.accuracy,
         );
         enemy.x = position.x;
         enemy.z = position.z;
+        const ahead = spacePosition(
+          this.sequence,
+          enemy.index,
+          0.05,
+          enemy.target,
+          enemy.jitter,
+          sequence.accuracy,
+        );
+        enemy.heading = spaceEnemyHeading(ahead.x - enemy.x, ahead.z - enemy.z);
+        this.previousEnemies.set(enemy, { x: enemy.x, z: enemy.z });
         this.spawned++;
       }
       for (const enemy of this.enemies) {
         if (!enemy.active) continue;
         const previous = { x: enemy.x, z: enemy.z };
-        enemy.age += dt * this.difficulty.pace;
-        if (enemy.age >= 2.2 && enemy.age - dt * this.difficulty.pace < 2.2)
+        this.previousEnemies.set(enemy, previous);
+        enemy.age += dt * sequence.pace;
+        if (enemy.age >= 2.2 && enemy.age - dt * sequence.pace < 2.2)
           enemy.target = this.playerX;
-        else if (enemy.age > 2.2 && this.difficulty.tracking > 0)
+        else if (enemy.age > 2.2 && sequence.tracking > 0)
           enemy.target +=
             (this.playerX - enemy.target) *
-            (1 - Math.exp(-dt * this.difficulty.tracking));
+            (1 - Math.exp(-dt * sequence.tracking));
         const position = spacePosition(
           this.sequence,
           enemy.index,
           enemy.age,
           enemy.target,
           enemy.jitter,
-          this.difficulty.accuracy,
+          sequence.accuracy,
         );
         enemy.x = position.x;
         enemy.z = position.z;
+        enemy.heading = spaceEnemyHeading(
+          enemy.x - previous.x,
+          enemy.z - previous.z,
+          enemy.heading,
+        );
         if (!this.demo && spaceCollision(this.playerX, enemy, previous)) {
           this.collision = true;
           this.phase = 'return';
@@ -538,13 +672,13 @@ export class SpaceBattle {
               shot.active = true;
               shot.x = enemy.x;
               shot.z = enemy.z;
-              shot.vx = (dx / length) * this.difficulty.projectileSpeed;
-              shot.vz = (dy / length) * this.difficulty.projectileSpeed;
+              shot.vx = (dx / length) * sequence.projectileSpeed;
+              shot.vz = (dy / length) * sequence.projectileSpeed;
               this.enemyFireCooldown = this.difficulty.fireGap;
               event.enemyShot = true;
             }
             enemy.fireTimer =
-              this.difficulty.fireInterval * (0.8 + this.random() * 0.4);
+              sequence.fireInterval * (0.8 + this.random() * 0.4);
           }
         }
       }
@@ -577,15 +711,13 @@ export class SpaceBattle {
         if (bullet.z < -72 || Math.abs(bullet.x) > 22) bullet.active = false;
         for (const enemy of this.enemies) {
           if (!bullet.active || !enemy.active) continue;
-          const nearest = Math.max(
-            0,
-            Math.min(1, (enemy.z - previousZ) / (bullet.z - previousZ || -1)),
-          );
-          const x = previousX + (bullet.x - previousX) * nearest;
           if (
-            Math.abs(x - enemy.x) < 1.35 &&
-            Math.abs(previousZ + (bullet.z - previousZ) * nearest - enemy.z) <
-              2.2
+            spaceBulletHitsEnemy(
+              { x: previousX, z: previousZ },
+              bullet,
+              this.previousEnemies.get(enemy) ?? enemy,
+              enemy,
+            )
           ) {
             if (this.sequence >= 5 && this.fire < 8) {
               bullet.active = false;
@@ -644,6 +776,7 @@ export class SpaceBattle {
           this.bonusTime = 2;
         }
         if (this.sequence === SPACE_SEQUENCES.length - 1) {
+          this.completed = true;
           if (this.cleared === SPACE_SEQUENCES.length) {
             this.score += SPACE.perfectBonus;
             this.bonus = SPACE.perfectBonus;
@@ -655,7 +788,7 @@ export class SpaceBattle {
           for (const shot of this.enemyShots) shot.active = false;
         } else {
           this.sequence++;
-          this.sequenceTime = 0;
+          this.sequenceTime = -0.5 - this.sequence * 0.08;
           this.spawned = 0;
           for (const enemy of this.enemies) {
             enemy.shot = false;
@@ -664,7 +797,8 @@ export class SpaceBattle {
         }
       }
     } else if (
-      this.phaseTime >= (this.collision ? SPACE.collisionReturn : 1.5)
+      this.phaseTime >=
+      (this.collision ? SPACE.collisionReturn : SPACE.successReturn)
     ) {
       this.active = false;
       event.done = true;

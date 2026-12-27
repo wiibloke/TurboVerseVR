@@ -33,6 +33,16 @@ main {
   user-select: none;
   -webkit-user-select: none;
 }
+#game[data-quality='low'] * {
+  box-shadow: none !important;
+  text-shadow: none !important;
+  animation: none !important;
+  transition: none !important;
+}
+#game[data-quality='low'] #game-logo,
+#game[data-quality='low'] .hud-tools button {
+  filter: none;
+}
 #game-logo {
   position: absolute;
   z-index: 6;
@@ -86,7 +96,7 @@ main {
   transform: translateX(-50%);
   pointer-events: none;
 }
-#viewport[data-camera='2'] #cockpit {
+#viewport[data-camera='3'] #cockpit {
   display: block;
 }
 #cockpit-wheel {
@@ -1035,9 +1045,9 @@ button:focus-visible {
 }
 #touch-camera svg {
   position: absolute;
-  inset: 5px 5px 11px;
+  inset: 5px;
   width: calc(100% - 10px);
-  height: calc(100% - 16px);
+  height: calc(100% - 10px);
   overflow: visible;
 }
 #touch-camera .camera-icon {
@@ -1045,39 +1055,10 @@ button:focus-visible {
   stroke: #9affff;
   stroke-width: 2.4;
   stroke-linejoin: round;
-  transform-origin: 24px 26px;
-  transition: transform 0.25s ease;
-}
-#touch-camera[data-view='0'] .camera-icon {
-  transform: translateY(2px);
-}
-#touch-camera[data-view='1'] .camera-icon {
-  transform: translateY(3px) scale(1, 0.78);
 }
 #touch-camera .camera-lens {
   fill: #9affff;
   stroke: none;
-}
-#touch-camera .camera-dots {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 5px;
-  display: flex;
-  justify-content: center;
-  gap: 4px;
-}
-#touch-camera .camera-dots i {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #3a5a78;
-}
-#touch-camera[data-view='0'] .camera-dots i:nth-child(1),
-#touch-camera[data-view='1'] .camera-dots i:nth-child(2),
-#touch-camera[data-view='2'] .camera-dots i:nth-child(3),
-#touch-camera[data-view='3'] .camera-dots i:nth-child(4) {
-  background: #9affff;
 }
 #touch-camera:active {
   background: #24526d;

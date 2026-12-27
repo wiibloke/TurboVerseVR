@@ -902,6 +902,7 @@ export class Road {
   private theme: LevelTheme = LEVEL_THEMES[0];
   private environment: Environment = 'real';
   private detail: 'standard' | 'ultra' = 'standard';
+  private lowGraphics = false;
   private readonly extraTrees: InstancedMesh;
   private readonly extraTrunks: InstancedMesh;
   private readonly extraBranches: InstancedMesh;
@@ -1108,6 +1109,13 @@ export class Road {
     branch: Environment;
     main: Environment;
     displayed?: ReturnType<typeof junctionTransition>;
+  }[] = [];
+  private readonly featureSigns: {
+    group: Group;
+    labels: Mesh[];
+    zone: number;
+    exit: boolean;
+    displayed?: Environment | undefined;
   }[] = [];
   private readonly jumps: {
     group: Group;
@@ -1905,13 +1913,13 @@ export class Road {
       gantry.name = 'junction-gantry';
       const beam = new Mesh(this.box, this.gantryMaterial);
       beam.name = 'gantry-beam';
-      beam.position.set(0, 5.8, -8);
+      beam.position.set(0, 5.8, 0);
       beam.scale.set(18, 0.3, 0.4);
       gantry.add(beam);
       for (const side of [-1, 1]) {
         const post = new Mesh(this.box, this.gantryMaterial);
         post.name = side < 0 ? 'gantry-left-post' : 'gantry-right-post';
-        post.position.set(side * 9, 2.9, -8);
+        post.position.set(side * 9, 2.9, 0);
         post.scale.set(0.4, 5.8, 0.4);
         gantry.add(post);
       }
@@ -1919,7 +1927,7 @@ export class Road {
       for (const target of ['real', 'sci-fi'] as const) {
         const label = worldSign(target);
         label.name = `transition-${target}`;
-        label.position.set(0, 6.2, -7.45);
+        label.position.set(0, 6.2, 0.55);
         label.visible = false;
         labels.push(label);
         gantry.add(label);
@@ -1927,6 +1935,33 @@ export class Road {
       group.add(gantry);
       this.group.add(group);
       this.junctions.push({ group, gantry, labels, ...junction });
+    }
+    for (const zone of [1, 2, 3]) {
+      for (const exit of [false, true]) {
+        const group = new Group();
+        group.name = `feature-sign-${zone}-${exit ? 'exit' : 'entry'}`;
+        const beam = new Mesh(this.box, this.gantryMaterial);
+        beam.position.set(0, 5.8, 0);
+        beam.scale.set(18, 0.3, 0.4);
+        group.add(beam);
+        for (const side of [-1, 1]) {
+          const post = new Mesh(this.box, this.gantryMaterial);
+          post.position.set(side * 9, 2.9, 0);
+          post.scale.set(0.4, 5.8, 0.4);
+          group.add(post);
+        }
+        const labels = (['real', 'sci-fi'] as const).map((target) => {
+          const label = worldSign(target);
+          label.name = `feature-transition-${target}`;
+          label.position.set(0, 6.2, 0.55);
+          label.visible = false;
+          group.add(label);
+          return label;
+        });
+        group.visible = false;
+        this.group.add(group);
+        this.featureSigns.push({ group, labels, zone, exit });
+      }
     }
     for (let index = 0; index < 5; index++) {
       const group = new Group();
@@ -2037,21 +2072,24 @@ export class Road {
     this.gapMaterial.color.setHex(0x9b805c);
     this.edgeGlowMaterial.color.setHex(sciFi ? 0x62eaff : 0xffd27d);
     this.edgeGlowMaterial.opacity = sciFi ? 0.5 : 0.3;
-    for (const bloom of this.edgeBlooms) bloom.mesh.visible = sciFi;
+    for (const bloom of this.edgeBlooms)
+      bloom.mesh.visible = sciFi && !this.lowGraphics;
     for (const item of this.scenery) {
       item.natural.visible = !sciFi;
       item.neon.visible = sciFi;
-      item.shadow.visible = !sciFi;
+      item.shadow.visible = !sciFi && !this.lowGraphics;
     }
-    this.sceneryShadows.visible = !sciFi;
-    this.gravelMesh.visible = !sciFi;
+    this.sceneryShadows.visible = !sciFi && !this.lowGraphics;
+    this.gravelMesh.visible = !sciFi && !this.lowGraphics;
     this.ground.visible = !sciFi;
     this.extraTrees.visible = !sciFi;
     this.extraTrunks.visible = !sciFi;
     this.extraBranches.visible = !sciFi;
-    this.hills.visible = !sciFi;
-    this.grass.visible = !sciFi && this.theme.terrain === 'grass';
-    this.ultraShrubs.visible = !sciFi && this.detail === 'ultra';
+    this.hills.visible = !sciFi && !this.lowGraphics;
+    this.grass.visible =
+      !sciFi && !this.lowGraphics && this.theme.terrain === 'grass';
+    this.ultraShrubs.visible =
+      !sciFi && !this.lowGraphics && this.detail === 'ultra';
     this.flyoverSupports.visible = sciFi;
     this.applyTheme();
   }
@@ -2060,11 +2098,31 @@ export class Road {
     if (this.detail === detail) return;
     this.detail = detail;
     const ultra = detail === 'ultra';
-    this.extraTrees.count = ultra ? 216 : 144;
-    this.extraTrunks.count = ultra ? 72 : 48;
-    this.extraBranches.count = ultra ? 144 : 96;
-    this.grass.count = ultra ? 180 : 120;
+    this.extraTrees.count = this.lowGraphics ? 72 : ultra ? 216 : 144;
+    this.extraTrunks.count = this.lowGraphics ? 24 : ultra ? 72 : 48;
+    this.extraBranches.count = this.lowGraphics ? 48 : ultra ? 144 : 96;
+    this.grass.count = this.lowGraphics ? 60 : ultra ? 180 : 120;
     this.ultraShrubs.visible = ultra && this.environment === 'real';
+  }
+
+  setLowGraphics(low: boolean): void {
+    if (this.lowGraphics === low) return;
+    this.lowGraphics = low;
+    const ultra = this.detail === 'ultra';
+    this.extraTrees.count = low ? 72 : ultra ? 216 : 144;
+    this.extraTrunks.count = low ? 24 : ultra ? 72 : 48;
+    this.extraBranches.count = low ? 48 : ultra ? 144 : 96;
+    this.grass.count = low ? 60 : ultra ? 180 : 120;
+    this.sceneryShadows.visible = !low && this.environment === 'real';
+    this.gravelMesh.visible = !low && this.environment === 'real';
+    this.hills.visible = !low && this.environment === 'real';
+    this.ultraShrubs.visible =
+      !low && this.detail === 'ultra' && this.environment === 'real';
+    for (const item of this.scenery)
+      item.shadow.visible = !low && this.environment === 'real';
+    for (const bloom of this.edgeBlooms)
+      bloom.mesh.visible = !low && this.environment === 'sci-fi';
+    this.applyTheme();
   }
 
   setTheme(level: number): LevelTheme {
@@ -2075,7 +2133,12 @@ export class Road {
     return this.theme;
   }
 
-  setOcclusion(world: number, level: number, branch: number): void {
+  setOcclusion(
+    world: number,
+    level: number,
+    branch: number,
+    cameraY = 16,
+  ): void {
     if (this.level !== level) {
       this.level = level;
       this.splitZones = splitSchedule(level);
@@ -2087,11 +2150,16 @@ export class Road {
       1 - Math.abs(track.offset) / Math.max(1, track.lanes * 2),
     );
     const gap = opposite.height - track.height;
+    const cameraAbove = Math.min(
+      1,
+      Math.max(0, (cameraY - opposite.height) / 2),
+    );
     const strength =
       track.active && track.blend > 0.5 && gap > 0.1
         ? overlap *
           Math.min(1, gap / 2) *
-          Math.min(1, (track.blend - 0.5) / 0.2)
+          Math.min(1, (track.blend - 0.5) / 0.2) *
+          cameraAbove
         : 0;
     for (const [index, item] of this.splits.entries()) {
       const zone = this.splitZones[Math.floor(index / 2)];
@@ -2141,13 +2209,17 @@ export class Road {
     );
     this.grassMaterial.color.copy(this.bushMaterial.color);
     this.grass.visible =
-      this.environment === 'real' && this.theme.terrain === 'grass';
+      !this.lowGraphics &&
+      this.environment === 'real' &&
+      this.theme.terrain === 'grass';
     this.riverMaterial.color.setHex(this.theme.water).multiplyScalar(0.75);
     this.beachMaterial.color.setHex(this.theme.sand).multiplyScalar(0.85);
     this.river.visible = this.environment === 'real' && this.theme.river;
     this.beach.visible = this.environment === 'real' && this.theme.river;
     this.weather.visible =
-      this.environment === 'real' && this.theme.weather !== 'clear';
+      !this.lowGraphics &&
+      this.environment === 'real' &&
+      this.theme.weather !== 'clear';
     this.weatherMaterial.color.setHex(
       this.theme.weather === 'heat' ? 0xffd27d : 0xe3f7ff,
     );
@@ -2182,6 +2254,7 @@ export class Road {
     obstacles: readonly RoadObstacle[] = [],
     level = 1,
     playerX = 0,
+    featureExit?: Environment,
   ): void {
     if (this.level !== level) {
       this.level = level;
@@ -2895,6 +2968,7 @@ export class Road {
         item.side * sceneryOffset(world, level, item.side, item.variant),
       );
       item.mesh.visible =
+        (!this.lowGraphics || index % 2 === 0) &&
         (this.environment === 'real' || item.z % 27.5 === 0) &&
         roadsideClear(world, item.side, level, obstacles, jumps);
       item.mesh.position.set(location.x, groundAt(world), location.z);
@@ -3008,7 +3082,8 @@ export class Road {
         junctionRoute(junction, playerX),
       );
       if (z < -160 || z >= 35) item.displayed = undefined;
-      else if (z < 0 || !item.displayed) item.displayed = transition;
+      else if (z < CONFIG.playerZ || !item.displayed)
+        item.displayed = transition;
       const displayed = item.displayed;
       item.gantry.visible = !!displayed;
       for (const label of item.labels) {
@@ -3017,6 +3092,39 @@ export class Road {
         label.position.x =
           displayed?.direction === 'straight' ? 0 : (junction.side * width) / 4;
       }
+    }
+    for (const item of this.featureSigns) {
+      const zone = splitSchedule(level).find((entry) => entry.id === item.zone);
+      const environment = zone ? featureWorld(level, zone.id) : undefined;
+      if (!zone || !environment) {
+        item.group.visible = false;
+        item.displayed = undefined;
+        continue;
+      }
+      const at = item.exit
+        ? zone.at + zone.length + SPLIT_TRANSITION
+        : zone.at - SPLIT_TRANSITION;
+      const z = distance - at;
+      const target = item.exit
+        ? featureExit && featureExit !== environment
+          ? featureExit
+          : undefined
+        : this.environment !== environment
+          ? environment
+          : undefined;
+      if (z < -160 || z >= 35) item.displayed = undefined;
+      else if (z < CONFIG.playerZ || !item.displayed) item.displayed = target;
+      item.group.visible = z > -160 && z < 35 && !!item.displayed;
+      if (!item.group.visible) continue;
+      const location = point(at);
+      item.group.position.set(
+        location.x,
+        splitProfile(at, level, 1, environment).height,
+        location.z,
+      );
+      item.group.rotation.y = location.heading;
+      for (const label of item.labels)
+        label.visible = label.name === `feature-transition-${item.displayed}`;
     }
     for (const [index, item] of this.jumps.entries()) {
       const jump = jumps[index];

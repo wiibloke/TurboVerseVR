@@ -2,6 +2,7 @@ import {
   AdditiveBlending,
   BoxGeometry,
   BufferGeometry,
+  CanvasTexture,
   Color,
   Float32BufferAttribute,
   Group,
@@ -13,6 +14,7 @@ import {
   SphereGeometry,
   Sprite,
   SpriteMaterial,
+  SRGBColorSpace,
   TextureLoader,
 } from 'three';
 import { CONFIG, roadPoint, splitProfile } from '../config/game.ts';
@@ -20,7 +22,10 @@ import type { GameModel } from '../game/model.ts';
 import {
   SPACE,
   spaceBannerVisible,
+  spaceCombatIntensity,
+  spaceFlightIntensity,
   spaceRampHeight,
+  spaceRoadVisible,
   spaceStarMotion,
 } from '../game/space.ts';
 import { iconUrl } from '../ui/icons.ts';
@@ -44,6 +49,43 @@ function icon(kind: 'turbo' | 'fire'): Sprite {
     kind === 'turbo' ? SPACE.rampPickupScale : SPACE.pickupScale,
   );
   return sprite;
+}
+
+function bonusBannerTexture(): CanvasTexture | undefined {
+  if (typeof document === 'undefined') return undefined;
+  const canvas = document.createElement('canvas');
+  canvas.width = 768;
+  canvas.height = 180;
+  const context = canvas.getContext('2d');
+  if (!context) return undefined;
+  context.fillStyle = '#071326';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.strokeStyle = '#72eaff';
+  context.lineWidth = 10;
+  context.strokeRect(6, 6, canvas.width - 12, canvas.height - 12);
+  context.strokeStyle = '#b58cff';
+  context.lineWidth = 8;
+  context.lineCap = 'round';
+  for (const y of [38, 142]) {
+    context.beginPath();
+    context.moveTo(30, y);
+    context.lineTo(80, y);
+    context.moveTo(688, y);
+    context.lineTo(738, y);
+    context.stroke();
+  }
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.font = '900 112px system-ui, sans-serif';
+  context.lineJoin = 'round';
+  context.lineWidth = 10;
+  context.strokeStyle = '#173d62';
+  context.strokeText('BONUS!', canvas.width / 2, 100);
+  context.fillStyle = '#fff3a6';
+  context.fillText('BONUS!', canvas.width / 2, 100);
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  return texture;
 }
 
 function ribbon(): Mesh<BufferGeometry, MeshBasicMaterial> {
@@ -71,6 +113,7 @@ export class SpaceVisual {
   readonly ramp = new Group();
   readonly banner = new Group();
   private readonly stars: LineSegments<BufferGeometry, LineBasicMaterial>;
+  private lowGraphics = false;
   private readonly bannerGeometry = new BoxGeometry(1, 1, 1);
   private readonly bannerMaterial = new MeshBasicMaterial({
     color: 0x72eaff,
@@ -80,7 +123,7 @@ export class SpaceVisual {
   private readonly bannerSign = new Mesh(
     new PlaneGeometry(11, 2.6),
     new MeshBasicMaterial({
-      map: new TextureLoader().load(spaceBonusBanner()),
+      map: bonusBannerTexture() ?? new TextureLoader().load(spaceBonusBanner()),
       transparent: true,
       depthWrite: false,
       toneMapped: false,
@@ -98,7 +141,7 @@ export class SpaceVisual {
     }),
   );
   private readonly pickupGlowMap = pickupGlowTexture();
-  private readonly pickupHalos = Array.from({ length: 3 }, () => {
+  private readonly pickupHalos = Array.from({ length: 2 }, () => {
     const halo = new Sprite(
       new SpriteMaterial({
         map: this.pickupGlowMap,
@@ -149,7 +192,7 @@ export class SpaceVisual {
       return mesh;
     },
   );
-  private readonly pickups = Array.from({ length: 3 }, () => {
+  private readonly pickups = Array.from({ length: 2 }, () => {
     const pickup = icon('fire');
     this.group.add(pickup);
     return pickup;
@@ -234,6 +277,11 @@ export class SpaceVisual {
     this.banner.visible = false;
   }
 
+  setLowGraphics(low: boolean): void {
+    this.lowGraphics = low;
+    this.stars.geometry.setDrawRange(0, low ? 240 : 480);
+  }
+
   update(model: GameModel, dt: number): void {
     const launch = model.space.phase === 'launch';
     const launchFade = launch
@@ -250,9 +298,25 @@ export class SpaceVisual {
     this.updateBanner(model, ramp);
     if (this.group.visible) {
       const flight = model.space.phase === 'flight';
+      const combatEntry =
+        model.space.phase === 'battle' && model.space.phaseTime < 1.2;
       const position = this.stars.geometry.getAttribute('position');
-      for (let index = 0; index < position.count / 2; index++) {
-        const motion = spaceStarMotion(flight || launch, index);
+      for (
+        let index = 0;
+        index < (this.lowGraphics ? 120 : position.count / 2);
+        index++
+      ) {
+        const motion = spaceStarMotion(
+          flight || launch || combatEntry,
+          index,
+          launch
+            ? launchFade
+            : flight
+              ? spaceFlightIntensity(model.space.phaseTime)
+              : combatEntry
+                ? spaceCombatIntensity(model.space.phaseTime)
+                : 1,
+        );
         const z = position.getZ(index * 2) + dt * motion.speed;
         const head = z > 30 ? -100 : z;
         position.setZ(index * 2, head);
@@ -262,8 +326,10 @@ export class SpaceVisual {
       this.stars.material.opacity = launch
         ? launchFade * 0.75
         : flight
-          ? 0.95
-          : 0.65;
+          ? 0.65 + 0.3 * spaceFlightIntensity(model.space.phaseTime)
+          : combatEntry
+            ? 0.65 + 0.3 * spaceCombatIntensity(model.space.phaseTime)
+            : 0.65;
       for (const [index, mesh] of this.shots.entries()) {
         const shot = model.space.bullets[index]!;
         mesh.visible = shot.active;
@@ -279,16 +345,27 @@ export class SpaceVisual {
         const halo = this.pickupHalos[index]!;
         sprite.visible = pickup.active && flight;
         halo.visible = sprite.visible;
-        if (sprite.visible) sprite.position.set(pickup.x, 1.5, pickup.z);
-        if (halo.visible) halo.position.set(pickup.x, 1.4, pickup.z);
+        if (sprite.visible) {
+          sprite.scale.setScalar(
+            pickup.big ? SPACE.bigPickupScale : SPACE.pickupScale,
+          );
+          sprite.position.set(pickup.x, 1.5, pickup.z);
+        }
+        if (halo.visible) {
+          halo.scale.setScalar(
+            (pickup.big ? SPACE.bigPickupScale : SPACE.pickupScale) * 1.5,
+          );
+          halo.position.set(pickup.x, 1.4, pickup.z);
+        }
       }
     }
     this.ramp.visible =
       !!ramp &&
-      (!model.space.active ||
-        model.space.phase === 'launch' ||
-        (model.space.phase === 'flight' &&
-          model.space.phaseTime < SPACE.cameraTransitionDuration)) &&
+      spaceRoadVisible(
+        model.space.active,
+        model.space.phase,
+        model.space.phaseTime,
+      ) &&
       model.status === 'playing' &&
       model.distance - ramp!.at > -200 &&
       model.distance - ramp!.end < 85;
@@ -362,7 +439,8 @@ export class SpaceVisual {
 
   private updateBanner(
     model: GameModel,
-    ramp: { at: number; end: number; pickup: number } | undefined,
+    ramp:
+      { at: number; end: number; pickup: number; banner: number } | undefined,
   ): void {
     this.banner.visible = false;
     this.missedShip.visible = false;
@@ -373,12 +451,12 @@ export class SpaceVisual {
         model.space.active,
         model.status === 'playing',
         world,
-        ramp.end,
+        ramp.banner,
       )
     )
       return;
     const point = roadPoint(
-      ramp.end,
+      ramp.banner,
       world,
       model.levelConfig.bend,
       model.level,
@@ -386,7 +464,8 @@ export class SpaceVisual {
     this.banner.visible = true;
     this.banner.position.set(
       point.x,
-      splitProfile(ramp.end, model.level, 1, model.environment).height,
+      splitProfile(ramp.banner, model.level, 1, model.environment).height +
+        spaceRampHeight(ramp.banner, ramp.at),
       point.z,
     );
     this.banner.rotation.set(0, point.heading, 0);
