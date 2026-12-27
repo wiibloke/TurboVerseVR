@@ -516,6 +516,75 @@ test('opponents on the opposite split do not collide with the player', () => {
   );
 });
 
+test('wrapped opposite branches cannot collide, burn or hit each other through the overlap', () => {
+  const game = new GameModel(() => 0.5);
+  game.startLevel(6);
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  game.turboNext = Infinity;
+  const zone = splitSchedule(6)[0]!;
+  const world = zone.at + zone.length / 2;
+  game.distance = world + CONFIG.playerZ;
+  const enemy = game.enemies[0]!;
+  enemy.active = true;
+  enemy.branch = -1;
+  enemy.x = 0;
+  enemy.target = 0;
+  enemy.z = CONFIG.playerZ;
+  enemy.speed = CONFIG.baseSpeed;
+  enemy.timer = Infinity;
+  enemy.fireTimer = Infinity;
+  assert.ok(Math.abs(game.enemyTrack(enemy).height - game.track.height) > 3);
+  assert.equal(game.enemyOnPlayerRoad(enemy), false);
+  game.step(0.05, emptyControls());
+  assert.equal(game.damage, 0);
+  assert.equal(enemy.active, true);
+  enemy.z = CONFIG.playerZ + 2;
+  game.step(0.05, { ...emptyControls(), accelerate: true });
+  assert.equal(game.afterburner, true);
+  assert.equal(enemy.active, true);
+  enemy.z = -5;
+  enemy.speed = 0;
+  const bullet = game.bullets[0]!;
+  bullet.active = true;
+  bullet.x = 0;
+  bullet.z = -3;
+  bullet.vx = 0;
+  delete bullet.launch;
+  game.step(0.05, emptyControls());
+  assert.equal(bullet.active, true);
+  assert.equal(enemy.health, 1);
+  const mine = game.enemyBullets[0]!;
+  mine.active = true;
+  mine.kind = 'mine';
+  mine.branch = -1;
+  mine.x = 0;
+  mine.z = CONFIG.playerZ;
+  game.step(0.05, emptyControls());
+  assert.equal(mine.active, true);
+  assert.equal(game.damage, 0);
+});
+
+test('rear collisions push opponents away from the player', () => {
+  const game = new GameModel(() => 0.5);
+  game.start();
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  game.turboNext = Infinity;
+  const enemy = game.enemies[0]!;
+  enemy.active = true;
+  enemy.fromBehind = true;
+  enemy.x = 0;
+  enemy.target = 0;
+  enemy.z = CONFIG.playerZ;
+  enemy.speed = CONFIG.baseSpeed + CONFIG.enemyRearSpeed;
+  enemy.timer = Infinity;
+  enemy.fireTimer = Infinity;
+  game.step(0.05, emptyControls());
+  assert.ok(enemy.z > CONFIG.playerZ);
+  assert.ok(game.damage > 0);
+});
+
 test('speed and fire pickups show only their distinct road icons', () => {
   assert.deepEqual(pickupArtwork('speed'), {
     speed: true,

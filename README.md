@@ -70,7 +70,8 @@ Level completion and Game Over play a short ascending jingle; winning the final
 level adds a longer, livelier jingle and large staggered fireworks.
 The selector shows circular track previews with short track/weather notes.
 Previews map the actual gravel, snow, water and sand sections, split and wrap
-branches, start markers and themed scenery to each course.
+branches, start markers and themed scenery to each course. The level list
+scrolls independently so Close stays visible on mobile.
 Gameplay projects each preview's route into the visible road, including bends,
 split branches and roadside objects. Every level begins with a short straight
 opening before its first corner. The physical finish gantry and road label read

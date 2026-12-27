@@ -579,6 +579,18 @@ export class GameModel {
     );
   }
 
+  enemyOnPlayerRoad(enemy: Enemy): boolean {
+    return !enemy.branch || enemy.branch === this.splitBranch;
+  }
+
+  private enemyAtPlayerHeight(
+    enemy: Enemy,
+    height = this.track.height,
+  ): boolean {
+    if (this.enemyOnPlayerRoad(enemy)) return true;
+    return Math.abs(this.enemyTrack(enemy).height - height) <= 1.5;
+  }
+
   enemyPoint(enemy: Enemy, reference = this.distance - CONFIG.playerZ) {
     const world = this.distance - enemy.z;
     const branch = enemy.branch ?? this.splitBranch;
@@ -1301,8 +1313,8 @@ export class GameModel {
         this.offRoad = false;
         if (this.wallCooldown <= 0) {
           this.wallCooldown = CONFIG.tunnelWallCooldown;
-          this.speed *= 0.96;
-          if (this.shield <= 0) {
+          if (!this.demo) this.speed *= 0.96;
+          if (!this.demo && this.shield <= 0) {
             this.damage = Math.min(100, this.damage + CONFIG.tunnelWallDamage);
             this.burst(this.playerX, CONFIG.playerZ, 'collision', 0xffa75d);
             this.events.push('collision');
@@ -1317,8 +1329,8 @@ export class GameModel {
         this.offRoad = false;
         if (this.collisionCooldown <= 0) {
           this.collisionCooldown = CONFIG.collisionCooldown;
-          this.speed *= 0.85;
-          if (this.shield <= 0) {
+          if (!this.demo) this.speed *= 0.85;
+          if (!this.demo && this.shield <= 0) {
             this.damage = Math.min(100, this.damage + 8);
             this.burst(this.playerX, CONFIG.playerZ, 'collision', 0xff627d);
             if (this.damage >= 100) this.explode();
@@ -1405,14 +1417,14 @@ export class GameModel {
           ? enemy.z > CONFIG.playerZ + 3 && enemy.z < 22
           : enemy.z < CONFIG.playerZ - 5 &&
             enemy.z > -CONFIG.enemyFrontFireRange) &&
-        (this.enemyTrack(enemy).blend < 0.5 ||
-          (enemy.branch ?? this.splitBranch) === this.splitBranch)
+        (this.enemyTrack(enemy).blend < 0.5 || this.enemyOnPlayerRoad(enemy))
       ) {
         this.fireEnemy(enemy);
       }
       if (
         enemy.active &&
         this.afterburner &&
+        this.enemyAtPlayerHeight(enemy) &&
         Math.abs(this.enemyLaneDifference(enemy)) <
           this.afterburnerWidth + CONFIG.enemyWidth / 2 &&
         Math.min(previousZ, enemy.z) <=
@@ -1423,6 +1435,7 @@ export class GameModel {
       }
       if (
         enemy.active &&
+        this.enemyAtPlayerHeight(enemy) &&
         Math.abs(this.enemyLaneDifference(enemy)) < CONFIG.playerWidth + 0.05 &&
         Math.min(previousZ, enemy.z) <= CONFIG.playerZ + CONFIG.playerLength &&
         Math.max(previousZ, enemy.z) >= CONFIG.playerZ - CONFIG.playerLength
@@ -1460,6 +1473,7 @@ export class GameModel {
         bullet.active = false;
       if (
         bullet.active &&
+        this.enemyShotAtPlayerHeight(bullet) &&
         Math.abs(this.enemyBulletLaneDifference(bullet)) <
           (bullet.kind === 'mine' ? 1.3 : 1.05) &&
         Math.min(previousZ, bullet.z) <= CONFIG.playerZ + 1.2 &&
@@ -1479,6 +1493,13 @@ export class GameModel {
       if (bullet.z < -85) bullet.active = false;
       for (const enemy of this.enemies) {
         if (!bullet.active || !enemy.active) continue;
+        if (
+          !this.enemyAtPlayerHeight(
+            enemy,
+            bullet.launch?.height ?? this.track.height,
+          )
+        )
+          continue;
         const reference = this.distance - CONFIG.playerZ;
         const world = this.distance - enemy.z;
         const track = this.enemyTrack(enemy);
@@ -1762,6 +1783,22 @@ export class GameModel {
     );
   }
 
+  private enemyShotAtPlayerHeight(bullet: EnemyBullet): boolean {
+    if (!bullet.branch || bullet.branch === this.splitBranch) return true;
+    const world = this.distance - bullet.z;
+    const track = splitProfile(
+      world,
+      this.level,
+      bullet.branch,
+      this.environment,
+    );
+    const height =
+      bullet.kind === 'mine'
+        ? track.height
+        : (bullet.launch?.height ?? track.height);
+    return Math.abs(height - this.track.height) <= 1.5;
+  }
+
   private spawnPickup(kind?: PickupKind): void {
     const pickup = this.pickups.find((item) => !item.active);
     if (!pickup) return;
@@ -1940,7 +1977,7 @@ export class GameModel {
     if (this.collisionCooldown > 0) return;
     enemy.target = enemy.x < this.playerX ? -4.8 : 4.8;
     enemy.timer = 1.5;
-    enemy.z -= 2;
+    enemy.z += enemy.fromBehind || enemy.z > CONFIG.playerZ ? 2 : -2;
     this.collisionCooldown = CONFIG.collisionCooldown;
     if (this.shield > 0) return;
     const amount = Math.floor(

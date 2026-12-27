@@ -270,6 +270,43 @@ test('demo fires only when an enemy is ahead and aligned', () => {
   assert.equal(demoShouldShoot(game), false);
 });
 
+test('demo targets shared tunnel and flyover enemies and avoids narrow wall damage', () => {
+  for (const [level, zoneIndex] of [
+    [8, 0],
+    [8, 1],
+  ]) {
+    const game = new GameModel(() => 0.5);
+    game.startLevel(level!);
+    game.demo = true;
+    game.enemyTimer = Infinity;
+    game.pickupNext = Infinity;
+    game.turboNext = Infinity;
+    const zone = splitSchedule(level!)[zoneIndex!]!;
+    game.distance = zone.at + zone.length / 2 + CONFIG.playerZ;
+    const enemy = game.enemies[0]!;
+    enemy.active = true;
+    enemy.branch = 0;
+    enemy.x = 0;
+    enemy.target = 0;
+    enemy.z = -10;
+    enemy.speed = 0;
+    enemy.timer = Infinity;
+    enemy.fireTimer = 0;
+    assert.equal(demoShouldShoot(game), true);
+    game.step(0.05, emptyControls());
+    assert.equal(enemy.branch, 0);
+    assert.ok(game.enemyBullets.some((bullet) => bullet.active));
+    assert.equal(game.damage, 0);
+    game.playerX = 2.4;
+    game.steering = 1;
+    game.steeringVelocity = CONFIG.steerSpeed;
+    game.wallCooldown = 0;
+    game.step(0.05, { ...emptyControls(), right: true });
+    assert.equal(game.damage, 0);
+    assert.equal(game.events.includes('collision'), false);
+  }
+});
+
 test('home music uses the supplied track and respects play, stop and volume', () => {
   assert.match(HOME_MUSIC_URL, /Music\/Turbo%20Accelerator\.mp3$/);
   let plays = 0;

@@ -143,7 +143,7 @@ export function demoControls(model: GameModel): Controls {
       const enemy = model.enemies.find(
         (item) =>
           item.active &&
-          (item.branch === undefined || item.branch === model.splitBranch) &&
+          model.enemyOnPlayerRoad(item) &&
           item.z > CONFIG.playerZ - 18 &&
           item.z < CONFIG.playerZ - 2 &&
           Math.abs(item.x - model.playerX) < 1.8,
@@ -157,7 +157,7 @@ export function demoControls(model: GameModel): Controls {
           Math.abs(item.x - model.playerX) < 1.8,
       );
       if (enemy || mine)
-        target = (enemy?.x ?? mine?.x ?? 0) >= model.playerX ? -2.5 : 2.5;
+        target = (enemy?.x ?? mine?.x ?? 0) >= model.playerX ? -2.2 : 2.2;
     }
   }
   const delta = target - model.playerX;
@@ -198,7 +198,7 @@ export function demoShouldShoot(model: GameModel): boolean {
   return model.enemies.some(
     (enemy) =>
       enemy.active &&
-      (enemy.branch === undefined || enemy.branch === model.splitBranch) &&
+      model.enemyOnPlayerRoad(enemy) &&
       enemy.z < CONFIG.playerZ - 2 &&
       enemy.z > -75 &&
       Math.abs(enemy.x - model.playerX) < spread,

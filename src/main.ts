@@ -405,6 +405,16 @@ if (view) {
         note.textContent = `${trackNote(level)}${locked ? ' • LOCKED' : ''}`;
     }
   }
+  function openLevels(): void {
+    if (!levelPanel || !levelOptions) return;
+    renderLevels();
+    levelPanel.hidden = false;
+    levelOptions.scrollTop = 0;
+    remote.active = false;
+    levelOptions
+      .querySelector<HTMLButtonElement>('button:not(:disabled)')
+      ?.focus({ preventScroll: true });
+  }
   function unlockCompleted(level: number): void {
     const next = unlockLevel(unlockedLevel, level);
     if (next === unlockedLevel) return;
@@ -1005,6 +1015,7 @@ if (view) {
     }
     if (levelPanel && !levelPanel.hidden) {
       levelPanel.hidden = true;
+      play?.focus({ preventScroll: true });
       return;
     }
     if (model.status !== 'playing') return;
@@ -1089,9 +1100,7 @@ if (view) {
   play.addEventListener('click', (event) => {
     if (model.status === 'ready' || event.shiftKey) {
       allowAllLevels = event.shiftKey;
-      renderLevels();
-      levelPanel.hidden = false;
-      remote.active = false;
+      openLevels();
       return;
     }
     startRace();
@@ -1100,8 +1109,7 @@ if (view) {
     if (event.key === 'Enter' && event.shiftKey) {
       event.preventDefault();
       allowAllLevels = true;
-      renderLevels();
-      levelPanel.hidden = false;
+      openLevels();
     }
   });
   for (const level of LEVELS) {
