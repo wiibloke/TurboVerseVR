@@ -6,11 +6,25 @@ export const HOME_MUSIC_URL = new URL(
 type HomeAudio = Pick<
   HTMLAudioElement,
   'play' | 'pause' | 'volume' | 'currentTime' | 'preload' | 'paused' | 'ended'
-> & { addEventListener?: (type: 'ended', listener: () => void) => void };
+> & {
+  muted?: boolean;
+  addEventListener?: (type: 'ended', listener: () => void) => void;
+};
+
+function autoplayBlocked(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'name' in error &&
+    error.name === 'NotAllowedError'
+  );
+}
 
 export class HomeMusic {
   private readonly audio: HomeAudio;
   private completed = false;
+  private blocked = false;
+  private attempt = 0;
 
   constructor(audio: HomeAudio) {
     this.audio = audio;
@@ -24,19 +38,46 @@ export class HomeMusic {
     return this.completed || (this.audio.ended && this.audio.currentTime > 0);
   }
 
+  get needsGesture(): boolean {
+    return this.blocked;
+  }
+
   play(): void {
-    if (!this.audio.paused) return;
+    if (!this.audio.paused && (!this.audio.muted || this.blocked)) return;
+    this.start(false);
+  }
+
+  enable(): void {
+    if (!this.audio.paused && !this.audio.muted) return;
+    if (this.audio.muted || this.blocked) this.audio.currentTime = 0;
+    this.start(false);
+  }
+
+  private start(muted: boolean): void {
+    const attempt = ++this.attempt;
     this.completed = false;
+    this.audio.muted = muted;
     if (this.audio.ended) this.audio.currentTime = 0;
-    void this.audio.play().catch((error: unknown) => {
-      if (error instanceof DOMException && error.name === 'NotAllowedError')
-        return;
-      console.warn('Home-screen music could not play:', error);
-    });
+    void this.audio.play().then(
+      () => {
+        if (attempt === this.attempt) this.blocked = muted;
+      },
+      (error: unknown) => {
+        if (attempt !== this.attempt) return;
+        if (autoplayBlocked(error)) {
+          this.blocked = true;
+          if (!muted) this.start(true);
+          return;
+        }
+        console.warn('Home-screen music could not play:', error);
+      },
+    );
   }
 
   stop(): void {
+    this.attempt++;
     this.completed = false;
+    this.blocked = false;
     this.audio.pause();
     this.audio.currentTime = 0;
   }

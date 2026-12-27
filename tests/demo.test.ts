@@ -344,3 +344,73 @@ test('home music uses the supplied track and respects play, stop and volume', ()
   music.stop();
   assert.equal(music.finished, false);
 });
+
+test('home music retries muted autoplay and starts audibly from the beginning on a gesture', async () => {
+  let allowAudio = false;
+  const attempts: boolean[] = [];
+  const audio = {
+    paused: true,
+    ended: false,
+    muted: false,
+    currentTime: 12,
+    volume: 1,
+    preload: '' as const,
+    play: () => {
+      attempts.push(audio.muted);
+      if (!audio.muted && !allowAudio)
+        return Promise.reject(new DOMException('Blocked', 'NotAllowedError'));
+      audio.paused = false;
+      return Promise.resolve();
+    },
+    pause: () => {
+      audio.paused = true;
+    },
+  };
+  const music = new HomeMusic(audio);
+  music.play();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.deepEqual(attempts, [false, true]);
+  assert.equal(audio.muted, true);
+  assert.equal(music.needsGesture, true);
+  music.play();
+  assert.equal(attempts.length, 2);
+  audio.currentTime = 18;
+  allowAudio = true;
+  music.enable();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.deepEqual(attempts, [false, true, false]);
+  assert.equal(audio.muted, false);
+  assert.equal(audio.currentTime, 0);
+  assert.equal(music.needsGesture, false);
+  music.enable();
+  assert.equal(attempts.length, 3);
+});
+
+test('stopping home music invalidates a pending autoplay attempt', async () => {
+  let reject: (error: unknown) => void = () => {};
+  let attempts = 0;
+  const audio = {
+    paused: true,
+    ended: false,
+    muted: false,
+    currentTime: 0,
+    volume: 1,
+    preload: '' as const,
+    play: () => {
+      attempts++;
+      return new Promise<void>((_, fail) => {
+        reject = fail;
+      });
+    },
+    pause: () => {
+      audio.paused = true;
+    },
+  };
+  const music = new HomeMusic(audio);
+  music.play();
+  music.stop();
+  reject(new DOMException('Blocked', 'NotAllowedError'));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(attempts, 1);
+  assert.equal(music.needsGesture, false);
+});

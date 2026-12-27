@@ -100,6 +100,7 @@ const keyRight = document.querySelector('#key-right');
 const keyFire = document.querySelector('#key-fire');
 const keyCamera = document.querySelector('#key-camera');
 const touchCamera = document.querySelector<HTMLButtonElement>('#touch-camera');
+const introAudio = document.querySelector<HTMLButtonElement>('#intro-audio');
 const assistButtons = {
   off: document.querySelector<HTMLButtonElement>('#assist-off'),
   low: document.querySelector<HTMLButtonElement>('#assist-low'),
@@ -621,7 +622,7 @@ if (view) {
     audioChanged = true;
     audio.unlock();
     renderAudio();
-    if (channel === 'intro' && model.status === 'ready') homeMusic.play();
+    if (channel === 'intro' && model.status === 'ready') homeMusic.enable();
   }
   function saveAudio(channel?: keyof typeof audioVolumes): void {
     try {
@@ -652,6 +653,18 @@ if (view) {
   effectsVolume?.addEventListener('change', () => saveAudio('effects'));
   renderAudio();
   homeMusic.play();
+  function syncIntroAudio(): void {
+    if (!introAudio) return;
+    const hidden =
+      model.status !== 'ready' ||
+      !homeMusic.needsGesture ||
+      audioVolumes.intro === 0;
+    if (introAudio.hidden !== hidden) introAudio.hidden = hidden;
+  }
+  introAudio?.addEventListener('click', () => {
+    homeMusic.enable();
+    syncIntroAudio();
+  });
   const qualityCookies = browserCookieStore(QUALITY_COOKIE);
   const lowPower = initialLowPower;
   let quality: QualitySetting = initialQuality;
@@ -729,7 +742,18 @@ if (view) {
 
   function userActivity(event?: Event): void {
     lastInput = performance.now();
-    if (model.status === 'ready') homeMusic.play();
+    if (
+      model.status === 'ready' &&
+      (!event ||
+        [
+          'keydown',
+          'pointerdown',
+          'touchend',
+          'click',
+          'gamepadconnected',
+        ].includes(event.type))
+    )
+      homeMusic.enable();
     if (!demoActive) return;
     if (event && event.type !== 'pointermove') {
       if (event.cancelable) event.preventDefault();
@@ -746,6 +770,8 @@ if (view) {
     'pointermove',
     'wheel',
     'touchstart',
+    'touchend',
+    'click',
     'gamepadconnected',
   ])
     window.addEventListener(type, userActivity, {
@@ -987,7 +1013,7 @@ if (view) {
     model.demo = false;
     if (game) game.dataset.demo = 'false';
     model.exit();
-    homeMusic.play();
+    homeMusic.enable();
     if (pausePanel) pausePanel.hidden = true;
     if (levelPanel) levelPanel.hidden = true;
     if (leaderboardPanel) leaderboardPanel.hidden = true;
@@ -1222,6 +1248,7 @@ if (view) {
     )
       startDemo();
     if (mobileExit) mobileExit.hidden = model.status !== 'playing';
+    syncIntroAudio();
     if (home)
       home.hidden = !(model.showGameOver || model.status === 'complete');
     remote.active =

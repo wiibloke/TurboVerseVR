@@ -34,8 +34,10 @@ Camera views cycle from almost top-down to 3D rear (default), low rear, in-car
 with a turning steering wheel, and front bumper. Camera changes ease smoothly; the
 bumper view sits higher for better visibility.
 
-The main screen plays the supplied 30-second theme when browser autoplay permits
-it; after a user interaction it can also start from the beginning.
+The main screen attempts to play the supplied 30-second theme immediately. If
+the browser blocks audible autoplay, it starts silently and shows **ENABLE
+MUSIC**; the first tap, click or key press unmutes and restarts the theme from
+the beginning. This applies on mobile and desktop.
 
 Use **CONTROLS** in the HUD to switch layouts. Marked junctions switch between real and sci-fi according to
 whether you drive straight or take the signed branch. Each fixed level takes

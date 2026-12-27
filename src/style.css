@@ -183,6 +183,25 @@ main {
   pointer-events: auto;
   background: transparent;
 }
+.hud-tools > #intro-audio {
+  position: absolute;
+  top: 0.45rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: auto;
+  height: auto;
+  min-height: 2rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid #72eaff;
+  border-radius: 0.4rem;
+  background: #142640f0;
+  color: #e8fbff;
+  font-size: 0.65rem;
+  white-space: nowrap;
+}
+#intro-audio[hidden] {
+  display: none;
+}
 .hud-tools > button:hover,
 .hud-tools > button:focus-visible {
   background: transparent;
