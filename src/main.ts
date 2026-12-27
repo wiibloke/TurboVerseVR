@@ -701,6 +701,22 @@ if (view) {
   let demoCameraBefore: CameraView | undefined;
   let lastInput = performance.now();
   let gamepadWasActive = false;
+  let worldFlashTimer: number | undefined;
+
+  function flashWorld(environment: typeof model.environment): void {
+    if (!viewport) return;
+    const target = viewport;
+    if (worldFlashTimer !== undefined) window.clearTimeout(worldFlashTimer);
+    target.dataset.worldFlash = environment;
+    target.dataset.worldFlashActive = 'true';
+    worldFlashTimer = window.setTimeout(
+      () => {
+        delete target.dataset.worldFlashActive;
+        worldFlashTimer = undefined;
+      },
+      reducedMotion?.matches ? 35 : 70,
+    );
+  }
 
   function panelOpen(): boolean {
     return !!(
@@ -1270,12 +1286,14 @@ if (view) {
     }
     if (touchPanel)
       touchPanel.hidden = model.status !== 'playing' || controlMode !== 'touch';
-    if (gameView.environment !== model.environment)
+    if (gameView.environment !== model.environment) {
+      if (model.events.includes('world')) flashWorld(model.environment);
       gameView.setEnvironment(
         model.environment,
         model.events.includes('world'),
         reducedMotion?.matches,
       );
+    }
     if (model.status === 'ready' && renderedReady) {
       gameView.renderStatic();
     } else {

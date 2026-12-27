@@ -1193,6 +1193,52 @@ test('sci-fi scenery uses original floating islands, neon strips and futuristic 
   assert.ok(Number.isFinite(island?.position.x));
 });
 
+test('sci-fi mesas keep clear road shoulders and retain their world positions', () => {
+  const landscape = new SciFiLandscape();
+  const mesas = Array.from({ length: 20 }, (_, index) =>
+    landscape.group.getObjectByName(`sci-fi-mesa-${index + 1}`)!,
+  );
+  assert.ok(mesas.every((mesa) => mesa instanceof Group));
+  assert.ok(mesas.every((mesa) => mesa.getObjectByName('mesa-neon-rim')));
+  assert.ok(
+    mesas.some(
+      (mesa) => mesa.getObjectByName('mesa-crystals')?.children.length,
+    ),
+  );
+  landscape.group.visible = true;
+  landscape.update(100, 1, 1, 1);
+  for (const [index, mesa] of mesas.entries()) {
+    const side = index % 2 === 0 ? -1 : 1;
+    const row = Math.floor(index / 2);
+    const at = row * 24 + (side === 1 ? 7 : 0);
+    const relative = ((((at - 92 + 30) % 240) + 240) % 240) - 30;
+    const world = 92 + relative;
+    const center = roadPoint(world, 92, 1, 1);
+    assert.ok(
+      Math.hypot(mesa.position.x - center.x, mesa.position.z - center.z) >
+        roadWidth(world) / 2 + 6,
+    );
+    assert.ok(mesa.position.y < 0);
+    assert.ok(mesa.position.z >= -205 && mesa.position.z <= 40);
+  }
+  const positions = mesas.map((mesa) => mesa.position.clone());
+  landscape.update(110, 2, 1, 1);
+  for (const [index, mesa] of mesas.entries()) {
+    const delta = mesa.position.z - positions[index]!.z - 10;
+    assert.ok(Math.abs(((((delta + 120) % 240) + 240) % 240) - 120) < 3);
+  }
+  landscape.setLowGraphics(true);
+  assert.equal(mesas.filter((mesa) => mesa.visible).length, 10);
+  assert.ok(
+    mesas.every((mesa) => !mesa.getObjectByName('mesa-crystals')?.visible),
+  );
+  landscape.setLowGraphics(false);
+  assert.ok(mesas.every((mesa) => mesa.visible));
+  assert.ok(
+    mesas.every((mesa) => mesa.getObjectByName('mesa-crystals')?.visible),
+  );
+});
+
 test('sci-fi lighting contrasts with real lighting without hiding road detail', () => {
   for (const theme of LEVEL_THEMES) {
     const real = levelLighting(theme, 'real');

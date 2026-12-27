@@ -85,6 +85,37 @@ main {
   width: 100%;
   height: 100%;
 }
+#viewport::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+  background: var(--world-flash-color, #70eaff);
+  opacity: 0;
+  transition: opacity 0.3s ease-out;
+}
+#viewport[data-world-flash='real'] {
+  --world-flash-color: #ffc36d;
+}
+#viewport[data-world-flash='sci-fi'] {
+  --world-flash-color: #70eaff;
+}
+#viewport[data-world-flash-active='true']::before {
+  opacity: 0.12;
+  transition-duration: 0s;
+}
+#game[data-quality='low'] #viewport[data-world-flash-active='true']::before {
+  opacity: 0.08;
+}
+@media (prefers-reduced-motion: reduce) {
+  #viewport::before {
+    transition-duration: 0.1s;
+  }
+  #viewport[data-world-flash-active='true']::before {
+    opacity: 0.06;
+  }
+}
 #cockpit {
   display: none;
   position: absolute;

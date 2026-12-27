@@ -178,10 +178,13 @@ instead of overlapping, so world changes stay stable across all levels.
   large earthy or neon lettering, positioned in front of the gantry over the
   lane that changes worlds. They appear only when the currently driven route
   changes worlds and disappear after the junction. Crossing between worlds
-  sends a short glow outward from the car; reduced-motion settings use a
-  smaller, static glow instead. Sci-fi keeps the neon road and hard shoulder but
+  sends a short glow outward from the car and a very light cyan or amber screen
+  tint; reduced-motion settings use a smaller, static glow and fainter tint.
+  Sci-fi keeps the neon road and hard shoulder but
   replaces the landscape with an original procedural nebula, floating buildings,
-  and floating tree islands lit by vertical neon strips.
+  and floating tree islands lit by vertical neon strips. Stepped alien mesas sit
+  below the road on both sides, with cyan-lit cliff edges and sparse glowing
+  crystals; the gaps between them keep the nebula visible.
 - Wide road sections reward risky outer-lane driving with bonus points; steer
   back toward the center before the road narrows. Width changes are visual only;
   there are no widening or narrowing warning signs. The only scheduled powerups
