@@ -273,6 +273,8 @@ export class GameModel {
   private readonly hitObstacles = new Set<number>();
   splitBranch: number = 1;
   private splitChoice = 0;
+  private ribbonWidth: number | undefined;
+  private readonly enemyRibbonWidth = new WeakMap<Enemy, number>();
   private featureZone = 0;
   private featurePreviousEnvironment: Environment = 'real';
   private featureJunctionOverride = false;
@@ -594,6 +596,23 @@ export class GameModel {
       }
       enemy.branch = undefined;
     }
+    // Keep the enemy in the same lane while the split ribbon widens or narrows.
+    if (track.active && enemy.branch) {
+      const width = splitRibbonGeometry(
+        world,
+        this.level,
+        enemy.branch,
+        track.lanes * 4,
+      ).width;
+      const previous = this.enemyRibbonWidth.get(enemy);
+      if (previous && width > 0) {
+        enemy.x *= width / previous;
+        enemy.target *= width / previous;
+      }
+      this.enemyRibbonWidth.set(enemy, width);
+    } else {
+      this.enemyRibbonWidth.delete(enemy);
+    }
     const limit = this.enemyLaneLimit(enemy);
     enemy.x = clamp(enemy.x, -limit, limit);
     enemy.target = clamp(enemy.target, -limit, limit);
@@ -822,6 +841,7 @@ export class GameModel {
     this.hitObstacles.clear();
     this.splitBranch = 1;
     this.splitChoice = 0;
+    this.ribbonWidth = undefined;
     this.featureZone = 0;
     this.featurePreviousEnvironment = 'real';
     this.featureJunctionOverride = false;
@@ -1030,13 +1050,20 @@ export class GameModel {
       this.environment,
     );
     if (track.active && this.landing) this.landing = undefined;
-    const boundary = track.active
+    const ribbon = track.active
       ? splitRibbonGeometry(
           world,
           this.level,
           this.splitBranch,
           track.lanes * 4,
-        ).width / 2
+        ).width
+      : undefined;
+    // Keep the car in the same lane while the split ribbon widens or narrows.
+    if (ribbon && this.ribbonWidth && !this.roadFeature)
+      this.playerX *= ribbon / this.ribbonWidth;
+    this.ribbonWidth = ribbon;
+    const boundary = ribbon
+      ? ribbon / 2
       : playerBoundary(world, this.playerX, this.level);
     this.offRoad = Math.abs(this.playerX) > boundary - CONFIG.offRoadMargin;
     const steering = this.offRoad
@@ -1485,6 +1512,7 @@ export class GameModel {
     enemy.flash = 0;
     enemy.steering = 0;
     enemy.branch = undefined;
+    this.enemyRibbonWidth.delete(enemy);
     this.enemyRoadPosition(enemy);
     this.spawnIndex++;
   }
