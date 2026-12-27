@@ -21,30 +21,19 @@ import { sciFiMesaGeometry, stoneGeometry } from './geometry.ts';
 
 const cyan = 0x5cecff;
 const violet = 0xb478ff;
+const ISLAND_MESAS = [0, 3, 4, 7, 8, 11, 12, 15];
+const BUILDING_MESAS = [1, 2, 5, 6, 9, 10, 13, 14, 16, 17];
 
 export class SciFiLandscape {
   readonly group = new Group();
   readonly nebula = nebulaTexture();
-  private readonly islands: {
-    group: Group;
-    side: number;
-    z: number;
-    y: number;
-    offset: number;
-  }[] = [];
-  private readonly buildings: {
-    group: Group;
-    side: number;
-    z: number;
-    y: number;
-    offset: number;
-  }[] = [];
+  private readonly islands: Group[] = [];
+  private readonly buildings: Group[] = [];
   private readonly mesas: {
     group: Group;
     crystals: Group;
     side: number;
     at: number;
-    width: number;
     offset: number;
     y: number;
   }[] = [];
@@ -119,8 +108,6 @@ export class SciFiLandscape {
     color: 0x68eaff,
     toneMapped: false,
   });
-  private lowGraphics = false;
-
   constructor() {
     this.group.name = 'sci-fi-landscape';
     this.group.visible = false;
@@ -171,7 +158,6 @@ export class SciFiLandscape {
         crystals,
         side,
         at: row * 24 + (side === 1 ? 7 : 0),
-        width,
         offset: distant ? 28 + width * 0.7 : 7 + width * 0.7,
         y: distant ? -2 + (row % 2) : -5 - (row % 3) * 1.3,
       });
@@ -195,14 +181,15 @@ export class SciFiLandscape {
       return new TubeGeometry(curve, 18, 0.065, 6, false);
     });
     for (let index = 0; index < 8; index++) {
-      const side = index % 2 === 0 ? -1 : 1;
       const island = new Group();
       island.name = `sci-fi-island-${index + 1}`;
       const rock = new Mesh(this.rock, this.rockMaterial);
+      rock.name = 'island-rock';
       rock.scale.set(3.2 + (index % 3) * 0.4, 3.5, 2.6);
       rock.position.y = -1.3;
       island.add(rock);
       const land = new Mesh(this.land, this.landMaterial);
+      land.name = 'island-land';
       land.position.y = 1.8;
       island.add(land);
       for (let tree = 0; tree < 4; tree++) {
@@ -229,21 +216,17 @@ export class SciFiLandscape {
         neon.rotation.y = -index * 0.4;
         island.add(neon);
       }
-      this.group.add(island);
-      this.islands.push({
-        group: island,
-        side,
-        z: -35 - index * 19,
-        y: 8 + (index % 3) * 5,
-        offset: 22 + (index % 3) * 8,
-      });
+      island.position.set((index % 2 === 0 ? -1 : 1) * 1.2, 4, index % 3);
+      island.rotation.y = (index % 2 === 0 ? -1 : 1) * 0.18;
+      this.mesas[ISLAND_MESAS[index]!]!.group.add(island);
+      this.islands.push(island);
     }
     for (let index = 0; index < 10; index++) {
-      const side = index % 2 === 0 ? -1 : 1;
       const building = new Group();
       building.name = `sci-fi-building-${index + 1}`;
       const height = 5 + (index % 4) * 2.5;
       const tower = new Mesh(this.tower, this.buildingMaterial);
+      tower.name = 'building-tower';
       tower.scale.y = height;
       building.add(tower);
       const crown = new Mesh(this.crown, this.buildingMaterial);
@@ -260,30 +243,29 @@ export class SciFiLandscape {
       ring.rotation.x = Math.PI / 2;
       ring.position.y = height / 2 - 0.4;
       building.add(ring);
-      this.group.add(building);
-      this.buildings.push({
-        group: building,
-        side,
-        z: -22 - index * 15,
-        y: 3 + (index % 3) * 3,
-        offset: 20 + (index % 5) * 6,
-      });
+      building.position.set(
+        ((index % 3) - 1) * 2,
+        height / 2 + 0.04,
+        (index % 2 === 0 ? -1 : 1) * 2,
+      );
+      building.rotation.y = (index % 2 === 0 ? -1 : 1) * 0.2;
+      this.mesas[BUILDING_MESAS[index]!]!.group.add(building);
+      this.buildings.push(building);
     }
   }
 
   setLowGraphics(low: boolean): void {
-    this.lowGraphics = low;
     for (const [index, item] of this.mesas.entries()) {
       item.group.visible = !low || index % 4 < 2;
       item.crystals.visible = !low;
     }
-    for (const [index, item] of this.islands.entries())
-      item.group.visible = !low || index % 2 === 0;
-    for (const [index, item] of this.buildings.entries())
-      item.group.visible = !low || index % 2 === 0;
+    for (const [index, group] of this.islands.entries())
+      group.visible = !low || index % 2 === 0;
+    for (const [index, group] of this.buildings.entries())
+      group.visible = !low || index % 2 === 0;
   }
 
-  update(distance: number, time: number, bend: number, level: number): void {
+  update(distance: number, _time: number, bend: number, level: number): void {
     if (!this.group.visible) return;
     const reference = distance - CONFIG.playerZ;
     for (const item of this.mesas) {
@@ -299,42 +281,6 @@ export class SciFiLandscape {
       );
       item.group.position.set(point.x, item.y, point.z);
       item.group.rotation.y = point.heading;
-    }
-    for (const [index, item] of this.islands.entries()) {
-      if (this.lowGraphics && index % 2 !== 0) continue;
-      const z = ((item.z + distance * 0.6) % 180) - 150;
-      const world = distance - z;
-      const point = roadPoint(
-        world,
-        reference,
-        bend,
-        level,
-        item.side * (roadWidth(world) / 2 + item.offset),
-      );
-      item.group.position.set(
-        point.x,
-        item.y + Math.sin(time * 0.65 + index) * 0.7,
-        point.z,
-      );
-      item.group.rotation.y = Math.sin(time * 0.2 + index) * 0.18;
-    }
-    for (const [index, item] of this.buildings.entries()) {
-      if (this.lowGraphics && index % 2 !== 0) continue;
-      const z = ((item.z + distance * 0.45) % 180) - 150;
-      const world = distance - z;
-      const point = roadPoint(
-        world,
-        reference,
-        bend,
-        level,
-        item.side * (roadWidth(world) / 2 + item.offset),
-      );
-      item.group.position.set(
-        point.x,
-        item.y + Math.sin(time * 0.45 + index) * 0.4,
-        point.z,
-      );
-      item.group.rotation.y = point.heading + (index % 2 === 0 ? 0.2 : -0.2);
     }
   }
 }

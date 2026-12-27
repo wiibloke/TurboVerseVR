@@ -184,7 +184,8 @@ instead of overlapping, so world changes stay stable across all levels.
   replaces the landscape with an original procedural nebula, floating buildings,
   and floating tree islands lit by vertical neon strips. Stepped alien mesas sit
   below the road on both sides, with cyan-lit cliff edges and sparse glowing
-  crystals; the gaps between them keep the nebula visible.
+  crystals; buildings and tree islands are anchored to the shelves and move
+  with them, while gaps between the shelves keep the nebula visible.
 - Wide road sections reward risky outer-lane driving with bonus points; steer
   back toward the center before the road narrows. Width changes are visual only;
   there are no widening or narrowing warning signs. The only scheduled powerups

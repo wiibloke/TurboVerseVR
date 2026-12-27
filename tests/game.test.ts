@@ -1239,6 +1239,72 @@ test('sci-fi mesas keep clear road shoulders and retain their world positions', 
   );
 });
 
+test('sci-fi buildings and tree islands stay anchored to their mesa shelves', () => {
+  const landscape = new SciFiLandscape();
+  landscape.group.visible = true;
+  const islands = Array.from({ length: 8 }, (_, index) =>
+    landscape.group.getObjectByName(`sci-fi-island-${index + 1}`)!,
+  );
+  const buildings = Array.from({ length: 10 }, (_, index) =>
+    landscape.group.getObjectByName(`sci-fi-building-${index + 1}`)!,
+  );
+  const objects = [...islands, ...buildings];
+  assert.ok(
+    objects.every((object) => object.parent?.name.startsWith('sci-fi-mesa-')),
+  );
+  assert.equal(
+    new Set(objects.map((object) => object.parent)).size,
+    objects.length,
+  );
+  for (const island of islands) {
+    const rock = island.getObjectByName('island-rock') as Mesh;
+    rock.geometry.computeBoundingBox();
+    const bottom =
+      island.position.y +
+      rock.position.y +
+      rock.geometry.boundingBox!.min.y * rock.scale.y;
+    assert.ok(bottom >= -0.5 && bottom <= 0.2);
+  }
+  for (const building of buildings) {
+    const tower = building.getObjectByName('building-tower') as Mesh;
+    const bottom = building.position.y + tower.position.y - tower.scale.y / 2;
+    assert.ok(bottom >= 0 && bottom <= 0.2);
+  }
+  const local = objects.map((object) => ({
+    position: object.position.clone(),
+    rotation: object.rotation.clone(),
+  }));
+  for (const [distance, time] of [
+    [100, 1],
+    [115, 8],
+    [180, 25],
+  ]) {
+    landscape.update(distance!, time!, 1, 1);
+    landscape.group.updateMatrixWorld(true);
+    for (const [index, object] of objects.entries()) {
+      assert.ok(object.position.equals(local[index]!.position));
+      assert.ok(object.rotation.equals(local[index]!.rotation));
+      assert.ok(
+        object
+          .getWorldPosition(new Vector3())
+          .distanceTo(object.parent!.localToWorld(object.position.clone())) <
+          0.001,
+      );
+    }
+  }
+  landscape.setLowGraphics(true);
+  const visible = objects.filter(
+    (object) => object.visible && object.parent?.visible,
+  );
+  assert.ok(visible.length >= 8 && visible.length <= 10);
+  assert.ok(visible.some((object) => object.name.includes('island')));
+  assert.ok(visible.some((object) => object.name.includes('building')));
+  landscape.setLowGraphics(false);
+  assert.ok(
+    objects.every((object) => object.visible && object.parent?.visible),
+  );
+});
+
 test('sci-fi lighting contrasts with real lighting without hiding road detail', () => {
   for (const theme of LEVEL_THEMES) {
     const real = levelLighting(theme, 'real');
