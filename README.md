@@ -88,7 +88,10 @@ and spaced ventilation fans; the sun and sky clouds are hidden inside.
 Repeated wall hits cost 8 damage points. Flyovers
 are much higher, have no railings, and falling off immediately costs 35 damage
 points; the car falls outward toward the side it leaves. The camera smoothly pans down behind the car before either feature and
-returns afterward, including in demo mode; in-car and front-bumper views keep their normal framing in tunnels. Flyover and tunnel world changes happen under their portal
+returns afterward, including in demo mode; tunnel cameras stay low until they
+clear the portals, and the top-down camera keeps its distance on narrow screens
+while zooming back out. In-car and front-bumper views keep their normal framing
+in tunnels. Flyover and tunnel world changes happen under their portal
 signs; signed junctions outside the feature still honor the selected route.
 Adjacent feature windows share a boundary
 instead of overlapping, so world changes stay stable across all levels.

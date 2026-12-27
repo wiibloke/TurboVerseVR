@@ -68,6 +68,7 @@ import {
   cameraTransitionBlend,
   cameraTopDownFraming,
   cameraTunnel,
+  cameraTunnelExitZ,
   cameraViews,
   sunPosition,
 } from './camera.ts';
@@ -668,11 +669,10 @@ export class GameView {
     const mix = this.cameraMix * this.cameraMix * (3 - 2 * this.cameraMix);
     const featureBlend = Math.max(model.featureCamera, mix);
     const framing = cameraFraming(width, height);
+    const inTunnel = tunnelCamera.active || feature?.kind === 'tunnel';
     const featureHeight =
-      track.height +
-      (tunnelCamera.active || feature?.kind === 'tunnel' ? 3.5 : 7);
-    const featureDistance =
-      tunnelCamera.active || feature?.kind === 'tunnel' ? 20 : 25;
+      track.height + (inTunnel ? CONFIG.tunnelCameraHeight : 7);
+    const featureDistance = inTunnel ? CONFIG.tunnelCameraDistance : 25;
     const playerCenter = center + model.playerOffset + model.playerX;
     const ahead = roadPoint(
       model.distance - CONFIG.playerZ + 18,
@@ -763,6 +763,12 @@ export class GameView {
         aim.z,
       );
     }
+    if (this.cameraView < 3 && tunnelCamera.active)
+      this.camera.position.z = cameraTunnelExitZ(
+        model.distance - CONFIG.playerZ,
+        model.level,
+        this.camera.position.z,
+      );
     this.applyCameraTransition(dt, this.cameraTargetLook);
     this.road.setOcclusion(
       model.distance - CONFIG.playerZ,

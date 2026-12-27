@@ -83,6 +83,9 @@ export const CONFIG = {
   tunnelWallDamage: 8,
   tunnelWallCooldown: 0.4,
   tunnelHeight: 9,
+  tunnelCameraHeight: 3.5,
+  tunnelCameraDistance: 20,
+  tunnelCameraClearance: 8,
   featureCameraLead: 200,
   featureCameraExitHold: 70,
   offRoadSteering: 0.42,
@@ -984,11 +987,20 @@ export function featureCameraBlend(
   const { start, end } = featureWindow(level, feature.zone);
   const entry = feature.zone.at - start;
   const exit = end - (feature.zone.at + feature.zone.length);
-  const hold = CONFIG.featureCameraExitHold;
+  const tunnel = feature.environment === 'real';
+  const entryOffset = tunnel
+    ? SPLIT_TRANSITION + CONFIG.tunnelCameraClearance
+    : 20;
+  const hold = tunnel
+    ? SPLIT_TRANSITION +
+      CONFIG.tunnelCameraDistance -
+      CONFIG.playerZ +
+      CONFIG.tunnelCameraClearance
+    : CONFIG.featureCameraExitHold;
   const leaving = world > feature.zone.at + feature.zone.length + hold;
   const t =
-    world < feature.zone.at - 20
-      ? (world - start) / Math.max(1, entry - 20)
+    world < feature.zone.at - entryOffset
+      ? (world - start) / Math.max(1, entry - entryOffset)
       : leaving
         ? (end - world) / Math.max(1, exit - hold)
         : 1;

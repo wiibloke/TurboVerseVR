@@ -1,6 +1,7 @@
 import {
   CONFIG,
   RACE_DISTANCE,
+  SPLIT_TRANSITION,
   roadCenter,
   splitProfile,
   splitRibbonGeometry,
@@ -82,6 +83,21 @@ export function cameraTunnel(
     active,
     blend: active ? featureCameraBlend(world, level, 'real') : 0,
   };
+}
+
+export function cameraTunnelExitZ(
+  world: number,
+  level: number,
+  z: number,
+): number {
+  const feature = scheduledFeature(world, level);
+  if (feature?.environment !== 'real') return z;
+  const exit = feature.zone.at + feature.zone.length + SPLIT_TRANSITION;
+  if (world < exit) return z;
+  // Keep the camera clear of the portal while its height eases back out.
+  const clearance =
+    CONFIG.playerZ + world - exit - CONFIG.tunnelCameraClearance;
+  return Math.max(CONFIG.tunnelCameraDistance, Math.min(z, clearance));
 }
 
 export function cameraTracking(

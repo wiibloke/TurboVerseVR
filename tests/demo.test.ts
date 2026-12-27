@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CONFIG, featureWindow, splitSchedule } from '../src/config/game.ts';
+import {
+  CONFIG,
+  featureWindow,
+  SPLIT_TRANSITION,
+  splitProfile,
+  splitSchedule,
+} from '../src/config/game.ts';
 import {
   nextCameraView,
   CAMERA_VIEWS,
+  cameraFraming,
   cameraRearBlend,
   cameraTransitionBlend,
   cameraViews,
@@ -11,6 +18,7 @@ import {
   cameraTopDownFraming,
   cameraRearLookZ,
   cameraTunnel,
+  cameraTunnelExitZ,
 } from '../src/core/camera.ts';
 import {
   DEMO_IDLE_SECONDS,
@@ -71,10 +79,17 @@ test('tunnel camera zoom applies in demo and returns smoothly for rear views', (
   const window = featureWindow(8, zone);
   assert.equal(cameraTunnel(0, 8).active, false);
   assert.equal(cameraTunnel(window.start, 8).blend, 0);
-  assert.ok(cameraTunnel(zone.at - 80, 8).blend > 0);
+  assert.equal(
+    cameraTunnel(zone.at - SPLIT_TRANSITION - CONFIG.tunnelCameraClearance, 8)
+      .blend,
+    1,
+  );
+  assert.equal(cameraTunnel(zone.at - 80, 8).blend, 1);
   assert.equal(cameraTunnel(zone.at, 8).blend, 1);
   assert.equal(cameraTunnel(zone.at + zone.length, 8).blend, 1);
   assert.ok(cameraTunnel(zone.at + zone.length + 100, 8).blend > 0.9);
+  assert.equal(cameraTunnel(zone.at + zone.length + 130, 8).blend, 1);
+  assert.ok(cameraTunnel(zone.at + zone.length + 150, 8).blend < 1);
   assert.equal(cameraTunnel(window.end, 8).blend, 0);
   assert.equal(cameraTunnel(window.end + 1, 8).active, false);
   assert.equal(cameraTunnel(zone.at, 8).active, true);
@@ -89,6 +104,68 @@ test('tunnel camera zoom applies in demo and returns smoothly for rear views', (
       .slice(0, 3)
       .every((view) => cameraRearBlend(view) <= 1),
   );
+});
+
+test('demo and gameplay cameras clear tunnel portals before zooming out at any screen width', () => {
+  const level = 8;
+  const zone = splitSchedule(level)[0]!;
+  const entrance = zone.at - SPLIT_TRANSITION;
+  const exit = zone.at + zone.length + SPLIT_TRANSITION;
+  const game = new GameModel(() => 0.5);
+  game.startLevel(level);
+  for (const demo of [false, true]) {
+    game.demo = demo;
+    for (const [width, height] of [
+      [1024, 768],
+      [768, 1024],
+      [390, 844],
+      [320, 900],
+    ]) {
+      const framing = cameraFraming(width!, height!);
+      const topDown = cameraTopDownFraming(width!, height!);
+      for (const view of [0, 1, 2] as const) {
+        for (let world = entrance - 120; world <= exit + 120; world += 2) {
+          game.distance = world + CONFIG.playerZ;
+          const tunnel = cameraTunnel(world, level);
+          assert.equal(game.featureCamera, tunnel.blend);
+          const rear = cameraRearBlend(view);
+          const mix = rear * rear * (3 - 2 * rear);
+          const featureBlend = Math.max(game.featureCamera, mix);
+          const heightAt = splitProfile(world, level, 1, 'real').height;
+          const featureY = heightAt + CONFIG.tunnelCameraHeight;
+          const featureZ = CONFIG.tunnelCameraDistance;
+          let y = framing.y + (featureY - framing.y) * featureBlend;
+          let z = framing.z + (featureZ - framing.z) * featureBlend;
+          if (view === 0) {
+            y = topDown.y + (y - topDown.y) * tunnel.blend;
+            z = topDown.z + (z - topDown.z) * tunnel.blend;
+          }
+          if (tunnel.active) z = cameraTunnelExitZ(world, level, z);
+          const cameraWorld = world - (z - CONFIG.playerZ);
+          if (cameraWorld >= entrance - 2 && cameraWorld <= exit + 2) {
+            const cameraTrack = splitProfile(cameraWorld, level, 1, 'real');
+            assert.ok(
+              y < cameraTrack.height + CONFIG.tunnelHeight - 1,
+              `view ${view}, ${width}x${height}, player ${world}, camera ${cameraWorld}: ${y}`,
+            );
+          }
+          if (view === 0 && world === exit + 20) {
+            assert.equal(z, CONFIG.tunnelCameraDistance);
+            assert.equal(y, CONFIG.tunnelCameraHeight);
+          }
+          if (view === 0 && world === exit + 90) {
+            assert.equal(z, topDown.z);
+            assert.equal(y, topDown.y);
+          }
+        }
+      }
+    }
+  }
+  assert.equal(cameraTunnelExitZ(exit + 20, level, 68), 20);
+  assert.equal(cameraTunnelExitZ(exit + 35, level, 68), 35);
+  assert.equal(cameraTunnelExitZ(exit + 80, level, 68), 68);
+  assert.equal(cameraTunnelExitZ(exit + 25, level, 18), 20);
+  assert.equal(cameraTunnelExitZ(exit + 25, 1, 68), 68);
 });
 
 test('demo starts only after thirty idle seconds on the unobstructed main screen', () => {
