@@ -4125,3 +4125,33 @@ test('narrow cameras zoom out enough to retain both shoulders and the driver', (
 test('QAOP maps Q to accelerate, A to brake, O to left and P to right', () => {
   assert.deepEqual(keyboardKeys('qaop'), ['KeyO', 'KeyP', 'KeyQ', 'KeyA']);
 });
+
+test('wrapped split exits keep the car visually in place and tunnel cameras hold before easing out', () => {
+  const game = new GameModel(() => 0.5);
+  game.startLevel(5);
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  game.turboNext = Infinity;
+  const zone = splitSchedule(5)[0]!;
+  game.distance = zone.at - 300 + CONFIG.playerZ;
+  let previous = 0;
+  let largest = 0;
+  while (game.distance - CONFIG.playerZ < zone.at + zone.length + 300) {
+    game.step(1 / 60, {
+      ...emptyControls(),
+      accelerate: true,
+      left: game.playerX > -1.7,
+    });
+    const x = game.playerX + game.playerOffset;
+    if (previous) largest = Math.max(largest, Math.abs(x - previous));
+    previous = x;
+  }
+  assert.ok(largest < 0.4);
+  const tunnel = splitSchedule(8)[0]!;
+  const end = tunnel.at + tunnel.length;
+  assert.equal(
+    featureCameraBlend(end + CONFIG.featureCameraExitHold, 8, 'real'),
+    1,
+  );
+  assert.ok(featureCameraBlend(end + 100, 8, 'real') > 0.9);
+});
