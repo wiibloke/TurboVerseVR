@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Vector3 } from 'three';
 import { CONFIG, RACE_DISTANCE, splitSchedule } from '../src/config/game.ts';
 import { emptyControls, GameModel } from '../src/game/model.ts';
+import { alignCarHeadlights, createCar } from '../src/player/car.ts';
 import {
   SPACE,
   SPACE_SEQUENCES,
@@ -29,6 +31,25 @@ import { getHazard } from '../src/ui/hazard.ts';
 import { trackPosition } from '../src/config/tracks.ts';
 import { trackScene } from '../src/ui/tracks.ts';
 import { spaceBonusBanner, spaceShipIcon } from '../src/ui/space-icon.ts';
+
+test('player headlights stay straight ahead throughout space launch and battle', () => {
+  const car = createCar();
+  car.headlights.rotation.y = 0.6;
+  for (const [pitch, yaw, roll] of [
+    [-Math.PI / 2, 0.4, 0.1],
+    [-0.8, 0.2, 0.05],
+    [0, 0, 0],
+    [0, 0, 0.15],
+  ]) {
+    car.group.rotation.set(pitch!, yaw!, roll!);
+    alignCarHeadlights(car);
+    car.group.updateMatrixWorld(true);
+    const direction = car.headlights.getWorldDirection(new Vector3()).negate();
+    assert.ok(Math.abs(direction.x) < 0.001);
+    assert.ok(Math.abs(direction.y) < 0.001);
+    assert.ok(Math.abs(direction.z + 1) < 0.001);
+  }
+});
 
 test('only every fourth level has a ramp on its sci-fi flyover', () => {
   for (let level = 1; level <= 20; level++) {

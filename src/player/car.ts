@@ -635,5 +635,5 @@ export function setCarLighting(
 }
 
 export function alignCarHeadlights(car: Car): void {
-  car.headlights.rotation.y = -car.group.rotation.y;
+  car.headlights.quaternion.copy(car.group.quaternion).invert();
 }

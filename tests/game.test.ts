@@ -1218,7 +1218,7 @@ test('sci-fi mesas keep clear road shoulders and retain their world positions', 
       Math.hypot(mesa.position.x - center.x, mesa.position.z - center.z) >
         roadWidth(world) / 2 + 6,
     );
-    assert.ok(mesa.position.y < 0);
+    assert.ok(mesa.position.y >= 0 && mesa.position.y <= 2.5);
     assert.ok(mesa.position.z >= -205 && mesa.position.z <= 40);
   }
   const positions = mesas.map((mesa) => mesa.position.clone());
@@ -1236,6 +1236,68 @@ test('sci-fi mesas keep clear road shoulders and retain their world positions', 
   assert.ok(mesas.every((mesa) => mesa.visible));
   assert.ok(
     mesas.every((mesa) => mesa.getObjectByName('mesa-crystals')?.visible),
+  );
+});
+
+test('sci-fi shelves and roadside neon follow the selected track elevation', () => {
+  const landscape = new SciFiLandscape();
+  landscape.group.visible = true;
+  const road = new Road();
+  road.setEnvironment('sci-fi');
+  const zone = splitSchedule(8)[1]!;
+  const reference = zone.at + zone.length / 2;
+  landscape.update(reference + CONFIG.playerZ, 1, 1, 8);
+  road.update(reference + CONFIG.playerZ, [], 1, [], 0, [], 8);
+  for (let index = 0; index < 20; index++) {
+    const mesa = landscape.group.getObjectByName(`sci-fi-mesa-${index + 1}`)!;
+    const row = Math.floor(index / 2);
+    const side = index % 2 === 0 ? -1 : 1;
+    const at = row * 24 + (side === 1 ? 7 : 0);
+    const relative = ((((at - reference + 30) % 240) + 240) % 240) - 30;
+    const track = splitProfile(reference + relative, 8, 1, 'sci-fi');
+    const offset = mesa.position.y - track.height;
+    assert.ok(offset >= 0 && offset <= 2.5);
+  }
+  const neon = road.group.children.filter(
+    (object) =>
+      object.name.startsWith('road-scenery-') &&
+      object.visible &&
+      object.getObjectByName('neon-scenery')?.visible,
+  );
+  assert.ok(neon.length > 0);
+  for (const object of neon) {
+    const world = object.userData.world as number;
+    assert.equal(
+      object.position.y,
+      splitProfile(world, 8, 1, 'sci-fi').height + 0.6,
+    );
+  }
+  const wrapped = splitSchedule(6)[0]!;
+  const wrappedWorld = wrapped.at + wrapped.length / 2;
+  landscape.update(wrappedWorld + CONFIG.playerZ, 1, 1, 6, -1);
+  road.update(
+    wrappedWorld + CONFIG.playerZ,
+    [],
+    1,
+    [],
+    0,
+    [],
+    6,
+    0,
+    undefined,
+    -1,
+  );
+  const mesa = landscape.group.getObjectByName('sci-fi-mesa-1')!;
+  const relative = ((((0 - wrappedWorld + 30) % 240) + 240) % 240) - 30;
+  assert.equal(
+    mesa.position.y,
+    splitProfile(wrappedWorld + relative, 6, -1, 'sci-fi').height,
+  );
+  const roadside = road.group.getObjectByName('road-scenery-0-left')!;
+  assert.equal(
+    roadside.position.y,
+    splitProfile(roadside.userData.world as number, 6, -1, 'sci-fi').height +
+      0.6,
   );
 });
 
@@ -1798,7 +1860,7 @@ test('headlights stay straight ahead across corners and steering changes', () =>
   const car = createCar();
   car.group.rotation.y = 0.6;
   alignCarHeadlights(car);
-  assert.equal(car.headlights.rotation.y, -car.group.rotation.y);
+  assert.ok(Math.abs(car.headlights.rotation.y + car.group.rotation.y) < 0.001);
 });
 
 test('terrain hills are radial mounds without flat square surfaces over the road', () => {

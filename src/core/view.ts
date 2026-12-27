@@ -553,6 +553,7 @@ export class GameView {
         this.player.group.rotation.set(0, 0, 0);
         this.player.group.scale.setScalar(1.05);
       }
+      alignCarHeadlights(this.player);
       this.player.body.emissive.setHex(model.space.hitFlash > 0 ? 0xff526d : 0);
       this.player.body.emissiveIntensity = model.space.hitFlash > 0 ? 0.8 : 0;
       for (const [index, enemy] of model.space.enemies.entries()) {
@@ -634,12 +635,14 @@ export class GameView {
       model.level,
       model.playerX,
       model.featureExitEnvironment,
+      model.splitBranch,
     );
     this.sciFi.update(
       model.distance,
       model.realElapsed,
       model.levelConfig.bend,
       model.level,
+      model.splitBranch,
     );
     const center = roadCenter(
       model.distance - CONFIG.playerZ,

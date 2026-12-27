@@ -15,7 +15,7 @@ import {
   TubeGeometry,
   Vector3,
 } from 'three';
-import { CONFIG, roadPoint, roadWidth } from '../config/game.ts';
+import { CONFIG, roadPoint, roadWidth, splitProfile } from '../config/game.ts';
 import { nebulaTexture } from './textures.ts';
 import { sciFiMesaGeometry, stoneGeometry } from './geometry.ts';
 
@@ -159,7 +159,7 @@ export class SciFiLandscape {
         side,
         at: row * 24 + (side === 1 ? 7 : 0),
         offset: distant ? 28 + width * 0.7 : 7 + width * 0.7,
-        y: distant ? -2 + (row % 2) : -5 - (row % 3) * 1.3,
+        y: distant ? 1.5 + (row % 2) : (row % 3) * 0.75,
       });
     }
     const strips = Array.from({ length: 4 }, (_, strip) => {
@@ -265,7 +265,13 @@ export class SciFiLandscape {
       group.visible = !low || index % 2 === 0;
   }
 
-  update(distance: number, _time: number, bend: number, level: number): void {
+  update(
+    distance: number,
+    _time: number,
+    bend: number,
+    level: number,
+    branch = 1,
+  ): void {
     if (!this.group.visible) return;
     const reference = distance - CONFIG.playerZ;
     for (const item of this.mesas) {
@@ -279,7 +285,8 @@ export class SciFiLandscape {
         level,
         item.side * (roadWidth(world) / 2 + item.offset),
       );
-      item.group.position.set(point.x, item.y, point.z);
+      const track = splitProfile(world, level, branch, 'sci-fi');
+      item.group.position.set(point.x, track.height + item.y, point.z);
       item.group.rotation.y = point.heading;
     }
   }

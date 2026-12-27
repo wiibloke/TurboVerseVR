@@ -2255,6 +2255,7 @@ export class Road {
     level = 1,
     playerX = 0,
     featureExit?: Environment,
+    branch = 1,
   ): void {
     if (this.level !== level) {
       this.level = level;
@@ -2971,7 +2972,11 @@ export class Road {
         (!this.lowGraphics || index % 2 === 0) &&
         (this.environment === 'real' || item.z % 27.5 === 0) &&
         roadsideClear(world, item.side, level, obstacles, jumps);
-      item.mesh.position.set(location.x, groundAt(world), location.z);
+      const height =
+        this.environment === 'sci-fi'
+          ? splitProfile(world, level, branch, 'sci-fi').height + 0.6
+          : groundAt(world);
+      item.mesh.position.set(location.x, height, location.z);
       item.mesh.rotation.y = location.heading;
       const size =
         item.variant === 0
