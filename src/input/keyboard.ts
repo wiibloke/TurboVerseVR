@@ -22,6 +22,7 @@ export class Keyboard {
   readonly controls = emptyControls();
   layout: Layout = 'arrows';
   enabled = true;
+  onCamera: (() => void) | undefined;
   private readonly down = new Set<string>();
 
   constructor() {
@@ -45,6 +46,11 @@ export class Keyboard {
 
   private keydown = (event: KeyboardEvent): void => {
     if (!this.enabled) return;
+    if (event.code === 'KeyC' && !event.repeat) {
+      event.preventDefault();
+      this.onCamera?.();
+      return;
+    }
     if (this.isControl(event.code)) {
       event.preventDefault();
       this.down.add(event.code);

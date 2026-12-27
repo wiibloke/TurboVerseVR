@@ -7,6 +7,8 @@ import {
 } from '../config/game.ts';
 import { trackDirection } from '../config/tracks.ts';
 
+export type CameraView = 0 | 1 | 2;
+
 export function cameraFraming(
   width: number,
   height: number,

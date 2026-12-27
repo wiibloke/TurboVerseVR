@@ -43,7 +43,12 @@ import {
 import { VisualEffects } from '../effects/visuals.ts';
 import { headlightPoint, RoadHeadlights } from '../effects/headlights.ts';
 import { renderQuality, type QualitySetting } from './quality.ts';
-import { cameraFraming, cameraTracking, sunPosition } from './camera.ts';
+import {
+  cameraFraming,
+  type CameraView,
+  cameraTracking,
+  sunPosition,
+} from './camera.ts';
 import { headlightStrength, levelLighting } from './lighting.ts';
 import {
   cloudTexture,
@@ -66,6 +71,8 @@ export class GameView {
     return createCar((index % 3) + 1, colors[index % 3] ?? 0x577dff);
   });
   environment: Environment = 'real';
+  cameraView: CameraView = 0;
+  private cameraMix = 0;
   private level = 0;
   private theme: LevelTheme = LEVEL_THEMES[0];
   private lighting = levelLighting(this.theme);
@@ -233,7 +240,16 @@ export class GameView {
     if (transition) this.effects.switchWorld(environment, reducedMotion);
   }
 
+  cycleCameraView(): CameraView {
+    this.cameraView = ((this.cameraView + 1) % 3) as CameraView;
+    return this.cameraView;
+  }
+
   update(model: GameModel, dt: number): void {
+    const target = this.cameraView / 2;
+    const step = Math.min(1, Math.max(0, dt) * 3);
+    this.cameraMix += (target - this.cameraMix) * step;
+    if (Math.abs(target - this.cameraMix) < 0.002) this.cameraMix = target;
     const width = this.viewport.clientWidth;
     const height = this.viewport.clientHeight;
     if (
@@ -296,7 +312,8 @@ export class GameView {
       model.environment,
     );
     const feature = model.roadFeature;
-    const featureBlend = model.featureCamera;
+    const mix = this.cameraMix * this.cameraMix * (3 - 2 * this.cameraMix);
+    const featureBlend = Math.max(model.featureCamera, mix);
     const framing = cameraFraming(width, height);
     const featureHeight = track.height + (feature?.kind === 'tunnel' ? 3.5 : 7);
     const featureDistance = feature?.kind === 'tunnel' ? 20 : 25;

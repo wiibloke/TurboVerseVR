@@ -35,7 +35,6 @@ import {
   splitClearance,
   featureKind,
   featureWorld,
-  featureCameraBlend,
   groundHeight,
   mainRoadBlend,
   shoreProfile,
@@ -481,6 +480,95 @@ function updateTunnelRibbon(
   if (mesh.frustumCulled) mesh.geometry.computeBoundingSphere();
 }
 
+const HILL_ROWS = 40;
+const HILL_COLUMNS = 12;
+const HILL_CAP_VERTICES = 28;
+const HILL_SPREAD = 15;
+const HILL_CROWN = 3.6;
+
+function tunnelHillGeometry(): BufferGeometry {
+  const body = (HILL_ROWS + 1) * HILL_COLUMNS;
+  const total = body + HILL_CAP_VERTICES * 2;
+  const indices: number[] = [];
+  for (let row = 0; row < HILL_ROWS; row++)
+    for (let column = 0; column < HILL_COLUMNS - 1; column++) {
+      const a = row * HILL_COLUMNS + column;
+      const b = a + HILL_COLUMNS;
+      indices.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+  for (let cap = 0; cap < 2; cap++) {
+    const first = body + cap * HILL_CAP_VERTICES;
+    for (let pair = 0; pair < 11; pair++) {
+      if (pair === 5) continue;
+      const a = first + pair * 2;
+      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    const top = first + 24;
+    indices.push(top, top + 1, top + 2, top + 1, top + 3, top + 2);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(total * 3, 3));
+  geometry.setAttribute('normal', new Float32BufferAttribute(total * 3, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(total * 2, 2));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+function updateTunnelHill(
+  mesh: Mesh,
+  at: number,
+  length: number,
+  level: number,
+  bend: number,
+  side: number,
+  width: number,
+  reference: number,
+): void {
+  const positions = mesh.geometry.getAttribute('position');
+  const uv = mesh.geometry.getAttribute('uv');
+  const origin = roadPoint(at, reference, bend, level);
+  const body = (HILL_ROWS + 1) * HILL_COLUMNS;
+  for (let row = 0; row <= HILL_ROWS; row++) {
+    const world = at + (row / HILL_ROWS) * length;
+    const track = splitProfile(world, level, side, 'real');
+    const branch = splitRibbonGeometry(world, level, side, width);
+    const half = branch.width / 2;
+    const base = groundHeight(world, level) - 0.5;
+    const roof = track.height + CONFIG.tunnelHeight;
+    const crest = roof + HILL_CROWN + Math.sin(world * 0.045) * 1;
+    const cap = row === 0 ? 0 : row === HILL_ROWS ? 1 : -1;
+    const capOffset = body + cap * HILL_CAP_VERTICES;
+    for (let column = 0; column < HILL_COLUMNS; column++) {
+      const left = column < HILL_COLUMNS / 2;
+      const t = (left ? HILL_COLUMNS / 2 - 1 - column : column - 6) / 5;
+      const x = (left ? -1 : 1) * (half + HILL_SPREAD * t);
+      const y = base + (crest - base) * (1 - t * t);
+      const point = roadPoint(world, reference, bend, level, branch.offset + x);
+      const px = point.x - origin.x;
+      const u = (x + 20) / 8;
+      const vertex = row * HILL_COLUMNS + column;
+      positions.setXYZ(vertex, px, y, point.z);
+      uv.setXY(vertex, u, world / 8);
+      if (cap < 0) continue;
+      const slot = capOffset + column * 2;
+      positions.setXYZ(slot, px, y, point.z);
+      positions.setXYZ(slot + 1, px, base, point.z);
+      uv.setXY(slot, u, y / 8);
+      uv.setXY(slot + 1, u, base / 8);
+      if (t === 0) {
+        const top = capOffset + 24 + (left ? 0 : 1);
+        positions.setXYZ(top, px, y, point.z);
+        positions.setXYZ(top + 2, px, roof, point.z);
+        uv.setXY(top, u, y / 8);
+        uv.setXY(top + 2, u, roof / 8);
+      }
+    }
+  }
+  positions.needsUpdate = true;
+  uv.needsUpdate = true;
+  mesh.geometry.computeVertexNormals();
+}
+
 function sign(text: string, color: number): Mesh {
   let map: CanvasTexture | undefined;
   if (typeof document !== 'undefined') {
@@ -900,6 +988,8 @@ export class Road {
     tunnelLights: Mesh[];
     tunnelFans: { group: Group; rotor: Group }[];
     tunnelRoof: Mesh;
+    tunnelHill: Mesh;
+    tunnelPortals: Group[];
   }[] = [];
   private readonly tunnelStone = tunnelStoneTexture();
   private readonly tunnelWallMaterial = new MeshStandardMaterial({
@@ -917,9 +1007,12 @@ export class Road {
     bumpScale: 0.12,
     roughness: 0.9,
     side: DoubleSide,
-    transparent: true,
-    opacity: 0.15,
-    depthWrite: false,
+  });
+  private readonly tunnelHillMaterial = new MeshStandardMaterial({
+    color: 0x4f8f4a,
+    roughness: 1,
+    bumpScale: 0.08,
+    side: DoubleSide,
   });
   private readonly tunnelLightMaterial = new MeshBasicMaterial({
     color: 0xffd27d,
@@ -1482,6 +1575,25 @@ export class Road {
       tunnelRoof.name = 'tunnel-roof';
       tunnelRoof.frustumCulled = false;
       tunnel.add(tunnelRoof);
+      const tunnelHill = new Mesh(
+        tunnelHillGeometry(),
+        this.tunnelHillMaterial,
+      );
+      tunnelHill.name = 'tunnel-hill';
+      tunnelHill.frustumCulled = false;
+      tunnel.add(tunnelHill);
+      const tunnelPortals = [0, 1].map((end) => {
+        const portal = new Group();
+        portal.name = `tunnel-portal-${end === 0 ? 'entrance' : 'exit'}`;
+        for (let kind = 0; kind < 4; kind++) {
+          const part = new Mesh(this.box, this.tunnelWallMaterial);
+          part.name = `portal-part-${kind}`;
+          part.frustumCulled = false;
+          portal.add(part);
+        }
+        tunnel.add(portal);
+        return portal;
+      });
       tunnel.visible = false;
       group.add(road, ...edges, ...lanes, tunnel);
       group.visible = false;
@@ -1498,6 +1610,8 @@ export class Road {
         tunnelLights,
         tunnelFans,
         tunnelRoof,
+        tunnelHill,
+        tunnelPortals,
       });
     }
     this.dashInstances = new InstancedMesh(
@@ -2002,6 +2116,10 @@ export class Road {
     this.hillMaterial.bumpMap = terrain.hill;
     this.groundMaterial.color.setHex(this.theme.ground).multiplyScalar(0.9);
     this.hillMaterial.color.setHex(this.theme.hill).multiplyScalar(0.8);
+    this.tunnelHillMaterial.map = terrain.ground;
+    this.tunnelHillMaterial.bumpMap = terrain.ground;
+    this.tunnelHillMaterial.color.setHex(this.theme.ground).multiplyScalar(0.9);
+    this.tunnelHillMaterial.needsUpdate = true;
     this.treeMaterial.color.setHex(this.theme.tree).multiplyScalar(0.75);
     this.nearGreen[0]!.color.setHex(this.theme.tree).multiplyScalar(0.7);
     this.nearGreen[1]!.color.setHex(this.theme.tree).multiplyScalar(0.55);
@@ -2068,8 +2186,6 @@ export class Road {
     this.waterMap.offset.y = distance / 140;
     const sceneryStart = distance - 28;
     const playerWorld = distance - CONFIG.playerZ;
-    this.tunnelRoofMaterial.opacity =
-      0.15 + featureCameraBlend(playerWorld, level, this.environment) * 0.65;
     const groundAt = (world: number) => groundHeight(world, level) + 0.12;
     const point = (world: number, offset = 0) =>
       roadPoint(world, playerWorld, bend, level, offset);
@@ -2563,6 +2679,40 @@ export class Road {
           CONFIG.tunnelHeight,
           CONFIG.tunnelHeight,
         );
+        updateTunnelHill(
+          item.tunnelHill,
+          start,
+          length,
+          level,
+          bend,
+          side,
+          width,
+          playerWorld,
+        );
+        for (const [portalIndex, portal] of item.tunnelPortals.entries()) {
+          const world = portalIndex === 0 ? start : start + length;
+          const track = splitProfile(world, level, side, 'real');
+          const half = splitRibbonGeometry(world, level, side, width).width / 2;
+          const location = point(world);
+          const h = CONFIG.tunnelHeight;
+          portal.position.set(
+            location.x - center(start),
+            track.height,
+            location.z,
+          );
+          portal.rotation.y = location.heading;
+          const layout = [
+            { x: -(half + 0.9), y: (h + 1.8) / 2, w: 1.8, h: h + 1.8, d: 1.4 },
+            { x: half + 0.9, y: (h + 1.8) / 2, w: 1.8, h: h + 1.8, d: 1.4 },
+            { x: 0, y: h + 0.9, w: half * 2 + 3.6, h: 1.8, d: 1.4 },
+            { x: 0, y: h + 2.1, w: half * 2 + 5.2, h: 0.7, d: 2 },
+          ];
+          for (const [partIndex, part] of portal.children.entries()) {
+            const box = layout[partIndex]!;
+            part.position.set(box.x, box.y, 0);
+            part.scale.set(box.w, box.h, box.d);
+          }
+        }
       }
     }
     for (const strip of this.strips) {
