@@ -6,11 +6,17 @@ import {
   Mesh,
   MeshBasicMaterial,
 } from 'three';
-import { CONFIG, roadCenter, splitProfile } from '../config/game.ts';
+import {
+  CONFIG,
+  roadCenter,
+  splitProfile,
+  splitRibbonGeometry,
+} from '../config/game.ts';
 import type { GameModel } from '../game/model.ts';
+import { spaceRampHeight } from '../game/space.ts';
 import { headlightTexture } from '../environment/textures.ts';
 
-const SEGMENTS = 24;
+const SEGMENTS = 48;
 
 export function headlightPoint(
   model: GameModel,
@@ -56,6 +62,9 @@ export class RoadHeadlights {
     opacity: 0,
     blending: AdditiveBlending,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
     toneMapped: false,
     fog: false,
   });
@@ -83,12 +92,27 @@ export class RoadHeadlights {
     const reference = model.distance - CONFIG.playerZ;
     const origin = headlightPoint(model);
     this.group.position.x = origin.x;
-    const length = 22 + strength * 12;
+    const tunnel = model.roadFeature?.kind === 'tunnel';
+    const length = tunnel ? 80 : 22 + strength * 16;
+    const current = splitProfile(
+      reference,
+      model.level,
+      model.splitBranch,
+      model.environment,
+    );
+    const currentOffset = current.active
+      ? splitRibbonGeometry(
+          reference,
+          model.level,
+          model.splitBranch,
+          current.lanes * 4,
+        ).offset
+      : 0;
     for (const { mesh, side } of this.beams) {
       const positions = mesh.geometry.getAttribute('position');
       for (let index = 0; index <= SEGMENTS; index++) {
         const t = index / SEGMENTS;
-        const forward = 0.3 + t * length;
+        const forward = 6 + t * length;
         const world = reference + 1.5 + forward;
         const track = splitProfile(
           world,
@@ -96,8 +120,16 @@ export class RoadHeadlights {
           model.splitBranch,
           model.environment,
         );
-        const center = side * 0.72;
-        const width = 0.75 + t * 3.1;
+        const branchOffset = track.active
+          ? splitRibbonGeometry(
+              world,
+              model.level,
+              model.splitBranch,
+              track.lanes * 4,
+            ).offset - currentOffset
+          : -currentOffset;
+        const center = branchOffset + side * (1.5 + t * 2.8);
+        const width = 2.8 + t * 4.6;
         const jump = model.levelJumps.find(
           (item) =>
             world >= item.at - CONFIG.jumpRampLength && world <= item.at,
@@ -112,7 +144,13 @@ export class RoadHeadlights {
             ) *
               0.28
           : 0;
-        const height = track.height + Math.max(0.08, ramp + 0.08);
+        const rampHeight = model.spaceRamp
+          ? spaceRampHeight(world, model.spaceRamp.at)
+          : 0;
+        const height =
+          track.height +
+          rampHeight +
+          Math.max(track.active ? 0.12 : 0.08, ramp + 0.08);
         const z = origin.z - forward;
         positions.setXYZ(index * 2, center - width / 2, height, z);
         positions.setXYZ(index * 2 + 1, center + width / 2, height, z);

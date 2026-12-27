@@ -17,7 +17,7 @@ export type CameraView = 0 | 1 | 2;
 export const CAMERA_VIEWS = [
   'TOP DOWN',
   'CLOSE BEHIND',
-  'FRONT BUMPER',
+  'STEERING WHEEL',
 ] as const;
 
 export function cameraViews(low = false): readonly CameraView[] {
@@ -62,12 +62,12 @@ export function cameraTopDownFraming(width: number, height: number) {
   };
 }
 
-export function cameraFrontFraming() {
+export function cameraWheelFraming() {
   return {
-    y: 1.1 * 1.25,
-    lookY: 1.25,
-    z: CONFIG.playerZ - 2.05,
-    fov: 76,
+    y: 1.3,
+    lookY: 1.1,
+    z: CONFIG.playerZ,
+    fov: 72,
   };
 }
 

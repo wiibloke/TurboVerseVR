@@ -127,7 +127,127 @@
             >
           </div>
         </div>
-        <div id="viewport" role="img" aria-label="Racing road"></div>
+        <div id="viewport" role="img" aria-label="Racing road">
+          <svg id="cockpit" viewBox="0 0 800 240" aria-hidden="true">
+            <defs>
+              <linearGradient id="speed-danger" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#ff9b36" />
+                <stop offset="1" stop-color="#ff355d" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M0 240V185Q60 155 130 175L220 188H580L670 175Q740 155 800 185V240Z"
+              fill="#0a1426"
+              stroke="#315675"
+              stroke-width="4"
+            />
+            <path
+              d="M0 217Q80 187 150 205L230 218H570L650 205Q720 187 800 217"
+              fill="none"
+              stroke="#75eaff"
+              stroke-width="3"
+              opacity=".7"
+            />
+            <g transform="translate(165 172)">
+              <circle r="59" fill="#071326" stroke="#315675" stroke-width="4" />
+              <path
+                d="M0 0V-55A55 55 0 0 1 48 28Z"
+                fill="url(#speed-danger)"
+                opacity=".3"
+              />
+              <path
+                d="M-48 28A55 55 0 0 1 0-55"
+                fill="none"
+                stroke="#75eaff"
+                stroke-width="3"
+              />
+              <path
+                d="M0-55A55 55 0 0 1 48 28"
+                fill="none"
+                stroke="url(#speed-danger)"
+                stroke-width="4"
+              />
+              <g
+                fill="#e8fbff"
+                font-size="10"
+                font-weight="800"
+                text-anchor="middle"
+              >
+                <text x="-34" y="22">0</text>
+                <text x="-39" y="4">2</text>
+                <text x="-33" y="-17">4</text>
+                <text x="-19" y="-32">6</text>
+                <text x="0" y="-39">8</text>
+                <text x="19" y="-32">10</text>
+                <text x="33" y="-17">12</text>
+                <text x="39" y="4">14</text>
+                <text x="34" y="22">16</text>
+              </g>
+              <g id="cockpit-needle">
+                <path
+                  d="M0 8V-40"
+                  fill="none"
+                  stroke="#ff9b36"
+                  stroke-width="4"
+                  stroke-linecap="round"
+                />
+              </g>
+              <circle r="5" fill="#ffcf73" />
+              <text
+                id="cockpit-speed"
+                x="0"
+                y="25"
+                text-anchor="middle"
+                fill="#fff0a1"
+                font-size="21"
+                font-weight="900"
+              >
+                ×0
+              </text>
+              <text
+                x="0"
+                y="41"
+                text-anchor="middle"
+                fill="#9cefff"
+                font-size="10"
+                font-weight="800"
+              >
+                SPEED
+              </text>
+            </g>
+            <g transform="translate(400 174)">
+              <g id="cockpit-wheel">
+                <circle
+                  r="65"
+                  fill="#071326"
+                  stroke="#152b45"
+                  stroke-width="15"
+                />
+                <circle r="65" fill="none" stroke="#7c9cb8" stroke-width="4" />
+                <circle r="52" fill="none" stroke="#355778" stroke-width="3" />
+                <path
+                  d="M-58-5-17 2M58-5 17 2M0 14v48"
+                  stroke="#7898b5"
+                  stroke-width="12"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M-58-5-17 2M58-5 17 2M0 14v48"
+                  stroke="#152b45"
+                  stroke-width="6"
+                  stroke-linecap="round"
+                />
+                <circle
+                  r="18"
+                  fill="#163b5d"
+                  stroke="#7ceaff"
+                  stroke-width="3"
+                />
+                <path d="M-6 0 0-6 6 0 0 6Z" fill="#a8f8ff" />
+              </g>
+            </g>
+          </svg>
+        </div>
         <div
           id="hazard"
           role="status"
@@ -463,7 +583,6 @@
               <span style="--legend-color: #68eaff">SPLIT</span>
               <span style="--legend-color: #ffd27d">TUNNEL</span>
               <span style="--legend-color: #72eaff">FLYOVER</span>
-              <span style="--legend-color: #ff9b36">TUNNEL BONUS</span>
             </div>
             <div id="level-options"></div>
             <p id="level-message" role="status"></p>
@@ -487,7 +606,6 @@
             </header>
             <div id="level-preview-art"></div>
             <footer>
-              <div id="level-preview-bonuses"></div>
               <div class="level-preview-actions">
                 <button id="level-preview-play" type="button">PLAY</button>
                 <button id="level-preview-demo" type="button">PREVIEW</button>

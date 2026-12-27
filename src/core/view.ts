@@ -50,6 +50,7 @@ import {
 import { VisualEffects } from '../effects/visuals.ts';
 import { SpaceVisual } from '../effects/space.ts';
 import { BreakerVisual } from '../effects/breaker.ts';
+import { breakerTransition } from '../game/breaker.ts';
 import {
   SPACE,
   spaceCameraBlend,
@@ -69,7 +70,7 @@ import {
   cameraRearLookZ,
   cameraTransitionBlend,
   cameraTopDownFraming,
-  cameraFrontFraming,
+  cameraWheelFraming,
   cameraTunnel,
   cameraTunnelExitZ,
   cameraViews,
@@ -114,7 +115,7 @@ export class GameView {
   private readonly fill = new DirectionalLight(0x8ccfff, 0.8);
   private readonly headlights = [-1, 1].map((side) => ({
     side,
-    light: new SpotLight(0xd8f4ff, 0, 52, Math.PI / 5, 0.75, 1.1),
+    light: new SpotLight(0xd8f4ff, 0, 52, Math.PI / 4, 0.75, 1.1),
     target: new Object3D(),
   }));
   private currentHeadlightStrength = 0;
@@ -123,10 +124,7 @@ export class GameView {
   private readonly space = new SpaceVisual();
   private readonly breaker = new BreakerVisual();
   private readonly breakerBackground = new Color(0x050b16);
-  private breakerCameraActive = false;
-  private readonly breakerCameraFrom = new Vector3();
-  private readonly breakerCameraLookFrom = new Vector3();
-  private breakerCameraFov = 55;
+  private breakerCameraMode = false;
   private readonly reflectionGenerator: PMREMGenerator;
   private readonly room = new RoomEnvironment();
   private readonly reflections: WebGLRenderTarget;
@@ -442,6 +440,10 @@ export class GameView {
       : model.space.active
         ? 'space'
         : String(this.cameraView);
+    this.viewport.style.setProperty(
+      '--wheel-angle',
+      `${(model.steeringVelocity / CONFIG.steerSpeed) * 65}deg`,
+    );
     const transitioning =
       model.space.active &&
       model.space.phase === 'flight' &&
@@ -457,6 +459,26 @@ export class GameView {
       model.space.phase,
       model.space.phaseTime,
     );
+    const travel = model.breakerTravel !== undefined;
+    this.breakerCameraMode = model.breaker.active || travel;
+    const travelProgress = model.breakerTravelProgress;
+    const breakerMotion = breakerTransition(
+      model.breakerTravel,
+      travelProgress,
+      model.breaker.active,
+    );
+    const visualDistance = model.breaker.active
+      ? model.breakerArenaWorld + CONFIG.playerZ
+      : model.distance + model.breakerTravelDistance;
+    const visualTrack = splitProfile(
+      visualDistance - CONFIG.playerZ,
+      model.level,
+      model.splitBranch,
+      model.environment,
+    );
+    const breakerRoadOffset = travel
+      ? model.breakerTravelHeight - visualTrack.height
+      : 0;
     const spaceCenter = roadCenter(
       model.distance - CONFIG.playerZ,
       model.levelConfig.bend,
@@ -469,7 +491,7 @@ export class GameView {
       0,
     );
     this.setPlayerTransition(launch || transitioning);
-    this.road.group.visible = roadVisible && !model.breaker.active;
+    this.road.group.visible = roadVisible && breakerMotion.reveal < 0.98;
     this.sciFi.group.visible = roadVisible && model.environment === 'sci-fi';
     this.effects.group.visible = roadVisible && !model.breaker.active;
     this.space.update(model, dt);
@@ -477,40 +499,16 @@ export class GameView {
       model.breaker.active,
       (breakerTunnel(model.level)?.lanes ?? 0) >= 4,
     );
-    this.breaker.group.visible = model.breaker.active;
-    if (model.breaker.active && !this.breakerCameraActive) {
-      this.breakerCameraActive = true;
-      this.scene.background = this.breakerBackground;
-      this.breakerCameraFrom.copy(this.camera.position);
-      this.breakerCameraLookFrom
-        .copy(this.camera.position)
-        .add(
-          this.camera
-            .getWorldDirection(this.cameraDirection)
-            .multiplyScalar(30),
-        );
-      this.breakerCameraFov = this.camera.fov;
-    } else if (!model.breaker.active && this.breakerCameraActive) {
-      this.breakerCameraActive = false;
+    this.road.setTunnelShellVisibility(!travel || breakerMotion.camera < 0.25);
+    if (model.breaker.active) this.scene.background = this.breakerBackground;
+    else if (!travel && this.scene.background === this.breakerBackground)
       this.applyTheme();
-      this.cameraFromPosition.copy(this.camera.position);
-      this.cameraFromLook
-        .copy(this.camera.position)
-        .add(
-          this.camera
-            .getWorldDirection(this.cameraDirection)
-            .multiplyScalar(30),
-        );
-      this.cameraFromFov = this.camera.fov;
-      this.cameraTransitionTime = 0;
-    }
     const trackDrop =
       launchMotion?.trackDrop ??
       (transitioning ? 65 + transitionBlend * 25 : 0);
-    this.road.group.position.y = -trackDrop;
+    this.road.group.position.y = -trackDrop + breakerRoadOffset;
     this.space.ramp.position.y = -trackDrop;
     this.player.spaceship.visible = model.space.active;
-    this.player.breakerBumper.visible = model.breaker.active;
     if (battle) {
       this.cameraTransitionTime = Infinity;
       const width = this.viewport.clientWidth;
@@ -666,7 +664,7 @@ export class GameView {
       this.applyTheme();
     }
     this.road.update(
-      model.distance,
+      visualDistance,
       model.levelJumps,
       model.levelConfig.bend,
       model.levelPatches,
@@ -678,22 +676,41 @@ export class GameView {
       model.splitBranch,
     );
     this.sciFi.update(
-      model.distance,
+      visualDistance,
       model.realElapsed,
       model.levelConfig.bend,
       model.level,
       model.splitBranch,
     );
     const center = roadCenter(
-      model.distance - CONFIG.playerZ,
+      visualDistance - CONFIG.playerZ,
       model.levelConfig.bend,
       model.level,
     );
     const track = model.track;
-    const breakerHeight = track.height - 3;
-    this.breaker.update(model.breaker, center, breakerHeight);
+    const breakerWorld = model.breakerArenaWorld;
+    const breakerHeight = splitProfile(
+      breakerWorld,
+      model.level,
+      model.splitBranch,
+      model.environment,
+    ).height;
+    const arenaOrigin = roadPoint(
+      breakerWorld,
+      visualDistance - CONFIG.playerZ,
+      model.levelConfig.bend,
+      model.level,
+    );
+    arenaOrigin.z -= CONFIG.playerZ;
+    this.breaker.update(
+      model.breaker,
+      arenaOrigin.x,
+      breakerHeight,
+      breakerMotion.reveal,
+      arenaOrigin.z,
+    );
     const camera = cameraTracking(
-      model.distance - CONFIG.playerZ,
+      visualDistance - CONFIG.playerZ,
       model.levelConfig.bend,
       model.level,
       model.splitBranch,
@@ -702,11 +719,11 @@ export class GameView {
     );
     const feature = model.roadFeature;
     const tunnelCamera = cameraTunnel(
-      model.distance - CONFIG.playerZ,
+      visualDistance - CONFIG.playerZ,
       model.level,
     );
     const tunnel = tunnelSkyOccluded(
-      model.distance - CONFIG.playerZ,
+      visualDistance - CONFIG.playerZ,
       model.level,
       model.environment,
     );
@@ -720,8 +737,8 @@ export class GameView {
     const featureDistance = inTunnel ? CONFIG.tunnelCameraDistance : 25;
     const playerCenter = center + model.playerOffset + model.playerX;
     const ahead = roadPoint(
-      model.distance - CONFIG.playerZ + 18,
-      model.distance - CONFIG.playerZ,
+      visualDistance - CONFIG.playerZ + 18,
+      visualDistance - CONFIG.playerZ,
       model.levelConfig.bend,
       model.level,
       model.playerX + model.playerOffset,
@@ -773,8 +790,8 @@ export class GameView {
         this.camera.updateProjectionMatrix();
       }
     } else if (this.cameraView === 2 && !launch) {
-      const front = cameraFrontFraming();
-      const world = model.distance - CONFIG.playerZ;
+      const wheel = cameraWheelFraming();
+      const world = visualDistance - CONFIG.playerZ;
       const position = roadPoint(
         world,
         world,
@@ -795,48 +812,53 @@ export class GameView {
         model.splitBranch,
         model.environment,
       );
-      this.camera.position.set(position.x, track.height + front.y, front.z);
-      this.camera.fov = front.fov;
+      this.camera.position.set(position.x, track.height + wheel.y, wheel.z);
+      this.camera.fov = wheel.fov;
       this.camera.updateProjectionMatrix();
-      this.cameraTargetLook.set(aim.x, aheadTrack.height + front.lookY, aim.z);
+      this.cameraTargetLook.set(aim.x, aheadTrack.height + wheel.lookY, aim.z);
     }
     if (this.cameraView < 2 && tunnelCamera.active)
       this.camera.position.z = cameraTunnelExitZ(
-        model.distance - CONFIG.playerZ,
+        visualDistance - CONFIG.playerZ,
         model.level,
         this.camera.position.z,
       );
-    if (model.breaker.active) {
-      this.scene.background = this.breakerBackground;
-      const scale = Math.max(1, 0.78 / this.camera.aspect);
-      const progress = Math.min(1, model.breaker.age / 0.4);
-      const blend = progress * progress * (3 - 2 * progress);
+    if (model.breaker.active || travel) {
+      const scale = Math.max(1, 1.05 / this.camera.aspect);
       this.cameraTargetPosition.set(
-        center,
-        breakerHeight + 28 * scale,
+        arenaOrigin.x,
+        breakerHeight + 30 * scale,
         CONFIG.playerZ + 18 * scale,
       );
-      this.cameraTargetLook.set(center, breakerHeight, -8);
-      this.camera.position.lerpVectors(
-        this.breakerCameraFrom,
-        this.cameraTargetPosition,
-        blend,
+      this.cameraTargetLook.set(
+        arenaOrigin.x,
+        breakerHeight,
+        arenaOrigin.z - 12,
       );
-      this.camera.fov =
-        this.breakerCameraFov + (55 - this.breakerCameraFov) * blend;
+      if (model.breaker.active) this.scene.background = this.breakerBackground;
+      if (travel) {
+        this.camera.position.lerp(
+          this.cameraTargetPosition,
+          breakerMotion.camera,
+        );
+        this.cameraBaseLook.lerp(this.cameraTargetLook, breakerMotion.camera);
+        this.camera.fov +=
+          (55 - this.camera.fov) * breakerMotion.camera +
+          Math.sin(travelProgress * Math.PI) *
+            (model.breakerTravel === 'entry' ? 18 : 14);
+      } else if (model.breaker.active) {
+        this.camera.position.copy(this.cameraTargetPosition);
+        this.cameraBaseLook.copy(this.cameraTargetLook);
+        this.camera.fov = 55;
+      }
       this.camera.updateProjectionMatrix();
-      this.cameraBaseLook.lerpVectors(
-        this.breakerCameraLookFrom,
-        this.cameraTargetLook,
-        blend,
-      );
       this.camera.lookAt(this.cameraBaseLook);
       this.cameraTransitionTime = Infinity;
     } else {
       this.applyCameraTransition(dt, this.cameraTargetLook);
     }
     this.road.setOcclusion(
-      model.distance - CONFIG.playerZ,
+      visualDistance - CONFIG.playerZ,
       model.level,
       model.splitBranch,
       this.camera.position.y,
@@ -864,7 +886,7 @@ export class GameView {
       }
     }
     const sun = sunPosition(
-      model.distance - CONFIG.playerZ,
+      visualDistance - CONFIG.playerZ,
       model.level,
       this.camera.position.x,
       this.camera.position.y,
@@ -927,7 +949,7 @@ export class GameView {
     );
     this.player.group.position.x += model.playerOffset;
     this.player.group.position.y +=
-      track.height +
+      (travel ? model.breakerTravelHeight : track.height) +
       model.spaceHeight +
       (model.spaceReturn > 0
         ? spaceReturnMotion(1 - model.spaceReturn, model.space.collision).height
@@ -942,7 +964,7 @@ export class GameView {
       (falling ||
         model.respawnTimer <= 0 ||
         model.respawnTimer < CONFIG.respawnDuration / 2) &&
-      (this.cameraView < 2 || launch || model.breaker.active);
+      (this.cameraView < 2 || launch || model.breaker.active || travel);
     this.player.group.scale.setScalar(
       falling
         ? 1 - progress * 0.55
@@ -952,7 +974,7 @@ export class GameView {
             ? 1 - launchMotion.progress * 0.3
             : 1,
     );
-    const playerWorld = model.distance - CONFIG.playerZ;
+    const playerWorld = visualDistance - CONFIG.playerZ;
     const heading = roadPoint(
       playerWorld + 8,
       playerWorld,
@@ -987,21 +1009,32 @@ export class GameView {
           : 0;
     if (model.breaker.active) {
       this.player.group.position.set(
-        center + model.playerOffset + model.breaker.paddleX,
+        arenaOrigin.x + model.breaker.paddleX,
         breakerHeight + 0.08,
         CONFIG.playerZ,
       );
       this.player.group.rotation.set(0, 0, 0);
       this.player.group.scale.setScalar(1);
+    } else if (travel) {
+      const lane =
+        model.breakerTravel === 'entry'
+          ? model.playerX * (1 - breakerMotion.camera)
+          : model.breaker.paddleX * breakerMotion.camera +
+            (model.breakerOutcome === 'won' ? model.playerX : 0) *
+              (1 - breakerMotion.camera);
+      this.player.group.position.x = center + model.playerOffset + lane;
+      this.player.group.rotation.x *= 1 - breakerMotion.camera;
+      this.player.group.rotation.y *= 1 - breakerMotion.camera;
+      this.player.group.rotation.z *= 1 - breakerMotion.camera;
     }
     alignCarHeadlights(this.player);
     const strength = headlightStrength(this.lighting.headlights, track.height);
     if (strength !== this.currentHeadlightStrength)
       this.setHeadlightStrength(strength);
-    this.player.headlights.visible = !model.breaker.active && strength > 0.05;
+    this.player.headlights.visible = false;
     this.roadHeadlights.update(model, strength);
     this.roadHeadlights.group.visible =
-      !model.breaker.active && strength > 0.05;
+      !model.breaker.active && !travel && strength > 0.05;
     for (const { light, target, side } of this.headlights) {
       light.visible =
         !model.breaker.active && this.player.group.visible && strength > 0.05;
@@ -1018,7 +1051,7 @@ export class GameView {
         model.environment,
       );
       const aim = headlightPoint(model, 22, side);
-      target.position.set(aim.x, aheadTrack.height - 0.2, aim.z);
+      target.position.set(aim.x + side * 0.8, aheadTrack.height - 0.2, aim.z);
     }
     for (const [index, enemy] of model.enemies.entries()) {
       const visual = this.enemies[index];
@@ -1177,10 +1210,12 @@ export class GameView {
     this.renderer.setSize(width, height, false);
     this.staticRenderPending = true;
     this.camera.aspect = width / height;
-    this.camera.fov = 55;
-    const framing = cameraFraming(width, height);
-    this.camera.position.y = framing.y;
-    this.camera.position.z = framing.z;
+    if (!this.breakerCameraMode) {
+      const framing = cameraFraming(width, height);
+      this.camera.position.y = framing.y;
+      this.camera.position.z = framing.z;
+      this.camera.fov = 55;
+    }
     this.camera.updateProjectionMatrix();
   };
 

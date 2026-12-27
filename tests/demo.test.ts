@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   CONFIG,
+  breakerEntry,
   featureWindow,
   SPLIT_TRANSITION,
   splitProfile,
@@ -16,7 +17,7 @@ import {
   cameraViews,
   cameraViewLabel,
   cameraTopDownFraming,
-  cameraFrontFraming,
+  cameraWheelFraming,
   cameraRearLookZ,
   cameraTunnel,
   cameraTunnelExitZ,
@@ -35,17 +36,21 @@ import { SPACE, spacePosition } from '../src/game/space.ts';
 import { HomeMusic, HOME_MUSIC_URL } from '../src/audio/home.ts';
 import { PerspectiveCamera, Vector3 } from 'three';
 
-test('camera modes cycle from rear views directly to the raised front bumper', () => {
-  assert.deepEqual(CAMERA_VIEWS, ['TOP DOWN', 'CLOSE BEHIND', 'FRONT BUMPER']);
+test('camera modes cycle from rear views directly to the steering wheel', () => {
+  assert.deepEqual(CAMERA_VIEWS, [
+    'TOP DOWN',
+    'CLOSE BEHIND',
+    'STEERING WHEEL',
+  ]);
   assert.equal(cameraRearBlend(1), 1);
   assert.equal(nextCameraView(0), 1);
   assert.equal(nextCameraView(1), 2);
   assert.equal(nextCameraView(2), 0);
-  assert.deepEqual(cameraFrontFraming(), {
-    y: 1.375,
-    lookY: 1.25,
-    z: CONFIG.playerZ - 2.05,
-    fov: 76,
+  assert.deepEqual(cameraWheelFraming(), {
+    y: 1.3,
+    lookY: 1.1,
+    z: CONFIG.playerZ,
+    fov: 72,
   });
   assert.equal(cameraRearBlend(0), 0);
   const topDown = cameraTopDownFraming(1024, 768);
@@ -65,7 +70,7 @@ test('camera modes cycle from rear views directly to the raised front bumper', (
   assert.equal(nextCameraView(1, true), 2);
   assert.equal(nextCameraView(2, true), 1);
   assert.equal(cameraViewLabel(1, true), 'Camera view 1 of 2: CLOSE BEHIND');
-  assert.equal(cameraViewLabel(2), 'Camera view 3 of 3: FRONT BUMPER');
+  assert.equal(cameraViewLabel(2), 'Camera view 3 of 3: STEERING WHEEL');
   assert.notEqual(
     randomDemoCamera(() => 0, 1),
     1,
@@ -244,6 +249,39 @@ test('autopilot targets the off-center bonus and cannot fail a space collision',
   game.step(0.02, emptyControls());
   assert.equal(game.space.collision, false);
   assert.equal(game.space.active, true);
+});
+
+test('demo collects every space and blocks bonus pickup even when steering is late', () => {
+  for (const level of [4, 8, 12, 16, 20]) {
+    const game = new GameModel(() => 0.5);
+    game.startLevel(level);
+    game.demo = true;
+    game.enemyTimer = Infinity;
+    game.pickupNext = Infinity;
+    game.turboNext = Infinity;
+    const ramp = game.spaceRamp!;
+    game.distance = ramp.pickup - 0.2 + CONFIG.playerZ;
+    game.playerX = -ramp.lane;
+    game.step(0.05, emptyControls());
+    assert.equal(game.space.active, true, `level ${level}`);
+    assert.equal(game.spaceLaunch, 'hit');
+  }
+  for (const level of [3, 7, 11, 15, 19]) {
+    const game = new GameModel(() => 0.5);
+    game.startLevel(level);
+    game.demo = true;
+    game.enemyTimer = Infinity;
+    game.pickupNext = Infinity;
+    game.turboNext = Infinity;
+    const entry = breakerEntry(level)!;
+    game.distance = entry + CONFIG.playerZ;
+    game.step(0.05, emptyControls());
+    const pickup = game.breakerPickup!;
+    pickup.z = CONFIG.playerZ - 1;
+    game.playerX = -pickup.x;
+    game.step(0.05, emptyControls());
+    assert.equal(game.breakerTravel, 'entry', `level ${level}`);
+  }
 });
 
 test('demo fires only when an enemy is ahead and aligned', () => {

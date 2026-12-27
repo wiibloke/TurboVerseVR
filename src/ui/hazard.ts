@@ -5,6 +5,7 @@ import {
   CONFIG,
   RACE_DISTANCE,
   RACE_PACE,
+  SPLIT_TRANSITION,
   junctionTransition,
 } from '../config/game.ts';
 
@@ -28,6 +29,7 @@ export interface Hazard {
   title: string;
   detail: string;
   icon: string;
+  id?: string;
 }
 
 export const WARNING_ICON = 'M12 3 2 22h20L12 3Z M12 9v6 M12 18v1';
@@ -45,7 +47,7 @@ const icons = {
   tunnel: 'M3 22V11a9 9 0 0 1 18 0v11 M8 22V11a4 4 0 0 1 8 0v11 M2 22h20',
   flyover: 'M2 21h20 M4 21V9m16 12V9 M3 9h18 M8 9v12m8-12v12 M2 9 12 3l10 6',
   space: 'M12 2 4 14h6l-1 8 10-13h-6l2-7Z',
-  breaker: 'M3 4h8v5H3zm10 0h8v5h-8zM3 12h8v5H3zm10 0h8v5h-8zM8 22h8',
+  breaker: '',
   finish: 'M3 3h18v18H3z M3 9h18 M3 15h18 M9 3v18 M15 3v18',
   bonus: 'm12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1 3-6Z',
 };
@@ -61,17 +63,23 @@ export function getHazard(model: GameModel): Hazard | undefined {
           ? `CLEAR! • +${breaker.score}${breaker.perfect ? ' • PERFECT' : ''}`
           : breaker.phase === 'lost'
             ? `BONUS ENDED • ${breaker.reason?.toUpperCase()}`
-            : breaker.phase === 'ready'
-              ? `FIRE TO LAUNCH • ${Math.ceil(breaker.remaining)}s`
-              : `${breaker.remainingBricks} BRICKS • ${breaker.misses}/${BREAKER.missLimit} MISSES • ${Math.ceil(breaker.remaining)}s${breaker.score ? ` • +${breaker.score}` : ''}`,
+            : `SEQUENCE ${breaker.sequence + 1}/${BREAKER.carRows} • ${breaker.sequenceName} • ${breaker.sequenceCollected}/${BREAKER.carColumns} CARS • HITS ${breaker.hits}/${BREAKER.maxHits}${breaker.score ? ` • +${breaker.score}` : ''}`,
       icon: icons.breaker,
     };
   }
-  if (model.breakerArmed)
+  if (model.breakerTravel)
     return {
       kind: 'breaker',
-      title: 'TUNNEL BREAKER READY',
-      detail: 'ENTER THE TUNNEL TO START',
+      title:
+        model.breakerTravel === 'entry'
+          ? 'TUNNEL BREAKER'
+          : 'RETURNING TO THE TUNNEL',
+      detail:
+        model.breakerTravel === 'entry'
+          ? 'HYPERSPEED • BOOST COLLECTED'
+          : model.breakerOutcome === 'won'
+            ? 'BONUS CLEAR • HYPERSPEED RETURN'
+            : 'BONUS ENDED • RETURNING',
       icon: icons.breaker,
     };
   if (model.space.active) {
@@ -113,6 +121,7 @@ export function getHazard(model: GameModel): Hazard | undefined {
     if (model.spaceLaunch === 'missed') return undefined;
     return {
       kind: 'space',
+      id: `space:${model.level}:ramp`,
       title: 'SPACE LAUNCH AHEAD',
       detail: 'HIT THE TURBO • OR LAND AND RACE ON',
       icon: icons.space,
@@ -174,6 +183,7 @@ export function getHazard(model: GameModel): Hazard | undefined {
   if (jump)
     return {
       kind: 'jump',
+      id: `jump:${model.level}:${jump.id}`,
       title: 'JUMP AHEAD',
       detail: `${jump.required}×+ SPEED • HOLD GAS • ${Math.ceil((jump.at - (model.distance - CONFIG.playerZ)) / model.raceSpeed)}s`,
       icon: icons.jump,
@@ -196,19 +206,29 @@ export function getHazard(model: GameModel): Hazard | undefined {
   if (model.breakerPickup && !model.breakerAttempted)
     return {
       kind: 'breaker',
-      title: 'TUNNEL BONUS AHEAD',
-      detail: 'COLLECT ORANGE / GREEN BEFORE THE TUNNEL',
-      icon: icons.breaker,
+      id: `breaker:${model.level}:pickup`,
+      title: 'TUNNEL BONUS',
+      detail: `${model.breakerPickup.x < 0 ? 'LEFT' : 'RIGHT'} LANE • COLLECT THE TURBO`,
+      icon:
+        model.breakerPickup.x < 0
+          ? 'M21 12H3m7-7-7 7 7 7'
+          : 'M3 12h18m-7-7 7 7-7 7',
     };
-  if (feature && !model.junctionAhead)
+  const world = model.distance - CONFIG.playerZ;
+  if (
+    feature &&
+    world <= feature.zone.at + feature.zone.length + SPLIT_TRANSITION &&
+    !model.junctionAhead
+  )
     return {
       kind: feature.kind,
+      id: `feature:${model.level}:${feature.zone.id}:${feature.kind}`,
       title:
         feature.kind === 'tunnel'
-          ? feature.core
+          ? world >= feature.zone.at
             ? 'TUNNEL'
             : 'TUNNEL AHEAD'
-          : feature.core
+          : world >= feature.zone.at
             ? 'FLYOVER'
             : 'FLYOVER AHEAD',
       detail:
@@ -235,6 +255,7 @@ export function getHazard(model: GameModel): Hazard | undefined {
   if (split && !model.junctionAhead)
     return {
       kind: 'split',
+      id: `split:${model.level}:${split.id}`,
       title: 'ROAD SPLIT AHEAD',
       detail: `CHOOSE LEFT OR RIGHT • ${split.lanes} LANES`,
       icon: icons.split,
@@ -245,6 +266,7 @@ export function getHazard(model: GameModel): Hazard | undefined {
     if (!transition) return undefined;
     return {
       kind: 'junction',
+      id: `junction:${model.level}:${junction.at}`,
       title: `${transition.target.toUpperCase()} AHEAD`,
       detail: `${transition.direction.toUpperCase()} LANE`,
       icon: icons.junction,

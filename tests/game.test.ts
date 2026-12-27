@@ -78,15 +78,20 @@ import {
   BoxGeometry,
   Group,
   InstancedMesh,
+  LineSegments,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   PerspectiveCamera,
+  Points,
   Vector3,
 } from 'three';
+import { WeatherVisual } from '../src/environment/weather.ts';
 import { getHazard, WARNING_ICON } from '../src/ui/hazard.ts';
 import {
   fireProgress,
+  speedometer,
   speedProgress,
   turboProgress,
 } from '../src/ui/meters.ts';
@@ -173,7 +178,11 @@ import {
   trackBonuses,
   trackSurface,
 } from '../src/ui/tracks.ts';
-import { trackCenter, trackFrame } from '../src/config/tracks.ts';
+import {
+  trackCenter,
+  trackFrame,
+  trackPosition,
+} from '../src/config/tracks.ts';
 import { readUnlocked, unlockLevel } from '../src/ui/progress.ts';
 import {
   Leaderboard,
@@ -1529,6 +1538,86 @@ test('main road strips are clipped at split boundaries instead of overlaying bra
   );
 });
 
+test('main and split road surfaces meet across the full width at both boundaries', () => {
+  for (const level of [3, 6, 8]) {
+    const road = new Road();
+    const zone = splitSchedule(level)[0]!;
+    const entry = zone.at - SPLIT_TRANSITION;
+    const exit = zone.at + zone.length + SPLIT_TRANSITION;
+    const special = !!featureWorld(level, zone.id);
+    for (const boundary of [entry, exit]) {
+      road.update(boundary + CONFIG.playerZ, [], 1, [], 0, [], level);
+      const strip = road.group.children.find((child) => {
+        if (
+          !(child instanceof Mesh) ||
+          child.name !== 'road-strip' ||
+          !child.visible
+        )
+          return false;
+        const worlds = child.geometry.getAttribute('roadWorld');
+        return (
+          Math.abs(worlds.getX(0) - boundary) < 0.001 ||
+          Math.abs(worlds.getX(worlds.count - 2) - boundary) < 0.001
+        );
+      });
+      assert.ok(strip instanceof Mesh);
+      const positions = strip.geometry.getAttribute('position');
+      const worlds = strip.geometry.getAttribute('roadWorld');
+      const index =
+        Math.abs(worlds.getX(0) - boundary) < 0.001 ? 0 : positions.count - 2;
+      const left = strip.position.x + positions.getX(index);
+      const right = strip.position.x + positions.getX(index + 1);
+      assert.ok(Math.abs(right - left - roadWidth(boundary)) < 0.001);
+      const branches = (special ? [1] : [-1, 1]).map((side) => {
+        const group = road.group.getObjectByName(
+          `split-road-${side === -1 ? 1 : 2}`,
+        );
+        assert.ok(group?.visible);
+        const branch = group.getObjectByName('split-road-surface');
+        assert.ok(branch instanceof Mesh);
+        const vertices = branch.geometry.getAttribute('position');
+        const vertex = boundary === entry ? 0 : vertices.count - 2;
+        return [
+          group.position.x + vertices.getX(vertex),
+          group.position.x + vertices.getX(vertex + 1),
+        ];
+      });
+      assert.ok(Math.abs(branches[0]![0] - left) < 0.001);
+      assert.ok(Math.abs(branches.at(-1)![1] - right) < 0.001);
+      if (!special)
+        assert.ok(Math.abs(branches[0]![1] - branches[1]![0]) < 0.001);
+      assert.equal(
+        splitRibbonGeometry(boundary, level, 1, zone.lanes * 4).offset,
+        special ? 0 : roadWidth(boundary) / 4,
+      );
+    }
+  }
+});
+
+test('split lane dashes are instanced through the visible ribbon and clear outside it', () => {
+  const road = new Road();
+  const zone = splitSchedule(6)[0]!;
+  const dashes = road.group.getObjectByName('split-lane-divider-instances');
+  const mainDashes = road.group.getObjectByName('lane-divider-instances');
+  assert.ok(dashes instanceof InstancedMesh);
+  assert.ok(mainDashes instanceof Mesh);
+  const matrix = new Matrix4();
+  const visible = () => {
+    const count = dashes.instanceMatrix.array.length / 16;
+    return Array.from({ length: count }, (_, index) => {
+      dashes.getMatrixAt(index, matrix);
+      return matrix.elements[0] > 0;
+    }).filter(Boolean).length;
+  };
+  road.update(zone.at + CONFIG.playerZ, [], 1, [], 0, [], 6);
+  assert.equal(dashes.visible, true);
+  assert.ok(visible() > 100);
+  assert.equal(dashes.material, mainDashes.material);
+  road.update(0, [], 1, [], 0, [], 6);
+  assert.equal(dashes.visible, false);
+  assert.equal(visible(), 0);
+});
+
 test('jump landings continue flat into their surface without a second ramp', () => {
   const game = new GameModel(() => 0.5);
   game.startLevel(4);
@@ -1604,11 +1693,56 @@ test('flyover road markings draw farther ahead and fade in earlier', () => {
   road.update(zone.at - 300, [], 1, [], 0, [], 8);
   assert.equal(road.group.getObjectByName('split-road-4')?.visible, true);
   road.update(zone.at - 340, [], 1, [], 0, [], 8);
+  assert.equal(road.group.getObjectByName('split-road-4')?.visible, true);
+  road.update(zone.at - 380, [], 1, [], 0, [], 8);
   assert.equal(road.group.getObjectByName('split-road-4')?.visible, false);
-  assert.equal(CONFIG.splitDrawDistance, 320);
+  assert.equal(CONFIG.splitDrawDistance, 360);
   assert.ok(CONFIG.splitMarkingFade < 0.4);
   assert.ok(CONFIG.bridgeDrawDistance > 220);
   assert.ok(CONFIG.roadMarkingDrawDistance >= 250);
+});
+
+test('split lane markings are dashed across the full visible ribbon', () => {
+  const road = new Road();
+  const zone = splitSchedule(6)[0]!;
+  road.update(zone.at + CONFIG.playerZ, [], 1, [], 0, [], 6);
+  const dashes = road.group.getObjectByName('split-lane-divider-instances');
+  assert.ok(dashes instanceof InstancedMesh);
+  assert.ok(dashes.material instanceof MeshStandardMaterial);
+  assert.equal(dashes.material.fog, false);
+  assert.equal(dashes.visible, true);
+  assert.equal(dashes.count, 1200);
+});
+
+test('split, tunnel and flyover dashes cover the road behind and far ahead of the car', () => {
+  for (const [level, zoneIndex, environment] of [
+    [6, 0, 'real'],
+    [8, 0, 'real'],
+    [8, 1, 'sci-fi'],
+  ] as const) {
+    const road = new Road();
+    road.setEnvironment(environment);
+    const zone = splitSchedule(level)[zoneIndex]!;
+    road.update(zone.at + 20 + CONFIG.playerZ, [], 1, [], 0, [], level);
+    const dashes = road.group.getObjectByName('split-lane-divider-instances');
+    assert.ok(dashes instanceof InstancedMesh);
+    const matrix = new Matrix4();
+    const positions: number[] = [];
+    for (let index = 0; index < dashes.count; index++) {
+      dashes.getMatrixAt(index, matrix);
+      if (
+        Math.hypot(
+          matrix.elements[0]!,
+          matrix.elements[1]!,
+          matrix.elements[2]!,
+        ) > 0.01
+      )
+        positions.push(matrix.elements[14]!);
+    }
+    assert.ok(positions.length > 50);
+    assert.ok(Math.max(...positions) > CONFIG.playerZ);
+    assert.ok(Math.min(...positions) < -100);
+  }
 });
 
 test('real scenery has intermittent shores and safe clearance on level ten', () => {
@@ -1642,6 +1776,60 @@ test('real scenery has intermittent shores and safe clearance on level ten', () 
   assert.equal(width(), 0);
   road.update(300 + CONFIG.playerZ, [], 1, [], 0, [], 10);
   assert.ok(width() > 5);
+});
+
+test('REAL weather renders distinct snow, mist, rain, wind and heat without changing gameplay', () => {
+  const weather = new WeatherVisual();
+  const particles = weather.group.getObjectByName('weather-particles');
+  const streaks = weather.group.getObjectByName('weather-streaks');
+  assert.ok(particles instanceof Points && streaks instanceof LineSegments);
+  weather.setWeather('snow', 'real', false);
+  weather.update(1, 0, 1);
+  assert.equal(weather.group.visible, true);
+  assert.equal(particles.visible, true);
+  assert.equal(streaks.visible, false);
+  assert.equal(particles.geometry.drawRange.count, 180);
+  weather.setWeather('mist', 'real', false);
+  assert.equal(particles.visible, true);
+  assert.equal(particles.material.sizeAttenuation, false);
+  weather.setWeather('rain', 'real', false);
+  weather.update(1, 0, 3);
+  assert.equal(particles.visible, false);
+  assert.equal(streaks.visible, true);
+  const positions = streaks.geometry.getAttribute('position');
+  assert.ok(positions.getY(1) < positions.getY(0));
+  weather.setWeather('wind', 'real', false);
+  weather.update(1, 0, 7);
+  assert.ok(positions.getX(1) > positions.getX(0));
+  weather.update(1, 0, 8);
+  assert.ok(positions.getX(1) < positions.getX(0));
+  weather.setWeather('heat', 'real', false);
+  assert.equal(streaks.visible, true);
+  weather.update(1, 0, 9, true);
+  assert.equal(weather.group.visible, false);
+  weather.update(1, 0, 9, false);
+  assert.equal(weather.group.visible, true);
+  weather.setWeather('rain', 'sci-fi', false);
+  assert.equal(weather.group.visible, false);
+  assert.match(trackNote(7), /wind/);
+  assert.match(trackScene(7), /stroke="#e8f7e6"/);
+});
+
+test('REAL scenery keeps its geometry clear of the road across every level and shore', () => {
+  for (const level of LEVELS) {
+    for (let world = 0; world < RACE_DISTANCE; world += 15) {
+      for (const side of [-1, 1]) {
+        for (const variant of [0, 1, 2]) {
+          const offset = sceneryOffset(world, level.id, side, variant);
+          const extent = variant === 0 ? 1.9 : variant === 1 ? 2 : 1.5;
+          assert.ok(
+            offset - roadWidth(world) / 2 - extent >= 4,
+            `level ${level.id}, world ${world}, side ${side}, variant ${variant}`,
+          );
+        }
+      }
+    }
+  }
 });
 
 test('road surfaces blend inside the asphalt without an overlay or a halfway fade', () => {
@@ -1828,6 +2016,17 @@ test('levels use matching lighting and the night level has stars and headlights'
   assert.equal(car.headlights.children.length, 2);
   assert.ok(car.headlightMaterial.opacity > 0.5);
   assert.ok(car.headlights.children[0]!.scale.y > 15);
+  assert.equal(
+    car.group.getObjectByName('car-headlight-halo-left')?.visible,
+    false,
+  );
+  setCarLighting(car, night.headlights, true);
+  assert.equal(car.headlights.visible, false);
+  assert.equal(car.headlightMaterial.opacity, 0);
+  for (const [index, beam] of car.headlights.children.entries()) {
+    assert.equal(beam.position.x, index === 0 ? -1.05 : 1.05);
+    assert.equal(beam.scale.x, 1.8);
+  }
   setCarLighting(car, 0);
   assert.equal(car.headlights.visible, false);
   assert.equal(car.headlightMaterial.opacity, 0);
@@ -1836,6 +2035,9 @@ test('levels use matching lighting and the night level has stars and headlights'
   assert.ok(data);
   assert.ok(data[3] === 0);
   assert.ok(data.some((value, index) => index % 4 === 3 && value > 100));
+  assert.ok(data[(Math.floor(128 * 0.8) * 64 + 32) * 4 + 3]! > 140);
+  assert.ok(data[(Math.floor(128 * 0.4) * 64 + 24) * 4 + 3]! > 30);
+  assert.ok(data[(Math.floor(128 * 0.4) * 64 + 12) * 4 + 3]! > 40);
 });
 
 test('headlights boost on elevated roads and projected beams follow bridge elevation', () => {
@@ -1865,12 +2067,14 @@ test('headlights boost on elevated roads and projected beams follow bridge eleva
   game.splitBranch = 1;
   const world = game.distance - CONFIG.playerZ;
   beams.update(game, 1);
-  const height = splitProfile(world + 1.8, 6, 1).height;
+  const height = splitProfile(world + 7.5, 6, 1).height;
   assert.ok(height > 2);
   assert.ok(
-    Math.abs(left.geometry.getAttribute('position').getY(0) - (height + 0.08)) <
+    Math.abs(left.geometry.getAttribute('position').getY(0) - (height + 0.12)) <
       0.001,
   );
+  assert.equal(left.material.polygonOffset, true);
+  assert.ok(left.material.polygonOffsetUnits < 0);
   assert.ok(
     left.geometry.getAttribute('position').getX(0) !==
       right.geometry.getAttribute('position').getX(0),
@@ -1878,6 +2082,81 @@ test('headlights boost on elevated roads and projected beams follow bridge eleva
   const texture = headlightTexture();
   assert.ok(texture.image.data);
   assert.ok(texture.image.data[32 * 4 + 3]! > 0);
+});
+
+test('headlight sprays extend farther inside tunnels without changing normal roads', () => {
+  const game = new GameModel(() => 0.5);
+  game.startLevel(8);
+  const beams = new RoadHeadlights();
+  beams.update(game, 1);
+  const left = beams.group.getObjectByName('road-headlight-left');
+  assert.ok(left instanceof Mesh);
+  const positions = left.geometry.getAttribute('position');
+  const normal = positions.getZ(positions.count - 2);
+  const zone = splitSchedule(8)[0]!;
+  game.distance = zone.at + CONFIG.playerZ;
+  beams.update(game, 1);
+  const tunnel = positions.getZ(positions.count - 2);
+  assert.ok(tunnel < normal - 30);
+});
+
+test('headlights follow split branch offsets and stay above each road surface', () => {
+  for (const level of [3, 6]) {
+    const game = new GameModel(() => 0.5);
+    game.startLevel(level);
+    const zone = splitSchedule(level)[0]!;
+    const road = new Road();
+    const beams = new RoadHeadlights();
+    for (const delta of [
+      -110,
+      -75,
+      -20,
+      0,
+      zone.length,
+      zone.length + 75,
+      zone.length + 110,
+    ]) {
+      const world = zone.at + delta;
+      game.distance = world + CONFIG.playerZ;
+      road.update(game.distance, [], 1, [], 0, [], level);
+      beams.update(game, 1);
+      const current = splitProfile(world, level, game.splitBranch);
+      const length = game.roadFeature?.kind === 'tunnel' ? 80 : 38;
+      const currentOffset = current.active
+        ? splitRibbonGeometry(world, level, game.splitBranch, current.lanes * 4)
+            .offset
+        : 0;
+      for (const side of [-1, 1]) {
+        const mesh = beams.group.getObjectByName(
+          `road-headlight-${side < 0 ? 'left' : 'right'}`,
+        );
+        assert.ok(mesh instanceof Mesh);
+        const positions = mesh.geometry.getAttribute('position');
+        for (let index = 0; index < positions.count / 2; index++) {
+          const t = index / 48;
+          const forward = 6 + t * length;
+          const at = world + 1.5 + forward;
+          const track = splitProfile(at, level, game.splitBranch);
+          const offset = track.active
+            ? splitRibbonGeometry(at, level, game.splitBranch, track.lanes * 4)
+                .offset
+            : 0;
+          const expected = offset - currentOffset + side * (1.5 + t * 2.8);
+          assert.ok(
+            Math.abs(
+              (positions.getX(index * 2) + positions.getX(index * 2 + 1)) / 2 -
+                expected,
+            ) < 0.001,
+          );
+          const surface = track.active ? track.height + 0.04 : 0;
+          assert.ok(
+            positions.getY(index * 2) > surface,
+            `level ${level}, delta ${delta}, sample ${index}, height ${positions.getY(index * 2)}, surface ${surface}`,
+          );
+        }
+      }
+    }
+  }
 });
 
 test('headlights stay straight ahead across corners and steering changes', () => {
@@ -1905,15 +2184,28 @@ test('headlights stay straight ahead across corners and steering changes', () =>
     assert.ok(mesh instanceof Mesh);
     const positions = mesh.geometry.getAttribute('position');
     for (let index = 0; index < positions.count; index += 2) {
+      const t = index / 2 / 48;
       assert.ok(
         Math.abs(
-          (positions.getX(index) + positions.getX(index + 1)) / 2 - side * 0.72,
+          (positions.getX(index) + positions.getX(index + 1)) / 2 -
+            side * (1.5 + t * 2.8),
         ) < 0.001,
       );
+      assert.ok(
+        Math.abs(positions.getX(index + 1) - positions.getX(index)) >= 2.79,
+      );
+      if (side === -1) assert.ok(positions.getX(index + 1) < 0);
+      else assert.ok(positions.getX(index) > 0);
       assert.equal(positions.getZ(index), positions.getZ(index + 1));
       if (index > 0)
         assert.ok(positions.getZ(index) < positions.getZ(index - 2));
     }
+    assert.ok(
+      Math.abs(
+        positions.getX(positions.count - 1) -
+          positions.getX(positions.count - 2),
+      ) >= 7.39,
+    );
     assert.equal(
       headlightPoint(game, 0, side).x,
       headlightPoint(game, 22, side).x,
@@ -1937,6 +2229,27 @@ test('headlights stay straight ahead across corners and steering changes', () =>
   car.group.rotation.y = 0.6;
   alignCarHeadlights(car);
   assert.ok(Math.abs(car.headlights.rotation.y + car.group.rotation.y) < 0.001);
+  assert.ok(
+    Math.abs(car.headlightHalos.rotation.y + car.group.rotation.y) < 0.001,
+  );
+});
+
+test('enemy headlight sprays and halos stay straight ahead across road corners', () => {
+  for (const heading of [-0.8, 0, 0.8]) {
+    const car = createCar(1);
+    car.group.rotation.y = heading;
+    setCarLighting(car, 0.8);
+    alignCarHeadlights(car);
+    car.group.updateMatrixWorld(true);
+    for (const group of [car.headlights, car.headlightHalos]) {
+      const direction = group.getWorldDirection(new Vector3()).negate();
+      assert.ok(Math.abs(direction.x) < 0.001);
+      assert.ok(Math.abs(direction.y) < 0.001);
+      assert.ok(Math.abs(direction.z + 1) < 0.001);
+    }
+    assert.equal(car.headlightHalos.children.length, 2);
+    assert.equal(car.headlights.children.length, 2);
+  }
 });
 
 test('terrain hills are radial mounds without flat square surfaces over the road', () => {
@@ -3031,6 +3344,86 @@ test('enemy bullets damage the player but can be dodged or blocked by shield', (
   assert.equal(game.damage, CONFIG.enemyAmmoDamage.bullet);
 });
 
+test('player fire removes enemy bullets, missiles and mines without awarding points', () => {
+  for (const kind of ['bullet', 'missile', 'mine'] as const) {
+    const game = new GameModel(() => 0.5);
+    game.start();
+    game.enemyTimer = Infinity;
+    game.pickupNext = Infinity;
+    const shot = game.enemyBullets[0]!;
+    Object.assign(shot, { active: true, kind, x: 0, z: 0, vx: 0, vz: 0 });
+    const player = game.bullets[0]!;
+    Object.assign(player, { active: true, x: 0, z: 0, vx: 0 });
+    const score = game.score;
+    game.step(0.01, emptyControls());
+    assert.equal(shot.active, false, kind);
+    assert.equal(player.active, false, kind);
+    assert.equal(game.enemyKills, 0);
+    assert.equal(game.bonusScore, 0);
+    assert.equal(game.score, score);
+    assert.equal(game.damage, 0);
+    assert.ok(
+      game.bursts.some(
+        (burst) => burst.kind === (kind === 'mine' ? 'explosion' : 'collision'),
+      ),
+    );
+  }
+});
+
+test('player fire intercepts fast enemy shots before they can damage the car', () => {
+  const game = new GameModel(() => 0.5);
+  game.start();
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  const shot = game.enemyBullets[0]!;
+  Object.assign(shot, {
+    active: true,
+    kind: 'bullet',
+    x: 0,
+    z: 4,
+    vx: 0,
+    vz: 100,
+  });
+  const player = game.bullets[0]!;
+  Object.assign(player, { active: true, x: 0, z: 8, vx: 0 });
+  game.step(0.05, emptyControls());
+  assert.equal(shot.active, false);
+  assert.equal(player.active, false);
+  assert.equal(game.damage, 0);
+  assert.equal(game.bonusScore, 0);
+});
+
+test('player fire does not remove enemy fire on another elevated branch or in another lane', () => {
+  const game = new GameModel(() => 0.5);
+  game.startLevel(6);
+  const zone = splitSchedule(6)[0]!;
+  game.distance = zone.at + zone.length / 2 + CONFIG.playerZ;
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  const shot = game.enemyBullets[0]!;
+  Object.assign(shot, {
+    active: true,
+    kind: 'bullet',
+    x: 0,
+    z: 0,
+    vx: 0,
+    vz: 0,
+    branch: -1,
+  });
+  const player = game.bullets[0]!;
+  Object.assign(player, { active: true, x: 0, z: 0, vx: 0 });
+  game.step(0.01, emptyControls());
+  assert.equal(shot.active, true);
+  assert.equal(player.active, true);
+  shot.branch = 1;
+  shot.x = 4;
+  player.x = 0;
+  player.z = 0;
+  game.step(0.01, emptyControls());
+  assert.equal(shot.active, true);
+  assert.equal(player.active, true);
+});
+
 test('enemy bullets keep a fixed launch heading and account for front and rear speed', () => {
   const game = new GameModel(() => 0.5);
   game.start();
@@ -3231,6 +3624,10 @@ test('speed pickups advance in eight half steps from 1 to 5', () => {
 
 test('speed and fire meters start empty and fill at their upgrade steps', () => {
   assert.equal(speedProgress(1), 0);
+  assert.deepEqual(speedometer(0), { speed: 0, angle: -120 });
+  assert.deepEqual(speedometer(8), { speed: 8, angle: 0 });
+  assert.deepEqual(speedometer(16), { speed: 16, angle: 120 });
+  assert.deepEqual(speedometer(2), { speed: 2, angle: -90 });
   assert.equal(speedProgress(1.5), 12.5);
   assert.equal(speedProgress(3), 50);
   assert.equal(speedProgress(5), 100);
@@ -4061,6 +4458,26 @@ test('tracks split progressively and wrap over and under with circular previews'
   );
 });
 
+test('split warnings only cover real approaching splits, not feature tunnels or flyovers', () => {
+  const game = new GameModel(() => 0.5);
+  game.startLevel(3);
+  const feature = splitSchedule(3)[0]!;
+  game.distance = feature.at - SPLIT_TRANSITION - 100 + CONFIG.playerZ;
+  assert.equal(!!game.upcomingSplit, false);
+  assert.notEqual(getHazard(game)?.kind, 'split');
+  const ordinary = splitSchedule(3)[1]!;
+  game.distance = ordinary.at - SPLIT_TRANSITION - 50 + CONFIG.playerZ;
+  assert.equal(game.upcomingSplit?.id, ordinary.id);
+  assert.equal(getHazard(game)?.id, `split:3:${ordinary.id}`);
+  game.distance = ordinary.at - SPLIT_TRANSITION + CONFIG.playerZ;
+  assert.equal(game.upcomingSplit, undefined);
+  game.startLevel(8);
+  const tunnel = splitSchedule(8)[0]!;
+  game.distance =
+    tunnel.at + tunnel.length + SPLIT_TRANSITION + 1 + CONFIG.playerZ;
+  assert.notEqual(getHazard(game)?.kind, 'tunnel');
+});
+
 test('course previews map actual surface sections, splits and scenery', () => {
   const open = trackScene(1);
   assert.doesNotMatch(open, /course-split/);
@@ -4079,7 +4496,7 @@ test('course previews map actual surface sections, splits and scenery', () => {
   assert.match(trackSurface(6), /asphalt.*gravel.*snow/);
 });
 
-test('full level previews retain the whole track and more scenery than thumbnails', () => {
+test('full level previews frame the whole track tightly with representative scenery', () => {
   const thumbnail = trackScene(8, 'thumbnail');
   const full = trackScene(8, 'full');
   assert.match(thumbnail, /data-detail="thumbnail"/);
@@ -4094,8 +4511,41 @@ test('full level previews retain the whole track and more scenery than thumbnail
   assert.match(thumbnail, /class="space-marker"/);
   assert.match(trackScene(3, 'full'), /class="breaker-marker"/);
   assert.match(trackScene(3, 'thumbnail'), /class="breaker-marker"/);
+  for (const level of [3, 7, 11, 15, 19]) {
+    for (const detail of ['thumbnail', 'full'] as const) {
+      const scene = trackScene(level, detail);
+      assert.match(scene, /class="breaker-halo"/);
+      assert.match(scene, /class="breaker-funnel"/);
+      assert.doesNotMatch(scene, /class="breaker-label"/);
+      assert.doesNotMatch(scene, />BLOCKS<\/text>/);
+      assert.match(scene, /Tunnel Breaker: collect the cars/);
+    }
+  }
+  assert.doesNotMatch(trackScene(8, 'full'), /class="breaker-label"/);
   assert.deepEqual(trackBonuses(8), { space: true, breaker: false });
   assert.deepEqual(trackBonuses(3), { space: false, breaker: true });
+  for (const level of LEVELS) {
+    const scene = trackScene(level.id, 'full');
+    const box = scene
+      .match(/viewBox="([^"]+)"/)?.[1]
+      ?.split(' ')
+      .map(Number);
+    assert.ok(box);
+    const [x, y, width, height] = box;
+    assert.ok(width! < 80);
+    assert.ok(height! < 60);
+    for (let index = 0; index <= 60; index++) {
+      const [trackX, trackY] = trackPosition(
+        (RACE_DISTANCE * index) / 60,
+        level.id,
+        RACE_DISTANCE,
+      );
+      assert.ok(trackX + 16 > x! + 3);
+      assert.ok(trackX + 16 < x! + width! - 3);
+      assert.ok(trackY > y! + 3);
+      assert.ok(trackY < y! + height! - 3);
+    }
+  }
 });
 
 test('rear opponents keep their speed when the player accelerates or brakes', () => {
@@ -4458,11 +4908,36 @@ test('feature geometry hides railings and renders tunnel walls or flyover suppor
   assert.ok(tunnel.getObjectByName('tunnel-wall-left'));
   assert.ok(tunnel.getObjectByName('tunnel-roof'));
   assert.ok(tunnel.getObjectByName('tunnel-ceiling-light-1'));
+  assert.ok(tunnel.getObjectByName('tunnel-ceiling-light-10'));
+  const light = tunnel.getObjectByName('tunnel-ceiling-light-1');
+  assert.ok(
+    light instanceof Mesh && light.material instanceof MeshBasicMaterial,
+  );
+  assert.equal(light.material.fog, false);
+  const lastLight = tunnel.getObjectByName('tunnel-ceiling-light-10');
+  assert.ok(lastLight);
+  assert.ok(lastLight.position.z < light.position.z);
   const wall = tunnel.getObjectByName('tunnel-wall-left');
   assert.ok(
     wall instanceof Mesh && wall.material instanceof MeshStandardMaterial,
   );
   assert.ok(wall.material.map);
+  assert.ok(wall.material.bumpScale >= 0.25);
+  const wallUv = wall.geometry.getAttribute('uv');
+  assert.ok(wallUv.getY(wallUv.count - 2) - wallUv.getY(0) > 50);
+  const panels = tunnel.getObjectByName('tunnel-concrete-panels-left');
+  const ribs = tunnel.getObjectByName('tunnel-concrete-ribs-right');
+  assert.ok(panels instanceof InstancedMesh && ribs instanceof InstancedMesh);
+  assert.notEqual(panels.material, wall.material);
+  assert.notEqual(ribs.material, wall.material);
+  assert.ok(panels.count > 40 && ribs.count > 20);
+  const panelMatrix = new Matrix4();
+  panels.getMatrixAt(1, panelMatrix);
+  assert.ok(panelMatrix.elements[0] > 0.2);
+  assert.ok(panelMatrix.elements[5] > 1);
+  assert.ok(panelMatrix.elements[10] > 5);
+  ribs.getMatrixAt(1, panelMatrix);
+  assert.ok(panelMatrix.elements[5] > 6);
   const stone = tunnelStoneTexture().image.data;
   assert.ok(stone);
   assert.ok(stone.some((value, index) => index % 4 === 3 && value === 255));

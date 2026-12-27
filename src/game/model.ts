@@ -11,7 +11,6 @@ import {
   roadFeature,
   featureWorld,
   featureWindow,
-  breakerTunnel,
   breakerEntry,
   breakerPickupAt,
   breakerPickupLane,
@@ -62,7 +61,7 @@ import {
   spaceRampHeight,
   spaceFlightHeight,
 } from './space.ts';
-import { BREAKER, TunnelBreaker } from './breaker.ts';
+import { BREAKER, TunnelBreaker, breakerTravelMotion } from './breaker.ts';
 
 export interface Controls {
   left: boolean;
@@ -139,8 +138,28 @@ export function projectileHitsEnemy(
   enemyStart: { x: number; z: number },
   enemyEnd: { x: number; z: number; heading: number },
 ): boolean {
-  const cosine = Math.cos(enemyEnd.heading);
-  const sine = Math.sin(enemyEnd.heading);
+  return projectileHitsBox(
+    start,
+    end,
+    enemyStart,
+    enemyEnd,
+    enemyEnd.heading,
+    CONFIG.enemyWidth / 2 + 0.45,
+    CONFIG.enemyLength / 2 + 0.65,
+  );
+}
+
+function projectileHitsBox(
+  start: { x: number; z: number },
+  end: { x: number; z: number },
+  targetStart: { x: number; z: number },
+  targetEnd: { x: number; z: number },
+  heading: number,
+  halfX: number,
+  halfZ: number,
+): boolean {
+  const cosine = Math.cos(heading);
+  const sine = Math.sin(heading);
   const local = (
     point: { x: number; z: number },
     enemy: { x: number; z: number },
@@ -149,13 +168,13 @@ export function projectileHitsEnemy(
     const z = point.z - enemy.z;
     return { x: x * cosine - z * sine, z: x * sine + z * cosine };
   };
-  const a = local(start, enemyStart);
-  const b = local(end, enemyEnd);
+  const a = local(start, targetStart);
+  const b = local(end, targetEnd);
   let enter = 0;
   let exit = 1;
   for (const [axis, half] of [
-    ['x', CONFIG.enemyWidth / 2 + 0.45],
-    ['z', CONFIG.enemyLength / 2 + 0.65],
+    ['x', halfX],
+    ['z', halfZ],
   ] as const) {
     const delta = b[axis] - a[axis];
     if (Math.abs(delta) < 0.0001) {
@@ -178,6 +197,7 @@ export interface Pickup {
   z: number;
   encountered: boolean;
   ammoKind?: EnemyAmmoKind;
+  breaker?: boolean;
 }
 
 export interface Burst {
@@ -349,9 +369,20 @@ export class GameModel {
   breakerEntry: number | undefined;
   breakerPickupSpawned = false;
   breakerAttempted = false;
-  breakerArmed = false;
   breakerReward: 'fire' | 'repair' | undefined;
   breakerReturn = 0;
+  breakerTravel: 'entry' | 'return' | undefined;
+  breakerTravelTime = 0;
+  breakerOutcome: 'won' | 'lost' | undefined;
+  private breakerOrigin:
+    | {
+        distance: number;
+        elapsed: number;
+        realElapsed: number;
+        distancePoints: number;
+        playerX: number;
+      }
+    | undefined;
   private spaceAttempted = false;
   private spaceFlight = false;
   private spaceRampSide: -1 | 1 = -1;
@@ -399,11 +430,48 @@ export class GameModel {
 
   get breakerPickup(): Pickup | undefined {
     const pickup = this.pickups[15];
-    return pickup?.active && pickup.kind === 'breaker' ? pickup : undefined;
+    return pickup?.active && pickup.kind === 'turbo' && pickup.breaker
+      ? pickup
+      : undefined;
   }
 
   get breakerPickupAvailable(): boolean {
-    return !!this.breakerPickup && this.breakerEntry === undefined;
+    return !!this.breakerPickup && this.breakerEntry !== undefined;
+  }
+
+  get breakerTravelProgress(): number {
+    if (!this.breakerTravel) return 0;
+    return Math.min(
+      1,
+      this.breakerTravelTime /
+        (this.breakerTravel === 'entry'
+          ? BREAKER.entryDuration
+          : BREAKER.travelDuration),
+    );
+  }
+
+  get breakerTravelDistance(): number {
+    if (!this.breakerTravel) return 0;
+    const travel =
+      breakerTravelMotion(this.breakerTravelProgress) * BREAKER.travelDistance;
+    return this.breakerTravel === 'return'
+      ? BREAKER.travelDistance + travel
+      : travel;
+  }
+
+  get breakerArenaWorld(): number {
+    return this.breakerOrigin
+      ? this.breakerOrigin.distance - CONFIG.playerZ + BREAKER.travelDistance
+      : this.distance - CONFIG.playerZ;
+  }
+
+  get breakerTravelHeight(): number {
+    const origin = this.breakerOrigin;
+    const world = origin
+      ? origin.distance - CONFIG.playerZ + this.breakerTravelDistance
+      : this.distance - CONFIG.playerZ;
+    return splitProfile(world, this.level, this.splitBranch, this.environment)
+      .height;
   }
 
   get timeBonusPoints(): number {
@@ -430,14 +498,22 @@ export class GameModel {
     const normal =
       CONFIG.afterburnerBaseLength +
       (this.speedMultiplier - 1) * CONFIG.afterburnerLengthStep;
-    return normal + (CONFIG.turboAfterburnerLength - normal) * this.turboPower;
+    return (
+      normal +
+      (CONFIG.turboAfterburnerLength - normal) *
+        (this.breakerTravel ? 1 : this.turboPower)
+    );
   }
 
   get afterburnerWidth(): number {
     const normal =
       CONFIG.afterburnerBaseWidth +
       (this.speedMultiplier - 1) * CONFIG.afterburnerWidthStep;
-    return normal + (CONFIG.turboAfterburnerWidth - normal) * this.turboPower;
+    return (
+      normal +
+      (CONFIG.turboAfterburnerWidth - normal) *
+        (this.breakerTravel ? 1 : this.turboPower)
+    );
   }
 
   get levelConfig(): LevelDefinition {
@@ -509,9 +585,12 @@ export class GameModel {
 
   get upcomingSplit(): ReturnType<typeof splitSchedule>[number] | undefined {
     const world = this.distance - CONFIG.playerZ;
+    const lead = Math.min(240, Math.max(100, this.raceSpeed * 3));
     return splitSchedule(this.level).find(
       (zone) =>
-        zone.at > world && zone.at - world < Math.max(120, this.raceSpeed * 5),
+        !featureWorld(this.level, zone.id) &&
+        zone.at - SPLIT_TRANSITION > world &&
+        zone.at - SPLIT_TRANSITION - world <= lead,
     );
   }
 
@@ -941,9 +1020,12 @@ export class GameModel {
     this.breakerEntry = undefined;
     this.breakerPickupSpawned = false;
     this.breakerAttempted = false;
-    this.breakerArmed = false;
     this.breakerReward = undefined;
     this.breakerReturn = 0;
+    this.breakerTravel = undefined;
+    this.breakerTravelTime = 0;
+    this.breakerOutcome = undefined;
+    this.breakerOrigin = undefined;
     for (const enemy of this.enemies) {
       enemy.active = false;
       enemy.hitFlash = 0;
@@ -963,6 +1045,7 @@ export class GameModel {
     for (const pickup of this.pickups) {
       pickup.active = false;
       pickup.encountered = false;
+      delete pickup.breaker;
     }
   }
 
@@ -998,25 +1081,36 @@ export class GameModel {
       return;
     }
     if (this.demo) this.damage = 0;
-    if (this.breaker.active) {
-      this.realElapsed += Math.max(0, wallDt);
-      if (this.breaker.phase === 'ready' || this.breaker.phase === 'playing') {
-        this.updateTurbo(wallDt);
-        const travel = this.raceSpeed * dt;
-        this.distance += travel;
-        this.elapsed = Math.min(
-          CONFIG.duration,
-          this.elapsed + travel / RACE_PACE,
-        );
-        this.distancePoints += travel * CONFIG.distanceScore;
-        const zone = breakerTunnel(this.level);
-        if (
-          zone &&
-          this.distance - CONFIG.playerZ >=
-            zone.at + zone.length + SPLIT_TRANSITION
-        )
-          this.breaker.end('exit');
+    if (this.breakerTravel) {
+      this.breakerTravelTime += Math.max(0, wallDt);
+      if (this.breakerTravelProgress < 1) return;
+      if (this.breakerTravel === 'entry') {
+        this.breakerTravel = undefined;
+        this.breakerTravelTime = 0;
+        this.breaker.start(this.level);
+        this.afterburner = false;
+        this.events.push('breaker-start');
+      } else {
+        const origin = this.breakerOrigin;
+        if (origin) {
+          this.distance = origin.distance;
+          this.elapsed = origin.elapsed;
+          this.realElapsed = origin.realElapsed;
+          this.distancePoints = origin.distancePoints;
+          this.playerX = this.breakerOutcome === 'won' ? origin.playerX : 0;
+        } else this.playerX = 0;
+        this.breakerReturn =
+          this.breakerOutcome === 'lost' ? BREAKER.returnDuration : 0;
+        this.breakerTravel = undefined;
+        this.breakerTravelTime = 0;
+        this.breakerOrigin = undefined;
+        this.afterburner = false;
+        this.syncFeatureWorld(this.distance - CONFIG.playerZ);
+        this.events.push('breaker-end');
       }
+      return;
+    }
+    if (this.breaker.active) {
       const event = this.breaker.step(
         dt,
         controls.left,
@@ -1025,17 +1119,22 @@ export class GameModel {
         wallDt,
         this.demo,
       );
-      if (event.launch) this.events.push('shoot');
-      if (event.brick) this.events.push('breaker-brick');
+      if (event.shot) {
+        this.lastEnemyFire = 'bullet';
+        this.events.push('enemy-shoot');
+      }
+      if (event.car) this.events.push('breaker-car');
       if (event.row) this.events.push('breaker-row');
       if (event.miss) this.events.push('breaker-miss');
+      if (event.release) this.events.push('breaker-release');
+      if (event.hit) this.events.push('breaker-hit');
       if (event.done) {
         this.steering = 0;
         this.steeringVelocity = 0;
         this.assistVelocity = 0;
         if (this.breaker.phase === 'won') {
           if (this.damage > 0) {
-            this.damage = Math.max(0, this.damage - CONFIG.healthRepair);
+            this.damage = 0;
             this.breakerReward = 'repair';
           } else {
             this.fireCollected++;
@@ -1045,9 +1144,11 @@ export class GameModel {
             this.breakerReward = 'fire';
           }
           this.events.push('breaker-reward');
-        } else this.breakerReturn = BREAKER.returnDuration;
-        this.syncFeatureWorld(this.distance - CONFIG.playerZ);
-        this.events.push('breaker-end');
+        }
+        this.breakerOutcome = this.breaker.phase === 'won' ? 'won' : 'lost';
+        this.breakerTravel = 'return';
+        this.breakerTravelTime = 0;
+        this.afterburner = true;
       }
       return;
     }
@@ -1219,7 +1320,7 @@ export class GameModel {
       : undefined;
     this.syncFeatureWorld(world);
     this.updateBreakerPickup(previousWorld, world);
-    if (this.breaker.active) return;
+    if (this.breaker.active || this.breakerTravel) return;
     if (
       ramp &&
       !this.spaceAttempted &&
@@ -1227,9 +1328,11 @@ export class GameModel {
       previousWorld < ramp.pickup
     ) {
       if (
-        this.environment === 'sci-fi' &&
-        Math.abs(this.playerX - ramp.lane) < SPACE.rampCollectionRadius
+        this.demo ||
+        (this.environment === 'sci-fi' &&
+          Math.abs(this.playerX - ramp.lane) < SPACE.rampCollectionRadius)
       ) {
+        if (this.demo) this.playerX = ramp.lane;
         this.spaceAttempted = true;
         this.spaceLaunch = 'hit';
         this.space.start(this.fireMultiplier, this.level);
@@ -1523,9 +1626,10 @@ export class GameModel {
       }
     }
     if (this.status !== 'playing') return;
+    const enemyShotStarts = new Map<EnemyBullet, { x: number; z: number }>();
     for (const bullet of this.enemyBullets) {
       if (!bullet.active) continue;
-      const previousZ = bullet.z;
+      enemyShotStarts.set(bullet, { x: bullet.x, z: bullet.z });
       bullet.age += dt;
       if (bullet.kind === 'mine') {
         bullet.z += travel;
@@ -1550,17 +1654,6 @@ export class GameModel {
       if (bullet.z < -85 || bullet.z > 28) bullet.active = false;
       if (bullet.kind === 'missile' && bullet.age > CONFIG.enemyMissileLifetime)
         bullet.active = false;
-      if (
-        bullet.active &&
-        this.enemyShotAtPlayerHeight(bullet) &&
-        Math.abs(this.enemyBulletLaneDifference(bullet)) <
-          (bullet.kind === 'mine' ? 1.3 : 1.05) &&
-        Math.min(previousZ, bullet.z) <= CONFIG.playerZ + 1.2 &&
-        Math.max(previousZ, bullet.z) >= CONFIG.playerZ - 1.2
-      ) {
-        bullet.active = false;
-        this.hitByEnemyShot(bullet.kind);
-      }
     }
     if (this.status !== 'playing') return;
     for (const bullet of this.bullets) {
@@ -1570,6 +1663,99 @@ export class GameModel {
       bullet.z -= CONFIG.projectileSpeed * CONFIG.worldPace * dt;
       bullet.x += bullet.vx * CONFIG.worldPace * dt;
       if (bullet.z < -85) bullet.active = false;
+      const reference = this.distance - CONFIG.playerZ;
+      const center = roadCenter(reference, this.levelConfig.bend, this.level);
+      const shotStart = projectilePosition(
+        { ...bullet, x: previousX, z: previousZ },
+        center,
+      );
+      const shotEnd = projectilePosition(bullet, center);
+      for (const enemyShot of this.enemyBullets) {
+        if (!bullet.active || !enemyShot.active) continue;
+        const previous = enemyShotStarts.get(enemyShot);
+        if (!previous) continue;
+        if (
+          bullet.launch &&
+          enemyShot.kind !== 'mine' &&
+          enemyShot.launch &&
+          Math.abs(bullet.launch.height - enemyShot.launch.height) > 1.5
+        )
+          continue;
+        if (
+          enemyShot.branch !== undefined &&
+          enemyShot.branch !== 0 &&
+          enemyShot.branch !== this.splitBranch
+        ) {
+          const world = this.distance - enemyShot.z;
+          const track = splitProfile(
+            world,
+            this.level,
+            enemyShot.branch,
+            this.environment,
+          );
+          if (Math.abs(track.height - this.track.height) > 1.5) continue;
+        }
+        const position = (x: number, z: number) => {
+          if (enemyShot.kind !== 'mine')
+            return projectilePosition({ ...enemyShot, x, z }, center);
+          const world = this.distance - z;
+          const branch = enemyShot.branch ?? this.splitBranch;
+          const track = splitProfile(
+            world,
+            this.level,
+            branch,
+            this.environment,
+          );
+          const offset = track.active
+            ? splitRibbonGeometry(world, this.level, branch, track.lanes * 4)
+                .offset
+            : 0;
+          return roadPoint(
+            world,
+            reference,
+            this.levelConfig.bend,
+            this.level,
+            x + offset,
+          );
+        };
+        const start = position(previous.x, previous.z);
+        const end = position(enemyShot.x, enemyShot.z);
+        if (
+          bullet.launch &&
+          enemyShot.kind === 'mine' &&
+          Math.abs(
+            bullet.launch.height -
+              splitProfile(
+                this.distance - enemyShot.z,
+                this.level,
+                enemyShot.branch ?? this.splitBranch,
+                this.environment,
+              ).height,
+          ) > 1.5
+        )
+          continue;
+        if (
+          !projectileHitsBox(
+            shotStart,
+            shotEnd,
+            start,
+            end,
+            0,
+            enemyShot.kind === 'mine' ? 0.9 : 0.65,
+            enemyShot.kind === 'mine' ? 0.9 : 0.8,
+          )
+        )
+          continue;
+        bullet.active = false;
+        enemyShot.active = false;
+        this.burst(
+          enemyShot.x,
+          enemyShot.z,
+          enemyShot.kind === 'mine' ? 'explosion' : 'collision',
+          enemyShot.kind === 'mine' ? 0xff9b3d : 0xffcf70,
+          enemyShot.branch,
+        );
+      }
       for (const enemy of this.enemies) {
         if (!bullet.active || !enemy.active) continue;
         if (
@@ -1579,7 +1765,6 @@ export class GameModel {
           )
         )
           continue;
-        const reference = this.distance - CONFIG.playerZ;
         const world = this.distance - enemy.z;
         const track = this.enemyTrack(enemy);
         const enemyPoint = roadPoint(
@@ -1619,7 +1804,6 @@ export class GameModel {
                 ).offset
               : 0),
         );
-        const center = roadCenter(reference, this.levelConfig.bend, this.level);
         if (
           projectileHitsEnemy(
             projectilePosition(
@@ -1645,6 +1829,22 @@ export class GameModel {
         }
       }
     }
+    for (const bullet of this.enemyBullets) {
+      if (!bullet.active) continue;
+      const previous = enemyShotStarts.get(bullet);
+      if (
+        !previous ||
+        !this.enemyShotAtPlayerHeight(bullet) ||
+        Math.abs(this.enemyBulletLaneDifference(bullet)) >=
+          (bullet.kind === 'mine' ? 1.3 : 1.05) ||
+        Math.min(previous.z, bullet.z) > CONFIG.playerZ + 1.2 ||
+        Math.max(previous.z, bullet.z) < CONFIG.playerZ - 1.2
+      )
+        continue;
+      bullet.active = false;
+      this.hitByEnemyShot(bullet.kind);
+    }
+    if (this.status !== 'playing') return;
     for (const pickup of this.pickups) {
       if (!pickup.active) continue;
       const previousZ = pickup.z;
@@ -1667,6 +1867,13 @@ export class GameModel {
         pickup.x = clamp(pickup.x, -limit, limit);
       }
       if (
+        this.demo &&
+        pickup.breaker &&
+        previousZ <= CONFIG.playerZ + CONFIG.pickupCollectionWindow &&
+        pickup.z >= CONFIG.playerZ - CONFIG.pickupCollectionWindow
+      )
+        this.playerX = pickup.x;
+      if (
         pickup.active &&
         Math.abs(pickup.x - this.playerX) < 1.8 &&
         previousZ <= CONFIG.playerZ + CONFIG.pickupCollectionWindow &&
@@ -1681,7 +1888,7 @@ export class GameModel {
           this.fireEncountered++;
           pickup.encountered = true;
         }
-        this.collect(pickup.kind, pickup.ammoKind);
+        this.collect(pickup.kind, pickup.ammoKind, pickup.breaker);
         pickup.encountered = false;
       } else if (
         pickup.active &&
@@ -2292,21 +2499,38 @@ export class GameModel {
     );
   }
 
-  private collect(kind: PickupKind, ammoKind?: EnemyAmmoKind): void {
+  private collect(
+    kind: PickupKind,
+    ammoKind?: EnemyAmmoKind,
+    breaker = false,
+  ): void {
     if (kind === 'ammo' && ammoKind === 'mine') {
       this.hitByEnemyShot('mine');
       return;
     }
     this.lastPickup = ammoKind ? { kind, ammoKind } : { kind };
-    if (kind === 'breaker') {
+    if (kind === 'turbo' && breaker) {
       if (
-        this.breakerEntry === undefined &&
-        this.distance - CONFIG.playerZ <
+        this.breakerEntry !== undefined &&
+        this.distance - CONFIG.playerZ >=
           (breakerEntry(this.level) ?? Infinity) &&
         !this.breakerAttempted
       ) {
         this.breakerAttempted = true;
-        this.breakerArmed = true;
+        this.breakerOrigin = {
+          distance: this.distance,
+          elapsed: this.elapsed,
+          realElapsed: this.realElapsed,
+          distancePoints: this.distancePoints,
+          playerX: this.playerX,
+        };
+        this.breaker.level = this.level;
+        this.breakerTravel = 'entry';
+        this.breakerTravelTime = 0;
+        this.afterburner = true;
+        for (const enemy of this.enemies) enemy.active = false;
+        for (const bullet of this.enemyBullets) bullet.active = false;
+        for (const bullet of this.bullets) bullet.active = false;
         this.burst(this.playerX, CONFIG.playerZ, 'pickup', 0xff9b36);
         this.events.push('pickup');
       }
@@ -2397,26 +2621,17 @@ export class GameModel {
       const crossed = previous < entry;
       const sinceEntry = crossed ? (world - entry) / this.raceSpeed : 0;
       this.breakerEntry = Math.max(0, this.realElapsed - sinceEntry);
-      if (this.breakerArmed && !this.breaker.active) {
-        this.breakerArmed = false;
-        this.breaker.start(this.level);
-        for (const enemy of this.enemies) enemy.active = false;
-        for (const bullet of this.enemyBullets) bullet.active = false;
-        for (const bullet of this.bullets) bullet.active = false;
-        this.afterburner = false;
-        this.events.push('breaker-start');
-      }
     }
-    if (!this.breakerPickupSpawned && world >= entry - 130 && world < entry) {
+    if (!this.breakerPickupSpawned && world >= entry && world < at + 8) {
       this.breakerPickupSpawned = true;
       const pickup = this.pickups[15]!;
       pickup.active = true;
-      pickup.kind = 'breaker';
+      pickup.kind = 'turbo';
+      pickup.breaker = true;
       pickup.x = breakerPickupLane(this.level);
       pickup.z = CONFIG.playerZ - (at - world);
       pickup.encountered = false;
     }
-    if (world >= entry && this.breakerPickup) this.breakerPickup.active = false;
   }
 
   private shoot(): void {

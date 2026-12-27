@@ -76,21 +76,12 @@ export function demoControls(model: GameModel): Controls {
   let target = 0;
   if (model.breaker.active) {
     const breaker = model.breaker;
-    controls.shoot = breaker.phase === 'ready';
-    if (breaker.phase === 'ready' || breaker.phase === 'playing') {
-      target = breaker.ball.active ? breaker.ball.x : 0;
-      if (breaker.ball.active && breaker.ball.vz > 0) {
-        const remaining = Math.max(
-          0,
-          Math.min(3, (BREAKER.paddleZ - breaker.ball.z) / breaker.ball.vz),
-        );
-        target = breaker.ball.x + breaker.ball.vx * remaining;
-        const side = BREAKER.wall - BREAKER.ballRadius;
-        while (Math.abs(target) > side)
-          target = target > side ? 2 * side - target : -2 * side - target;
-      }
-    }
-    target = Math.max(-5.5, Math.min(5.5, target));
+    controls.shoot = false;
+    target = breaker.incomingTarget;
+    target = Math.max(
+      -BREAKER.wall + breaker.paddleHalf,
+      Math.min(BREAKER.wall - breaker.paddleHalf, target),
+    );
     const delta = target - breaker.paddleX;
     controls.left = delta < -0.3;
     controls.right = delta > 0.3;
@@ -162,7 +153,7 @@ export function demoControls(model: GameModel): Controls {
           item.z < CONFIG.playerZ + 2,
       )
       .sort((a, b) => b.z - a.z)[0];
-    if (breaker && breaker.z > -65 && breaker.z < CONFIG.playerZ + 2)
+    if (breaker && breaker.z > -100 && breaker.z < CONFIG.playerZ + 2)
       target = breaker.x;
     else if (pickup) target = pickup.x;
     else {
@@ -193,7 +184,7 @@ export function demoControls(model: GameModel): Controls {
 }
 
 export function demoShouldShoot(model: GameModel): boolean {
-  if (model.breaker.active) return model.breaker.phase === 'ready';
+  if (model.breaker.active) return false;
   if (model.space.active) {
     const battle = model.space;
     if (battle.phase !== 'battle') return false;

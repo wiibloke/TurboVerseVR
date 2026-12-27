@@ -26,6 +26,7 @@ export interface Car {
   body: MeshPhysicalMaterial;
   wheels: Group;
   headlights: Group;
+  headlightHalos: Group;
   headlightMaterial: MeshBasicMaterial;
   hover: Group;
   accent: MeshStandardMaterial;
@@ -36,7 +37,6 @@ export interface Car {
   vectorLights?: MeshStandardMaterial | undefined;
   vectorArches?: Group | undefined;
   spaceship: Group;
-  breakerBumper: Group;
 }
 
 type Section = { z: number; width: number; bottom: number; top: number };
@@ -201,6 +201,9 @@ export function createCar(
   const headlights = new Group();
   headlights.name = 'car-headlights';
   headlights.visible = false;
+  const headlightHalos = new Group();
+  headlightHalos.name = 'car-headlight-halos';
+  group.add(headlightHalos);
   const hover = new Group();
   hover.name = 'car-hover';
   hover.visible = false;
@@ -209,10 +212,6 @@ export function createCar(
   spaceship.name = 'car-spaceship';
   spaceship.visible = false;
   group.add(spaceship);
-  const breakerBumper = new Group();
-  breakerBumper.name = 'car-breaker-bumper';
-  breakerBumper.visible = false;
-  group.add(breakerBumper);
   const vectorArches = vector ? new Group() : undefined;
   if (vectorArches) {
     vectorArches.name = 'vector-arches';
@@ -424,11 +423,14 @@ export function createCar(
         depthWrite: false,
       }),
     );
+    beam.name = `car-headlight-halo-${side < 0 ? 'left' : 'right'}`;
+    beam.visible = variant !== 0;
     beam.rotation.x = -Math.PI / 2;
     beam.position.set(side * 0.68, 0.18, -2.1);
     beam.scale.set(1.1, 1.6, 1);
-    group.add(beam);
+    headlightHalos.add(beam);
     const headlight = new Mesh(geometries.glow, headlightMaterial);
+    headlight.name = `car-headlight-${side < 0 ? 'left' : 'right'}`;
     headlight.rotation.x = -Math.PI / 2;
     headlight.position.set(side * 0.68, 0.13, -8);
     headlight.scale.set(2.6, 12, 1);
@@ -586,21 +588,13 @@ export function createCar(
     box(spaceship, spaceNeon, side * 0.72, 0.75, 1.69, 0.22, 0.22, 0.1);
   }
   box(spaceship, spaceNeon, 0, 1.05, -1.3, 0.22, 0.18, 0.65);
-  const bumperMetal = material(0x173d60, 0x123d58, 0.3);
-  const bumperGlow = material(0x72eaff, 0x28dfff, 0.2);
-  const bumperTip = material(0xff9b36, 0xff6b21, 0.2);
-  box(breakerBumper, bumperMetal, 0, 0.62, -1.8, 4, 0.28, 0.55);
-  box(breakerBumper, bumperGlow, 0, 0.72, -2.08, 4.1, 0.12, 0.12);
-  for (const side of [-1, 1]) {
-    box(breakerBumper, bumperTip, side * 1.92, 0.66, -1.85, 0.28, 0.38, 0.62);
-    box(breakerBumper, bumperGlow, side * 1.35, 0.78, -1.8, 0.22, 0.08, 0.4);
-  }
   mergeStaticParts(group);
   return {
     group,
     body,
     wheels,
     headlights,
+    headlightHalos,
     headlightMaterial,
     hover,
     accent,
@@ -611,7 +605,6 @@ export function createCar(
     vectorLights,
     vectorArches,
     spaceship,
-    breakerBumper,
   };
 }
 
@@ -637,18 +630,19 @@ export function setCarLighting(
   strength: number,
   projected = false,
 ): void {
-  car.headlights.visible = strength > 0.05;
-  car.headlightMaterial.opacity = Math.min(
-    0.9,
-    strength * (projected ? 0.35 : 0.85),
-  );
+  car.headlights.visible = !projected && strength > 0.05;
+  car.headlightMaterial.opacity = projected
+    ? 0
+    : Math.min(0.9, strength * 0.85);
   const length = 8 + strength * 14;
-  for (const beam of car.headlights.children) {
+  for (const [index, beam] of car.headlights.children.entries()) {
+    beam.position.x = (index === 0 ? -1 : 1) * 1.05;
     beam.position.z = -2 - length / 2;
-    beam.scale.set(3.2, length, 1);
+    beam.scale.set(1.8, length, 1);
   }
 }
 
 export function alignCarHeadlights(car: Car): void {
-  car.headlights.quaternion.copy(car.group.quaternion).invert();
+  car.group.getWorldQuaternion(car.headlights.quaternion).invert();
+  car.headlightHalos.quaternion.copy(car.headlights.quaternion);
 }

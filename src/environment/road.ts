@@ -1,7 +1,6 @@
 import {
   BoxGeometry,
   BufferGeometry,
-  BufferAttribute,
   CanvasTexture,
   Color,
   ConeGeometry,
@@ -13,13 +12,12 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
-  Points,
-  PointsMaterial,
   Object3D,
   OctahedronGeometry,
   PlaneGeometry,
   AdditiveBlending,
   SphereGeometry,
+  SRGBColorSpace,
   TorusGeometry,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -32,6 +30,9 @@ import {
   splitSchedule,
   splitProfile,
   splitRibbonGeometry,
+  breakerLevel,
+  breakerEntry,
+  breakerPickupLane,
   splitClearance,
   featureKind,
   featureWorld,
@@ -46,6 +47,7 @@ import {
   junctionRoute,
   roadPoint,
   roadWidth,
+  tunnelSkyOccluded,
   type Environment,
   type Jump,
   type RoadPatch,
@@ -54,6 +56,7 @@ import {
   type Terrain,
 } from '../config/game.ts';
 import { spaceRamp, spaceRampHeight } from '../game/space.ts';
+import { WeatherVisual } from './weather.ts';
 import {
   edgeBloomTexture,
   glowTexture,
@@ -407,7 +410,6 @@ function updateSplitRibbon(
   y = 0,
   reference = at,
   branchWidth = width,
-  lane = false,
   environment: Environment = 'real',
 ): void {
   const positions = mesh.geometry.getAttribute('position');
@@ -425,11 +427,7 @@ function updateSplitRibbon(
     const point = roadPoint(world, reference, bend, level);
     const branch = splitRibbonGeometry(world, level, side, branchWidth);
     const center = branch.offset + offset * (branch.width / branchWidth);
-    const ribbonWidth =
-      width === branchWidth
-        ? branch.width
-        : width *
-          (lane ? Math.min(1, track.blend / CONFIG.splitMarkingFade) : 1);
+    const ribbonWidth = width === branchWidth ? branch.width : width;
     const cosine = Math.cos(point.heading);
     const sine = Math.sin(point.heading);
     positions.setXYZ(
@@ -467,6 +465,7 @@ function updateTunnelRibbon(
   top: number,
 ): void {
   const positions = mesh.geometry.getAttribute('position');
+  const uv = mesh.geometry.getAttribute('uv');
   const segments = positions.count / 2 - 1;
   const origin = roadPoint(at, reference, bend, level);
   for (let index = 0; index <= segments; index++) {
@@ -480,10 +479,65 @@ function updateTunnelRibbon(
     const b = roadPoint(world, reference, bend, level, branch.offset + right);
     positions.setXYZ(index * 2, a.x - origin.x, track.height + bottom, a.z);
     positions.setXYZ(index * 2 + 1, b.x - origin.x, track.height + top, b.z);
+    uv.setXY(index * 2, 0, world / 6);
+    uv.setXY(index * 2 + 1, 1, world / 6);
   }
   positions.needsUpdate = true;
+  uv.needsUpdate = true;
   mesh.geometry.computeVertexNormals();
   if (mesh.frustumCulled) mesh.geometry.computeBoundingSphere();
+}
+
+function bonusRoadSign(side: number): Mesh {
+  let map: CanvasTexture | undefined;
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 256;
+    const context = canvas.getContext('2d');
+    if (context) {
+      context.fillStyle = '#101b28';
+      context.fillRect(0, 0, 512, 256);
+      context.strokeStyle = '#ff9d35';
+      context.lineWidth = 12;
+      context.strokeRect(8, 8, 496, 240);
+      context.strokeStyle = '#63e4a4';
+      context.lineWidth = 4;
+      context.strokeRect(20, 20, 472, 216);
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.font = '900 82px system-ui, sans-serif';
+      context.fillStyle = '#fff0a1';
+      context.fillText('BONUS!', 256, 79);
+      context.font = '800 39px system-ui, sans-serif';
+      context.fillStyle = '#e8fffa';
+      context.fillText('TUNNEL BREAKER', 256, 148);
+      context.strokeStyle = '#63e4a4';
+      context.lineWidth = 9;
+      context.lineCap = 'round';
+      context.lineJoin = 'round';
+      const x = side < 0 ? 184 : 328;
+      context.beginPath();
+      context.moveTo(256, 202);
+      context.lineTo(x, 202);
+      context.moveTo(x + (side < 0 ? 18 : -18), 184);
+      context.lineTo(x, 202);
+      context.lineTo(x + (side < 0 ? 18 : -18), 220);
+      context.stroke();
+      map = new CanvasTexture(canvas);
+      map.colorSpace = SRGBColorSpace;
+    }
+  }
+  const material = new MeshBasicMaterial({
+    color: map ? 0xffffff : 0xff9d35,
+    map: map ?? null,
+    toneMapped: false,
+    fog: false,
+  });
+  const mesh = new Mesh(new PlaneGeometry(3.4, 1.7), material);
+  mesh.name = 'tunnel-bonus-sign';
+  mesh.userData.label = 'BONUS! TUNNEL BREAKER';
+  return mesh;
 }
 
 const HILL_ROWS = 40;
@@ -766,6 +820,16 @@ export function roadSurfaceSegment(
     : undefined;
 }
 
+export function roadScrollDistance(
+  previousScroll: number,
+  previousDistance: number,
+  distance: number,
+  lastStep: number,
+): number {
+  const delta = distance - previousDistance;
+  return previousScroll + (delta < -50 ? lastStep : delta);
+}
+
 export class Road {
   readonly group = new Group();
   private readonly strips: Strip[] = [];
@@ -775,6 +839,9 @@ export class Road {
   private readonly dashInstances: InstancedMesh;
   private readonly dashDummy = new Object3D();
   private readonly farDashes: Mesh[] = [];
+  private readonly splitDashes: InstancedMesh;
+  private readonly splitDashDummy = new Object3D();
+  private splitDashCount = 0;
   private readonly scenery: {
     mesh: Group;
     natural: Group;
@@ -786,6 +853,10 @@ export class Road {
   }[] = [];
   private readonly visiblePatches: RoadPatch[] = [];
   private level = 1;
+  private scrollLevel = 0;
+  private scrollDistance = 0;
+  private lastDistance = 0;
+  private lastScrollStep = 0;
   private splitZones = splitSchedule(1);
   private readonly roadside: {
     group: Group;
@@ -988,10 +1059,16 @@ export class Road {
     road: Mesh;
     material: MeshStandardMaterial;
     edges: Mesh[];
-    lanes: Mesh[];
     rails: { wall: Mesh; cap: Mesh; edge: number }[];
     tunnel: Group;
-    tunnelWalls: { mesh: Mesh; edge: number }[];
+    tunnelWalls: {
+      mesh: Mesh;
+      edge: number;
+      details: Group;
+      panels: InstancedMesh;
+      ribs: InstancedMesh;
+    }[];
+    tunnelBonusSigns: Group[];
     tunnelLights: Mesh[];
     tunnelFans: { group: Group; rotor: Group }[];
     tunnelRoof: Mesh;
@@ -999,14 +1076,29 @@ export class Road {
     tunnelPortals: Group[];
   }[] = [];
   private readonly tunnelStone = tunnelStoneTexture();
+  private readonly tunnelConcrete = surfaceTexture('ground');
   private readonly tunnelWallMaterial = new MeshStandardMaterial({
     color: 0xb6aaa0,
     map: this.tunnelStone,
     bumpMap: this.tunnelStone,
-    bumpScale: 0.15,
+    bumpScale: 0.28,
     roughness: 0.95,
     side: DoubleSide,
   });
+  private readonly tunnelConcreteMaterial = new MeshStandardMaterial({
+    color: 0x74818a,
+    roughness: 0.95,
+    metalness: 0.05,
+    map: this.tunnelConcrete,
+    bumpMap: this.tunnelConcrete,
+    bumpScale: 0.08,
+  });
+  private readonly tunnelRibMaterial = new MeshStandardMaterial({
+    color: 0x9b9d94,
+    roughness: 0.85,
+    metalness: 0.08,
+  });
+  private readonly tunnelDetailDummy = new Object3D();
   private readonly tunnelRoofMaterial = new MeshStandardMaterial({
     color: 0x8b8178,
     map: this.tunnelStone,
@@ -1023,9 +1115,12 @@ export class Road {
   });
   private breaker = false;
   private breakerWide = false;
+  private tunnelShellVisible = true;
   private readonly tunnelLightMaterial = new MeshBasicMaterial({
     color: 0xffd27d,
     side: DoubleSide,
+    fog: false,
+    toneMapped: false,
   });
   private readonly tunnelFanMaterial = new MeshStandardMaterial({
     color: 0x637c88,
@@ -1080,18 +1175,7 @@ export class Road {
     side: DoubleSide,
   });
   private readonly splitSigns: Group[] = [];
-  private readonly weatherGeometry = new BufferGeometry();
-  private readonly weatherMaterial = new PointsMaterial({
-    color: 0xffffff,
-    size: 0.13,
-    transparent: true,
-    opacity: 0.65,
-    depthWrite: false,
-  });
-  private readonly weather = new Points(
-    this.weatherGeometry,
-    this.weatherMaterial,
-  );
+  private readonly weather = new WeatherVisual();
   private readonly cone = new ConeGeometry(1, 1, 5);
   private readonly foliage = pineGeometry();
   private readonly foliageCluster = shrubGeometry();
@@ -1401,18 +1485,12 @@ export class Road {
       this.group.add(group);
       this.obstacles.push({ group, hay, signal, sign: signGroup });
     }
-    const positions = new Float32Array(120 * 3);
-    for (let i = 0; i < 120; i++) {
-      positions[i * 3] = ((i * 17) % 61) - 30;
-      positions[i * 3 + 1] = 3 + ((i * 11) % 23);
-      positions[i * 3 + 2] = ((i * 19) % 180) - 150;
-    }
-    this.weatherGeometry.setAttribute(
-      'position',
-      new BufferAttribute(positions, 3),
+    this.group.add(this.weather.group);
+    this.weather.setWeather(
+      this.theme.weather,
+      this.environment,
+      this.lowGraphics,
     );
-    this.weather.frustumCulled = false;
-    this.group.add(this.weather);
     this.asphaltMap.repeat.set(2, 3);
     this.sciFiMap.repeat.set(2, 3);
     this.sciFiEmission.repeat.copy(this.sciFiMap.repeat);
@@ -1527,11 +1605,6 @@ export class Road {
         edge.frustumCulled = false;
         return edge;
       });
-      const lanes = [0, 1, 2].map(() => {
-        const lane = new Mesh(ribbon(100), this.lane);
-        lane.frustumCulled = false;
-        return lane;
-      });
       const rails = [-1, 1].map((edge) => {
         const wall = new Mesh(ribbon(160), this.barrierMaterial);
         const cap = new Mesh(ribbon(160), this.barrierCapMaterial);
@@ -1548,10 +1621,50 @@ export class Road {
         const mesh = new Mesh(ribbon(100), this.tunnelWallMaterial);
         mesh.name = `tunnel-wall-${edge < 0 ? 'left' : 'right'}`;
         mesh.frustumCulled = false;
-        tunnel.add(mesh);
-        return { mesh, edge };
+        const details = new Group();
+        details.name = `tunnel-wall-details-${edge < 0 ? 'left' : 'right'}`;
+        const panels = new InstancedMesh(
+          this.box,
+          this.tunnelConcreteMaterial,
+          96,
+        );
+        panels.name = `tunnel-concrete-panels-${edge < 0 ? 'left' : 'right'}`;
+        const ribs = new InstancedMesh(this.box, this.tunnelRibMaterial, 48);
+        ribs.name = `tunnel-concrete-ribs-${edge < 0 ? 'left' : 'right'}`;
+        for (const part of [panels, ribs]) {
+          part.frustumCulled = false;
+          this.tunnelDetailDummy.scale.setScalar(0);
+          this.tunnelDetailDummy.updateMatrix();
+          for (let index = 0; index < part.count; index++)
+            part.setMatrixAt(index, this.tunnelDetailDummy.matrix);
+        }
+        details.add(panels, ribs);
+        tunnel.add(mesh, details);
+        return { mesh, edge, details, panels, ribs };
       });
-      const tunnelLights = Array.from({ length: 3 }, (_, index) => {
+      const tunnelBonusSigns = (i === 1 ? [0, 1] : []).map((index) => {
+        const signGroup = new Group();
+        signGroup.name = `tunnel-bonus-sign-${index + 1}`;
+        const post = new Mesh(this.box, this.tunnelRibMaterial);
+        post.name = 'tunnel-bonus-sign-post';
+        post.scale.set(0.16, 1.4, 0.2);
+        post.position.y = 8.3;
+        for (const side of [-1, 1]) {
+          const board = bonusRoadSign(side);
+          board.name = `tunnel-bonus-sign-${side < 0 ? 'left' : 'right'}`;
+          board.position.y = 6.8;
+          signGroup.add(board);
+        }
+        const back = new Mesh(this.box, this.tunnelConcreteMaterial);
+        back.name = 'tunnel-bonus-sign-back';
+        back.scale.set(3.55, 1.85, 0.14);
+        back.position.set(0, 6.8, -0.1);
+        signGroup.add(post, back);
+        signGroup.visible = false;
+        tunnel.add(signGroup);
+        return signGroup;
+      });
+      const tunnelLights = Array.from({ length: 10 }, (_, index) => {
         const mesh = new Mesh(this.box, this.tunnelLightMaterial);
         mesh.name = `tunnel-ceiling-light-${index + 1}`;
         mesh.scale.set(1.6, 0.12, 0.35);
@@ -1612,7 +1725,7 @@ export class Road {
         return portal;
       });
       tunnel.visible = false;
-      group.add(road, ...edges, ...lanes, tunnel);
+      group.add(road, ...edges, tunnel);
       group.visible = false;
       this.group.add(group);
       this.splits.push({
@@ -1620,10 +1733,10 @@ export class Road {
         road,
         material,
         edges,
-        lanes,
         rails,
         tunnel,
         tunnelWalls,
+        tunnelBonusSigns,
         tunnelLights,
         tunnelFans,
         tunnelRoof,
@@ -1659,6 +1772,20 @@ export class Road {
       this.group.add(dash);
       this.farDashes.push(dash);
     }
+    this.splitDashes = new InstancedMesh(
+      new BufferGeometry().copy(this.box),
+      this.lane,
+      1200,
+    );
+    this.splitDashes.name = 'split-lane-divider-instances';
+    this.splitDashes.frustumCulled = false;
+    this.splitDashes.receiveShadow = true;
+    this.splitDashes.visible = false;
+    this.splitDashDummy.scale.setScalar(0);
+    this.splitDashDummy.updateMatrix();
+    for (let index = 0; index < this.splitDashes.count; index++)
+      this.splitDashes.setMatrixAt(index, this.splitDashDummy.matrix);
+    this.group.add(this.splitDashes);
     for (let i = 0; i < 20; i++) {
       for (const side of [-1, 1]) {
         const mesh = new Group();
@@ -1807,7 +1934,7 @@ export class Road {
         kind: 'bush',
         side: i % 2 === 0 ? 1 : -1,
         z: i * 15 + 8,
-        offset: 4 + (i % 2) * 0.5,
+        offset: 6 + (i % 2) * 0.5,
       });
       const fence = new Group();
       fence.name = `roadside-fence-${i + 1}`;
@@ -1831,7 +1958,7 @@ export class Road {
         kind: 'fence',
         side: -1,
         z: i * 15 + 4,
-        offset: 3.5,
+        offset: 5.5,
       });
     }
     for (let i = 0; i < 8; i++) {
@@ -1878,7 +2005,7 @@ export class Road {
     this.group.add(this.gravelMesh);
     for (let i = 0; i < 100; i++) {
       this.gravel.push({
-        offset: 0.3 + (i % 8) * 0.21,
+        offset: 1.2 + (i % 8) * 0.21,
         z: i * 4.3,
         side: i % 2 ? -1 : 1,
       });
@@ -2101,11 +2228,24 @@ export class Road {
     this.breaker = active;
     this.breakerWide = wide;
     for (const item of this.splits) {
-      item.tunnelRoof.visible = !active;
-      item.tunnelHill.visible = !active;
-      for (const wall of item.tunnelWalls) wall.mesh.visible = !active || wide;
+      item.tunnelRoof.visible = !active && this.tunnelShellVisible;
+      item.tunnelHill.visible = !active && this.tunnelShellVisible;
+      for (const wall of item.tunnelWalls) {
+        wall.mesh.visible = !active || wide;
+        wall.details.visible = !active || wide;
+      }
+      for (const sign of item.tunnelBonusSigns) sign.visible = false;
       for (const light of item.tunnelLights) light.visible = !active;
       for (const fan of item.tunnelFans) fan.group.visible = !active;
+    }
+  }
+
+  setTunnelShellVisibility(visible: boolean): void {
+    if (this.tunnelShellVisible === visible) return;
+    this.tunnelShellVisible = visible;
+    for (const item of this.splits) {
+      item.tunnelRoof.visible = visible && !this.breaker;
+      item.tunnelHill.visible = visible && !this.breaker;
     }
   }
 
@@ -2231,15 +2371,11 @@ export class Road {
     this.beachMaterial.color.setHex(this.theme.sand).multiplyScalar(0.85);
     this.river.visible = this.environment === 'real' && this.theme.river;
     this.beach.visible = this.environment === 'real' && this.theme.river;
-    this.weather.visible =
-      !this.lowGraphics &&
-      this.environment === 'real' &&
-      this.theme.weather !== 'clear';
-    this.weatherMaterial.color.setHex(
-      this.theme.weather === 'heat' ? 0xffd27d : 0xe3f7ff,
+    this.weather.setWeather(
+      this.theme.weather,
+      this.environment,
+      this.lowGraphics,
     );
-    this.weatherMaterial.size = this.theme.weather === 'snow' ? 0.18 : 0.1;
-    this.weatherMaterial.opacity = this.theme.weather === 'mist' ? 0.25 : 0.6;
     this.white.emissive.setHex(
       this.environment === 'sci-fi'
         ? 0x188ba8
@@ -2260,6 +2396,113 @@ export class Road {
     this.farLaneMaterial.emissiveIntensity = this.lane.emissiveIntensity;
   }
 
+  private updateSplitDashes(
+    reference: number,
+    level: number,
+    bend: number,
+    scrollOffset = 0,
+  ): void {
+    let count = 0;
+    const ramp =
+      this.environment === 'sci-fi'
+        ? spaceRamp(level, this.splitZones)
+        : undefined;
+    for (const zone of this.splitZones) {
+      const start = Math.max(zone.at - SPLIT_TRANSITION, reference - 35);
+      const end = Math.min(
+        zone.at + zone.length + SPLIT_TRANSITION,
+        reference + CONFIG.splitDrawDistance,
+      );
+      if (start > end) continue;
+      const phase = ((scrollOffset % 7) + 7) % 7;
+      const first = Math.ceil(start / 7) * 7 + phase;
+      const special = !!featureWorld(level, zone.id);
+      for (const side of special ? [1] : [-1, 1]) {
+        for (let lane = 1; lane < zone.lanes; lane++) {
+          for (let world = first; world <= end; world += 7) {
+            if (count >= this.splitDashes.count) break;
+            const track = splitProfile(world, level, side, this.environment);
+            if (!track.active) continue;
+            const branch = splitRibbonGeometry(
+              world,
+              level,
+              side,
+              zone.lanes * 4,
+            );
+            const offset =
+              branch.offset + (lane / zone.lanes - 0.5) * branch.width;
+            const point = roadPoint(world, reference, bend, level, offset);
+            const fade = Math.max(
+              0.35,
+              Math.min(1, track.blend / CONFIG.splitMarkingFade),
+            );
+            this.splitDashDummy.position.set(
+              point.x,
+              track.height +
+                0.09 +
+                (ramp ? spaceRampHeight(world, ramp.at) : 0),
+              point.z,
+            );
+            this.splitDashDummy.rotation.set(0, point.heading, 0);
+            this.splitDashDummy.scale.set(0.2 * fade, 0.05, 1.7);
+            this.splitDashDummy.updateMatrix();
+            this.splitDashes.setMatrixAt(count++, this.splitDashDummy.matrix);
+          }
+        }
+      }
+    }
+    this.splitDashDummy.scale.setScalar(0);
+    this.splitDashDummy.updateMatrix();
+    for (let index = count; index < this.splitDashCount; index++)
+      this.splitDashes.setMatrixAt(index, this.splitDashDummy.matrix);
+    this.splitDashCount = count;
+    this.splitDashes.visible = count > 0;
+    this.splitDashes.instanceMatrix.needsUpdate = true;
+  }
+
+  private updateTunnelWallDetails(
+    wall: { edge: number; panels: InstancedMesh; ribs: InstancedMesh },
+    start: number,
+    end: number,
+    level: number,
+    bend: number,
+    side: number,
+    width: number,
+    reference: number,
+  ): void {
+    const origin = roadPoint(start, reference, bend, level);
+    for (const [mesh, spacing, offset, height, depth] of [
+      [wall.panels, 8, 4, 1.3, 5.8],
+      [wall.ribs, 16, 8, 6.2, 0.42],
+    ] as const) {
+      for (let index = 0; index < mesh.count; index++) {
+        const world = start + offset + index * spacing;
+        if (world >= end) this.tunnelDetailDummy.scale.setScalar(0);
+        else {
+          const track = splitProfile(world, level, side, 'real');
+          const branch = splitRibbonGeometry(world, level, side, width);
+          const location = roadPoint(
+            world,
+            reference,
+            bend,
+            level,
+            branch.offset + wall.edge * (branch.width / 2 - 0.15),
+          );
+          this.tunnelDetailDummy.position.set(
+            location.x - origin.x,
+            track.height + height / 2 + 0.05,
+            location.z,
+          );
+          this.tunnelDetailDummy.rotation.set(0, location.heading, 0);
+          this.tunnelDetailDummy.scale.set(0.26, height, depth);
+        }
+        this.tunnelDetailDummy.updateMatrix();
+        mesh.setMatrixAt(index, this.tunnelDetailDummy.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
   update(
     distance: number,
     jumps: readonly Jump[] = JUMPS,
@@ -2276,10 +2519,27 @@ export class Road {
       this.level = level;
       this.splitZones = splitSchedule(level);
     }
+    if (this.scrollLevel !== level) {
+      this.scrollLevel = level;
+      this.scrollDistance = distance;
+      this.lastDistance = distance;
+      this.lastScrollStep = 0;
+    } else {
+      const delta = distance - this.lastDistance;
+      this.scrollDistance = roadScrollDistance(
+        this.scrollDistance,
+        this.lastDistance,
+        distance,
+        this.lastScrollStep,
+      );
+      if (delta > 0 && delta < 50) this.lastScrollStep = delta;
+      this.lastDistance = distance;
+    }
+    const scroll = this.scrollDistance;
     this.asphaltMap.offset.y = 0;
     this.sciFiMap.offset.y = 0;
-    this.waterMap.offset.x = distance / 180;
-    this.waterMap.offset.y = distance / 140;
+    this.waterMap.offset.x = scroll / 180;
+    this.waterMap.offset.y = scroll / 140;
     const sceneryStart = distance - 28;
     const playerWorld = distance - CONFIG.playerZ;
     const groundAt = (world: number) => groundHeight(world, level) + 0.12;
@@ -2298,7 +2558,7 @@ export class Road {
     if (this.groundMaterial.map) {
       this.groundMaterial.map.offset.x =
         center(playerWorld) / (GROUND_SIZE / 12);
-      this.groundMaterial.map.offset.y = distance / (GROUND_SIZE / 12);
+      this.groundMaterial.map.offset.y = scroll / (GROUND_SIZE / 12);
     }
     if (this.ground.visible) {
       this.ground.position.x = center(playerWorld);
@@ -2363,7 +2623,7 @@ export class Road {
     ) {
       const side = index % 2 === 0 ? -1 : 1;
       const z =
-        ((index * 3.75 + distance + (index >= 48 ? 1.875 : 0)) % 180) - 150;
+        ((index * 3.75 + scroll + (index >= 48 ? 1.875 : 0)) % 180) - 150;
       const world = distance - z;
       const offset =
         sceneryOffset(world, level, side, 0) -
@@ -2425,7 +2685,7 @@ export class Road {
     ) {
       const side = index % 2 === 0 ? -1 : 1;
       const z =
-        ((index * 1.5 + distance + (index >= 120 ? 0.75 : 0)) % 180) - 150;
+        ((index * 1.5 + scroll + (index >= 120 ? 0.75 : 0)) % 180) - 150;
       const world = distance - z;
       const location = point(
         world,
@@ -2447,7 +2707,7 @@ export class Road {
     if (this.ultraShrubs.visible) {
       for (let index = 0; index < this.ultraShrubs.count; index++) {
         const side = index % 2 === 0 ? -1 : 1;
-        const z = ((index * 2.8125 + distance + 1.4) % 180) - 150;
+        const z = ((index * 2.8125 + scroll + 1.4) % 180) - 150;
         const world = distance - z;
         const offset = 4.5 + (index % 4) * 1.2;
         const location = point(world, side * (roadWidth(world) / 2 + offset));
@@ -2469,13 +2729,13 @@ export class Road {
     }
     for (let index = 0; this.hills.visible && index < 12; index++) {
       const side = index % 2 === 0 ? -1 : 1;
-      const z = ((index * 29 + distance) % 200) - 150;
+      const z = ((index * 29 + scroll) % 200) - 150;
       const world = distance - z;
       const location = point(
         world,
         side *
           (roadWidth(world) / 2 +
-            42 +
+            48 +
             (index % 3) * 6 +
             splitClearance(world, level) +
             shoreProfile(world, level).water * 8),
@@ -2496,36 +2756,12 @@ export class Road {
       this.hills.setMatrixAt(index, this.gravelDummy.matrix);
     }
     if (this.hills.visible) this.hills.instanceMatrix.needsUpdate = true;
-    const positions = this.weatherGeometry.getAttribute('position');
-    for (
-      let index = 0;
-      this.weather.visible && index < positions.count;
-      index++
-    ) {
-      const x = ((index * 17) % 61) - 30;
-      const z = ((index * 19) % 180) - 150;
-      const speed =
-        this.theme.weather === 'rain'
-          ? 8
-          : this.theme.weather === 'snow'
-            ? 1.5
-            : 0.6;
-      positions.setXYZ(
-        index,
-        center(playerWorld) +
-          x +
-          (this.theme.weather === 'heat'
-            ? Math.sin(time + index) * 0.5
-            : Math.sin(time * 0.5 + index) * 0.7),
-        3 +
-          ((index * 11 +
-            (this.theme.weather === 'heat' ? time * speed : -time * speed) +
-            2300) %
-            23),
-        z,
-      );
-    }
-    if (this.weather.visible) positions.needsUpdate = true;
+    this.weather.update(
+      time,
+      center(playerWorld),
+      level,
+      tunnelSkyOccluded(playerWorld, level, this.environment),
+    );
     for (const glow of this.edgeGlows) {
       const blend = splitProfile(playerWorld, level, 1).blend;
       this.edgeGlowMaterial.opacity =
@@ -2655,7 +2891,6 @@ export class Road {
         0.04,
         playerWorld,
         width,
-        false,
         this.environment,
       );
       for (const [edgeIndex, edge] of item.edges.entries())
@@ -2671,28 +2906,8 @@ export class Road {
           0.08,
           playerWorld,
           width,
-          false,
           this.environment,
         );
-      for (const [laneIndex, lane] of item.lanes.entries()) {
-        lane.visible = laneIndex < zone.lanes - 1;
-        if (lane.visible)
-          updateSplitRibbon(
-            lane,
-            start,
-            length,
-            level,
-            bend,
-            side,
-            0.22,
-            ((laneIndex + 1) / zone.lanes - 0.5) * width,
-            0.08,
-            playerWorld,
-            width,
-            true,
-            this.environment,
-          );
-      }
       for (const rail of item.rails) {
         rail.wall.visible = !feature;
         rail.cap.visible = !feature;
@@ -2725,13 +2940,15 @@ export class Road {
       }
       item.tunnel.visible = feature === 'tunnel';
       if (item.tunnel.visible) {
-        item.tunnelRoof.visible = !this.breaker;
-        item.tunnelHill.visible = !this.breaker;
-        for (const wall of item.tunnelWalls)
+        item.tunnelRoof.visible = !this.breaker && this.tunnelShellVisible;
+        item.tunnelHill.visible = !this.breaker && this.tunnelShellVisible;
+        for (const wall of item.tunnelWalls) {
           wall.mesh.visible = !this.breaker || this.breakerWide;
+          wall.details.visible = wall.mesh.visible;
+        }
         for (const light of item.tunnelLights) light.visible = !this.breaker;
         for (const fan of item.tunnelFans) fan.group.visible = !this.breaker;
-        for (const wall of item.tunnelWalls)
+        for (const wall of item.tunnelWalls) {
           updateTunnelRibbon(
             wall.mesh,
             start,
@@ -2745,8 +2962,49 @@ export class Road {
             0.05,
             CONFIG.tunnelHeight,
           );
+          this.updateTunnelWallDetails(
+            wall,
+            start,
+            start + length,
+            level,
+            bend,
+            side,
+            width,
+            playerWorld,
+          );
+        }
+        const bonus = breakerLevel(level) && zone.id === 1;
+        const entry = breakerEntry(level);
+        const signSide = Math.sign(breakerPickupLane(level));
+        for (const [signIndex, sign] of item.tunnelBonusSigns.entries()) {
+          const at =
+            entry === undefined ? undefined : entry + 18 + signIndex * 62;
+          sign.visible =
+            bonus &&
+            !this.breaker &&
+            at !== undefined &&
+            distance - at > -155 &&
+            distance - at < 28;
+          if (!sign.visible || at === undefined) continue;
+          const track = splitProfile(at, level, side, 'real');
+          const location = point(at);
+          sign.position.set(
+            location.x - center(start),
+            track.height,
+            location.z,
+          );
+          sign.rotation.y = location.heading;
+          for (const direction of [-1, 1]) {
+            const board = sign.getObjectByName(
+              `tunnel-bonus-sign-${direction < 0 ? 'left' : 'right'}`,
+            );
+            if (board) board.visible = direction === signSide;
+          }
+        }
         for (const [lightIndex, light] of item.tunnelLights.entries()) {
-          const world = zone.at + zone.length * ((lightIndex + 1) / 4);
+          const world =
+            start +
+            length * ((lightIndex + 1) / (item.tunnelLights.length + 1));
           const track = splitProfile(world, level, side, 'real');
           const location = point(world);
           light.position.set(
@@ -2817,6 +3075,7 @@ export class Road {
         }
       }
     }
+    this.updateSplitDashes(playerWorld, level, bend, scroll - distance);
     for (const strip of this.strips) {
       const segment = roadSurfaceSegment(
         distance - strip.z,
@@ -2923,7 +3182,7 @@ export class Road {
       const strip = this.dashes[index]!;
       const lane = (index % 3) - 1;
       const z =
-        ((Math.round(strip.z * 1000) / 1000 + distance) % 280) -
+        ((Math.round(strip.z * 1000) / 1000 + scroll) % 280) -
         CONFIG.roadMarkingDrawDistance;
       const segment = roadSurfaceSegment(
         distance - z,
@@ -2983,7 +3242,7 @@ export class Road {
     }
     for (let index = 0; index < this.scenery.length; index++) {
       const item = this.scenery[index]!;
-      const z = ((item.z + distance) % 180) - 150;
+      const z = ((item.z + scroll) % 180) - 150;
       const world = distance - z;
       const location = point(
         world,
@@ -3023,7 +3282,7 @@ export class Road {
     if (this.sceneryShadows.visible)
       this.sceneryShadows.instanceMatrix.needsUpdate = true;
     for (const item of this.roadside) {
-      const z = ((item.z + distance) % 180) - 150;
+      const z = ((item.z + scroll) % 180) - 150;
       const world = distance - z;
       const shore = shoreProfile(world, level).water;
       const offset = roadWidth(world) / 2 + item.offset;
@@ -3048,7 +3307,7 @@ export class Road {
       index++
     ) {
       const item = this.gravel[index]!;
-      const z = ((item.z + distance) % 180) - 150;
+      const z = ((item.z + scroll) % 180) - 150;
       const world = distance - z;
       const location = point(
         world,

@@ -10,7 +10,7 @@ export const CONFIG = {
   roadSecondaryBend: 0.9,
   roadSecondaryFrequency: 0.029,
   roadWidthFrequency: 0.014,
-  splitDrawDistance: 320,
+  splitDrawDistance: 360,
   splitMarkingFade: 0.2,
   bridgeDrawDistance: 320,
   roadMarkingDrawDistance: 250,
@@ -232,7 +232,7 @@ const EARLY_LEVEL_THEMES = [
   },
   {
     name: 'SUNSET BEACH',
-    weather: 'clear',
+    weather: 'wind',
     terrain: 'sand',
     lighting: 'sunset',
     sky: 0x805a73,
@@ -332,7 +332,7 @@ export const LEVEL_THEMES = [
   {
     ...EARLY_LEVEL_THEMES[6],
     name: 'DESERT STORM',
-    weather: 'heat',
+    weather: 'wind',
     lighting: 'mist',
     sky: 0x8c6458,
     horizon: 0xe4a97d,
@@ -1046,13 +1046,13 @@ export function breakerEntry(level: number): number | undefined {
 
 export function breakerPickupAt(level: number): number | undefined {
   const entry = breakerEntry(level);
-  return entry === undefined ? undefined : entry - 60;
+  return entry === undefined ? undefined : entry + 85;
 }
 
 export function breakerPickupLane(level: number): number {
   const zone = breakerTunnel(level);
   const side = Math.floor((level - 3) / 4) % 2 === 0 ? -1 : 1;
-  return side * (zone && zone.lanes >= 4 ? 3.2 : 2.2);
+  return side * (zone && zone.lanes >= 4 ? 5 : 2.2);
 }
 
 function outsideSplitTime(level: number, time: number, margin = 4): number {
@@ -1387,7 +1387,7 @@ export function sceneryOffset(
   const shore = side < 0 ? shoreProfile(world, level).water : 0;
   return (
     base * (1 - shore) +
-    (roadWidth(world) / 2 + 4 + variant) * shore +
+    (roadWidth(world) / 2 + 6 + variant) * shore +
     splitClearance(world, level)
   );
 }
@@ -1406,7 +1406,11 @@ export function splitRibbonGeometry(
       world >= item.at - SPLIT_TRANSITION &&
       world <= item.at + item.length + SPLIT_TRANSITION,
   );
-  if (zone && featureWorld(level, zone.id)) return { width, offset: 0 };
+  if (zone && featureWorld(level, zone.id))
+    return {
+      width: base * 2 * (1 - track.blend) + fullWidth * track.blend,
+      offset: 0,
+    };
   const direction = track.offset === 0 ? side : Math.sign(track.offset);
   const offset =
     track.offset + direction * (base - width / 2) * (1 - track.blend);
@@ -1758,9 +1762,11 @@ export type GameEvent =
   | 'space-bonus'
   | 'space-return'
   | 'breaker-start'
-  | 'breaker-brick'
+  | 'breaker-car'
   | 'breaker-row'
   | 'breaker-miss'
+  | 'breaker-release'
+  | 'breaker-hit'
   | 'breaker-end'
   | 'breaker-reward'
   | 'over'

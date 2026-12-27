@@ -37,3 +37,11 @@ export function turboProgress(remaining: number): number {
     CONFIG.turboDuration
   );
 }
+
+export function speedometer(multiplier: number): {
+  speed: number;
+  angle: number;
+} {
+  const speed = Math.min(16, Math.max(0, multiplier));
+  return { speed, angle: -120 + (speed / 16) * 240 };
+}

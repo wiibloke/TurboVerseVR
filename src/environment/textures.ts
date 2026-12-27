@@ -146,10 +146,15 @@ export function tunnelStoneTexture(): DataTexture {
       const offset = row % 2 ? 32 : 0;
       const block = Math.floor((x + offset) / 64);
       const grain = random(x, y, 131);
-      const shade = 135 + random(block, row, 97) * 38 + grain * 22;
-      const mortar = y % 16 < 2 || (x + offset) % 64 < 2;
-      const edge = y % 16 === 2 || (x + offset) % 64 === 2;
-      const value = mortar ? 60 + grain * 15 : shade - (edge ? 18 : 0);
+      const shade = 125 + random(block, row, 97) * 48 + grain * 26;
+      const horizontal = y % 16;
+      const vertical = (x + offset) % 64;
+      const mortar = horizontal < 3 || vertical < 3;
+      const edge = horizontal === 3 || vertical === 3;
+      const highlight = horizontal === 4 || vertical === 4;
+      const value = mortar
+        ? 42 + grain * 17
+        : shade - (edge ? 24 : 0) + (highlight ? 16 : 0);
       const index = (y * size + x) * 4;
       data[index] = value + 5;
       data[index + 1] = value;
@@ -379,13 +384,13 @@ export function headlightTexture(): DataTexture {
   const data = new Uint8Array(width * height * 4);
   for (let y = 0; y < height; y++) {
     const v = y / (height - 1);
-    const spread = 0.18 + v * 0.78;
+    const spread = 0.9 + v * 0.1;
     for (let x = 0; x < width; x++) {
       const u = x / (width - 1);
       const edge = Math.max(0, 1 - (Math.abs(u - 0.5) * 2) / spread);
-      const start = 0.35 + Math.min(1, v / 0.1) * 0.65;
-      const core = edge ** 2 * 0.7 + edge ** 5 * 0.3;
-      const fade = 1 - Math.max(0, (v - 0.55) / 0.45) ** 1.3;
+      const start = 0.1 + Math.min(1, v / 0.2) * 0.9;
+      const core = edge ** 1.2 * 0.7 + edge ** 2 * 0.3;
+      const fade = 1 - Math.max(0, (v - 0.65) / 0.35) ** 1.1;
       const alpha = core * start * fade;
       const index = (y * width + x) * 4;
       data[index] = 255;

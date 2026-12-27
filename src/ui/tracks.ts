@@ -57,13 +57,16 @@ export function trackNote(level: number): string {
     ? 'open loop'
     : `${split.lanes}-lane ${split.wrap ? 'wrap' : 'split'}`;
   const theme = LEVEL_THEMES[level - 1];
+  const lighting = theme?.lighting;
   const weather =
-    theme?.lighting === 'night' ||
-    theme?.lighting === 'golden' ||
-    theme?.lighting === 'sunset' ||
-    theme?.lighting === 'dusk'
-      ? theme.lighting
-      : (theme?.weather ?? 'clear');
+    theme?.weather === 'wind'
+      ? 'wind'
+      : lighting === 'night' ||
+          lighting === 'golden' ||
+          lighting === 'sunset' ||
+          lighting === 'dusk'
+        ? lighting
+        : (theme?.weather ?? 'clear');
   const scheduled = levelRoadPatches(level).filter((patch) => patch.id < 100);
   const kinds = scheduled.length
     ? [...new Set(scheduled.map((patch) => patch.kind))]
@@ -81,6 +84,45 @@ function point(level: number, world: number, offset = 0): [number, number] {
   const [x, y] = trackPosition(world, level, RACE_DISTANCE);
   const [tx, ty] = trackDirection(world, level, RACE_DISTANCE);
   return [x - ty * offset, y + tx * offset];
+}
+
+function fullFrame(level: number): string {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const include = (x: number, y: number, margin = 3.5) => {
+    minX = Math.min(minX, x - margin);
+    minY = Math.min(minY, y - margin);
+    maxX = Math.max(maxX, x + margin);
+    maxY = Math.max(maxY, y + margin);
+  };
+  for (let index = 0; index <= 180; index++) {
+    const world = (RACE_DISTANCE * index) / 180;
+    const [x, y] = point(level, world);
+    include(x, y);
+    for (const side of [-1, 1]) {
+      const profile = splitProfile(world, level, side);
+      if (profile.active) {
+        const [branchX, branchY] = point(level, world, profile.offset * 0.42);
+        include(branchX, branchY);
+      }
+    }
+  }
+  const [startX, startY] = point(level, 0, -3);
+  include(startX, startY, 2);
+  const pickup = breakerPickupAt(level);
+  if (pickup !== undefined) {
+    const [x, y] = point(level, pickup, breakerPickupLane(level) * 0.6);
+    include(x, y, 9);
+  }
+  const ramp = spaceRamp(level, splitSchedule(level));
+  if (ramp) {
+    const [x, y] = point(level, ramp.pickup);
+    include(x, y - 7, 5.5);
+  }
+  const padding = 2;
+  return `${(minX + 16 - padding).toFixed(2)} ${(minY - padding).toFixed(2)} ${(maxX - minX + padding * 2).toFixed(2)} ${(maxY - minY + padding * 2).toFixed(2)}`;
 }
 
 function path(points: readonly (readonly [number, number])[]): string {
@@ -112,7 +154,7 @@ function scenery(level: number, full = false): string {
   const color = (value: number) => `#${value.toString(16).padStart(6, '0')}`;
   const items: string[] = [];
   const shores: string[] = [];
-  const count = full ? 36 : 12;
+  const count = full ? 24 : 12;
   for (let index = 0; index < count; index++) {
     const world = (index / count) * RACE_DISTANCE + 35;
     const side = index % 2 === 0 ? -1 : 1;
@@ -254,7 +296,7 @@ function breakerMarker(level: number, full = false): string {
   const at = breakerPickupAt(level);
   if (at === undefined) return '';
   const [x, y] = point(level, at, breakerPickupLane(level) * 0.6);
-  return `<g class="breaker-marker" data-world="${Math.round(at)}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)})"><title>Tunnel Breaker bonus pickup</title><g transform="scale(${full ? 1.5 : 1.2})"><circle r="2.8" fill="#09172d" stroke="#64ff9b" stroke-width=".8"/><path d="M-1.5-1h3v2h-3Z" fill="#ff9b36" stroke="#fff0a1" stroke-width=".4"/><path d="M-1 2h2" stroke="#64ff9b" stroke-width=".7" stroke-linecap="round"/></g></g>`;
+  return `<g class="breaker-marker" data-world="${Math.round(at)}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)})"><title>Tunnel Breaker: collect the cars</title><g transform="scale(${full ? 1.7 : 1.35})"><circle class="breaker-halo" r="6" fill="#ff9b36" opacity=".24"/><circle r="5.1" fill="#071326" stroke="#ff9b36" stroke-width="1.1"/><circle r="3.9" fill="#102b3a" stroke="#64ff9b" stroke-width=".65"/><path class="breaker-funnel" d="M-2.8-2.3 0 2.5 2.8-2.3M-2.8-2.3Q0-1 2.8-2.3M-1.5-.3 0 2.5 1.5-.3" fill="none" stroke="#64ff9b" stroke-width=".65" stroke-linecap="round"/><path class="breaker-car" d="M-.65-2.1h1.3l.3 1.1v1h-1.9v-1Z" fill="#ff9b36" stroke="#fff0a1" stroke-width=".3"/><path d="M-.5-.8h1" stroke="#64ff9b" stroke-width=".3"/></g></g>`;
 }
 
 export function trackScene(
@@ -264,22 +306,23 @@ export function trackScene(
   const full = detail === 'full';
   const theme = LEVEL_THEMES[level - 1] ?? LEVEL_THEMES[0];
   const color = (value: number) => `#${value.toString(16).padStart(6, '0')}`;
+  const lighting = theme.lighting;
   const weather =
-    theme.lighting === 'night'
+    lighting === 'night'
       ? '<g fill="#e6f4ff"><circle class="night-star" cx="12" cy="8" r=".8"/><circle class="night-star" cx="29" cy="15" r=".6"/><circle class="night-star" cx="52" cy="6" r=".8"/><circle class="night-star" cx="73" cy="18" r=".7"/><circle class="night-star" cx="88" cy="7" r=".6"/></g><circle cx="78" cy="10" r="5" fill="#dcecff"/><circle cx="80" cy="8" r="5" fill="#07142d"/>'
-      : theme.lighting === 'sunset' ||
-          theme.lighting === 'dusk' ||
-          theme.lighting === 'golden'
-        ? '<circle cx="78" cy="15" r="7" fill="#ffb66a"/><circle cx="78" cy="15" r="10" fill="#ffb66a" opacity=".2"/>'
-        : theme.weather === 'snow'
-          ? '<g fill="#fff"><circle cx="12" cy="10" r="1"/><circle cx="80" cy="18" r="1.2"/><circle cx="22" cy="28" r=".8"/><circle cx="70" cy="8" r=".8"/></g>'
-          : theme.weather === 'rain'
-            ? '<path d="M10 8l-3 7m18-9-3 7m57-3-3 7m10 6-3 7" stroke="#b8e8ff" stroke-width=".8"/>'
-            : theme.weather === 'mist'
-              ? '<path d="M0 20Q24 12 48 20T96 20M0 29Q24 21 48 29T96 29" fill="none" stroke="#d8eef4" stroke-opacity=".5" stroke-width="3"/>'
-              : theme.weather === 'heat'
-                ? '<circle cx="80" cy="12" r="7" fill="#ffd36b"/><circle cx="80" cy="12" r="10" fill="#ffd36b" opacity=".2"/>'
-                : '<path d="M8 15q5-7 10 0q6-5 10 0M68 10q5-7 10 0q6-5 10 0" fill="none" stroke="#e8f7ff" stroke-width="2" opacity=".8"/>';
+      : theme.weather === 'wind'
+        ? '<path d="M8 15q12-8 24 0m-18 8q12-8 24 0m25-12q12-8 24 0m-18 8q12-8 24 0" fill="none" stroke="#e8f7e6" stroke-width="1.2" stroke-linecap="round"/>'
+        : lighting === 'sunset' || lighting === 'dusk' || lighting === 'golden'
+          ? '<circle cx="78" cy="15" r="7" fill="#ffb66a"/><circle cx="78" cy="15" r="10" fill="#ffb66a" opacity=".2"/>'
+          : theme.weather === 'snow'
+            ? '<g fill="#fff"><circle cx="12" cy="10" r="1"/><circle cx="80" cy="18" r="1.2"/><circle cx="22" cy="28" r=".8"/><circle cx="70" cy="8" r=".8"/></g>'
+            : theme.weather === 'rain'
+              ? '<path d="M10 8l-3 7m18-9-3 7m57-3-3 7m10 6-3 7" stroke="#b8e8ff" stroke-width=".8"/>'
+              : theme.weather === 'mist'
+                ? '<path d="M0 20Q24 12 48 20T96 20M0 29Q24 21 48 29T96 29" fill="none" stroke="#d8eef4" stroke-opacity=".5" stroke-width="3"/>'
+                : theme.weather === 'heat'
+                  ? '<circle cx="80" cy="12" r="7" fill="#ffd36b"/><circle cx="80" cy="12" r="10" fill="#ffd36b" opacity=".2"/>'
+                  : '<path d="M8 15q5-7 10 0q6-5 10 0M68 10q5-7 10 0q6-5 10 0" fill="none" stroke="#e8f7ff" stroke-width="2" opacity=".8"/>';
   const [startX, startY] = point(level, 0, -3);
-  return `<svg data-detail="${detail}" viewBox="${full ? '-4 -4 104 72' : '0 0 96 64'}" preserveAspectRatio="${full ? 'xMidYMid meet' : 'xMidYMid slice'}" aria-hidden="true"><rect x="${full ? -4 : 0}" y="${full ? -4 : 0}" width="${full ? 104 : 96}" height="${full ? 72 : 64}" fill="${color(theme.sky)}"/><path d="M0 38 18 28 34 36 52 24 72 34 96 26V64H0Z" fill="${color(theme.hill)}" opacity=".25"/><path d="M0 44 20 38 40 46 60 38 80 44 96 40V64H0Z" fill="${color(theme.ground)}" opacity=".35"/>${weather}<g transform="translate(16 0)">${scenery(level, full)}<path d="${trackPath(level)}" fill="none" stroke="#071326" stroke-width="7" stroke-linejoin="round"/><path d="${trackPath(level)}" fill="none" stroke="${surfaceColors.asphalt}" stroke-width="4.5" stroke-linejoin="round"/>${splits(level)}${surfaces(level)}<path d="${trackPath(level)}" fill="none" stroke="#edf5ff" stroke-width=".65" stroke-dasharray="2 2" opacity=".75"/>${junctions(level)}${features(level)}${breakerMarker(level, full)}${spaceLaunch(level, full)}<g class="start-marker" transform="translate(${startX.toFixed(2)} ${startY.toFixed(2)})"><rect x="-1.5" y="-1.5" width="3" height="3" fill="#fff" stroke="#071326" stroke-width=".4"/><path d="M0-1.5v3M-1.5 0h3" stroke="#071326" stroke-width=".7"/></g></g></svg>`;
+  return `<svg data-detail="${detail}" viewBox="${full ? fullFrame(level) : '0 0 96 64'}" preserveAspectRatio="${full ? 'xMidYMid meet' : 'xMidYMid slice'}" aria-hidden="true"><rect x="-100" y="-100" width="300" height="300" fill="${color(theme.sky)}"/><path d="M0 38 18 28 34 36 52 24 72 34 96 26V64H0Z" fill="${color(theme.hill)}" opacity=".25"/><path d="M0 44 20 38 40 46 60 38 80 44 96 40V64H0Z" fill="${color(theme.ground)}" opacity=".35"/>${weather}<g transform="translate(16 0)">${scenery(level, full)}<path d="${trackPath(level)}" fill="none" stroke="#071326" stroke-width="7" stroke-linejoin="round"/><path d="${trackPath(level)}" fill="none" stroke="${surfaceColors.asphalt}" stroke-width="4.5" stroke-linejoin="round"/>${splits(level)}${surfaces(level)}<path d="${trackPath(level)}" fill="none" stroke="#edf5ff" stroke-width=".65" stroke-dasharray="2 2" opacity=".75"/>${junctions(level)}${features(level)}${breakerMarker(level, full)}${spaceLaunch(level, full)}<g class="start-marker" transform="translate(${startX.toFixed(2)} ${startY.toFixed(2)})"><rect x="-1.5" y="-1.5" width="3" height="3" fill="#fff" stroke="#071326" stroke-width=".4"/><path d="M0-1.5v3M-1.5 0h3" stroke="#071326" stroke-width=".7"/></g></g></svg>`;
 }

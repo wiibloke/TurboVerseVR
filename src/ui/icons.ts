@@ -55,3 +55,7 @@ export function enemyFireArtworkUrl(
 ): string {
   return icons[kind][environment];
 }
+
+export function breakerFailureIcon(): string {
+  return `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><circle cx="64" cy="64" r="55" fill="#09172d" stroke="#ff526d" stroke-width="7"/><path d="M54 31h20l8 22v25H46V53l8-22Z" fill="#ff9b36" stroke="#fff0a1" stroke-width="3" stroke-linejoin="round"/><path d="M54 49h20M54 67h20M42 94h44" stroke="#64ff9b" stroke-width="5" stroke-linecap="round"/><path d="m32 28 64 72M96 28 32 100" stroke="#ff526d" stroke-width="10" stroke-linecap="round"/></svg>')}`;
+}

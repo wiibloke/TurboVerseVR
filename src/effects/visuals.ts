@@ -82,7 +82,9 @@ export function pickupFloatHeight(
   index: number,
   environment: Environment = 'real',
   ammoKind?: EnemyAmmoKind,
+  breaker = false,
 ): number {
+  if (breaker) return 2.2 + Math.sin(elapsed * 3 + index) * 0.15;
   if (kind === 'ammo' && ammoKind === 'mine')
     return enemyFireHeight('mine') + Math.sin(elapsed * 4 + index) * 0.08;
   if (kind === 'breaker') return 1.8 + Math.sin(elapsed * 4 + index) * 0.2;
@@ -91,12 +93,12 @@ export function pickupFloatHeight(
     : 0.2 + Math.sin(elapsed * 4 + index) * 0.13;
 }
 
-export function pickupIconScale(kind: PickupKind): number {
-  return kind === 'breaker' ? 4.5 : kind === 'turbo' ? 4 : 3.1;
+export function pickupIconScale(kind: PickupKind, breaker = false): number {
+  return breaker ? 6.5 : kind === 'breaker' ? 4.5 : kind === 'turbo' ? 4 : 3.1;
 }
 
-export function pickupGlowScale(kind: PickupKind): number {
-  return kind === 'breaker' ? 9 : kind === 'turbo' ? 7.2 : 6.4;
+export function pickupGlowScale(kind: PickupKind, breaker = false): number {
+  return breaker ? 12 : kind === 'breaker' ? 9 : kind === 'turbo' ? 7.2 : 6.4;
 }
 
 export function pickupHasGoodGlow(
@@ -364,6 +366,7 @@ export class VisualEffects {
     artwork: Sprite;
     aura: Sprite;
     groundRing: Mesh;
+    breakerBeacon: Group;
   }[] = [];
   private readonly sparks: Mesh[] = [];
   private readonly smoke: Mesh[] = [];
@@ -539,6 +542,19 @@ export class VisualEffects {
     opacity: 1,
     blending: AdditiveBlending,
     depthWrite: false,
+    toneMapped: false,
+    fog: false,
+  });
+  private readonly breakerBeaconMaterial = new MeshBasicMaterial({
+    color: 0x64ff9b,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+    toneMapped: false,
+    fog: false,
+  });
+  private readonly breakerBeaconTipMaterial = new MeshBasicMaterial({
+    color: 0xff9b36,
     toneMapped: false,
     fog: false,
   });
@@ -800,6 +816,19 @@ export class VisualEffects {
       groundRing.rotation.x = -Math.PI / 2;
       groundRing.renderOrder = 1;
       groundRing.visible = false;
+      const breakerBeacon = new Group();
+      breakerBeacon.name = 'pickup-breaker-beacon';
+      const beaconPole = new Mesh(
+        new CylinderGeometry(0.08, 0.08, 4.6, 8),
+        this.breakerBeaconMaterial,
+      );
+      const beaconTip = new Mesh(
+        new ConeGeometry(0.35, 0.7, 6),
+        this.breakerBeaconTipMaterial,
+      );
+      beaconTip.position.y = 2.5;
+      breakerBeacon.add(beaconPole, beaconTip);
+      breakerBeacon.visible = false;
       const crate = new Group();
       const box = new Mesh(this.ammoCrateGeometry, this.pickupMaterials.ammo);
       box.position.y = 0.45;
@@ -864,6 +893,7 @@ export class VisualEffects {
         artwork,
         aura,
         groundRing,
+        breakerBeacon,
       );
       group.visible = false;
       this.group.add(group);
@@ -881,6 +911,7 @@ export class VisualEffects {
         artwork,
         aura,
         groundRing,
+        breakerBeacon,
       });
       const bubble = new Mesh(
         this.bubbleGeometry,
@@ -1193,6 +1224,7 @@ export class VisualEffects {
           index,
           model.environment,
           pickup.ammoKind,
+          pickup.breaker,
         );
         visual.group.position.set(
           location.x,
@@ -1211,7 +1243,11 @@ export class VisualEffects {
             : undefined;
         const texture = url ? artworkTexture(url) : null;
         visual.artwork.visible = !!url || !!fallback;
-        visual.artwork.scale.setScalar(pickupIconScale(pickup.kind));
+        visual.artwork.scale.setScalar(
+          pickup.breaker && model.track.lanes < 4
+            ? 5.5
+            : pickupIconScale(pickup.kind, pickup.breaker),
+        );
         if (texture && artworkReady(texture)) {
           setArtwork(visual.artwork.material, url);
         } else if (fallback) {
@@ -1225,22 +1261,25 @@ export class VisualEffects {
         const goodGlow = pickupHasGoodGlow(pickup.kind, pickup.ammoKind);
         visual.aura.visible = goodGlow;
         visual.aura.material =
-          pickup.kind === 'breaker'
+          pickup.kind === 'breaker' || pickup.breaker
             ? this.breakerAuraMaterial
             : this.pickupAuraMaterial;
         visual.aura.scale.setScalar(
-          pickupGlowScale(pickup.kind) *
+          pickupGlowScale(pickup.kind, pickup.breaker) *
             (1 + Math.sin(model.elapsed * 3 + index) * 0.04),
         );
         visual.groundRing.visible = goodGlow;
         visual.groundRing.material =
-          pickup.kind === 'breaker'
+          pickup.kind === 'breaker' || pickup.breaker
             ? this.breakerGroundMaterial
             : this.pickupGroundMaterial;
         visual.groundRing.position.y = -float + 0.12;
         visual.groundRing.scale.setScalar(
-          1.35 + Math.sin(model.elapsed * 3 + index) * 0.04,
+          (pickup.breaker ? 2.3 : 1.35) +
+            Math.sin(model.elapsed * 3 + index) * 0.04,
         );
+        visual.breakerBeacon.visible = !!pickup.breaker;
+        visual.breakerBeacon.position.y = -float + 2.3;
         visual.ring.material = this.pickupMaterials[pickup.kind];
         visual.gem.material = this.pickupMaterials[pickup.kind];
         visual.label.material = this.labels[pickup.kind];
@@ -1254,7 +1293,8 @@ export class VisualEffects {
         visual.halo.scale.setScalar(pickup.kind === 'ammo' ? 1.35 : 1);
         const artwork = pickupArtwork(pickup.kind);
         visual.halo.visible =
-          artwork.halo && (!url || pickup.kind === 'breaker');
+          !!pickup.breaker ||
+          (artwork.halo && (!url || pickup.kind === 'breaker'));
         visual.ring.visible = artwork.ring;
         visual.gem.visible = artwork.gem;
         visual.speedIcon.visible = artwork.speed && !url;
@@ -1297,11 +1337,23 @@ export class VisualEffects {
       model.afterburner && model.status === 'playing' && model.spaceReturn <= 0;
     if (model.afterburner && model.spaceReturn <= 0) {
       const flicker = 0.9 + Math.sin(model.elapsed * 35) * 0.1;
-      const x = model.playerX + center + model.playerOffset;
+      const x =
+        model.playerX +
+        (model.breakerTravel
+          ? roadCenter(
+              model.distance + model.breakerTravelDistance - CONFIG.playerZ,
+              model.levelConfig.bend,
+              model.level,
+            )
+          : center) +
+        model.playerOffset;
       const length = model.afterburnerLength * flicker;
+      const height = model.breakerTravel
+        ? model.breakerTravelHeight
+        : model.track.height;
       this.afterburnerOuter.position.set(
         x,
-        0.65 + model.track.height,
+        0.65 + height,
         CONFIG.playerZ + 1.8 + length / 2,
       );
       this.afterburnerOuter.scale.set(
@@ -1311,7 +1363,7 @@ export class VisualEffects {
       );
       this.afterburnerInner.position.set(
         x,
-        0.65 + model.track.height,
+        0.65 + height,
         CONFIG.playerZ + 1.8 + length * 0.34,
       );
       this.afterburnerInner.scale.set(
@@ -1319,11 +1371,7 @@ export class VisualEffects {
         length * 0.7,
         model.afterburnerWidth * 0.8,
       );
-      this.afterburnerCore.position.set(
-        x,
-        0.65 + model.track.height,
-        CONFIG.playerZ + 1.8,
-      );
+      this.afterburnerCore.position.set(x, 0.65 + height, CONFIG.playerZ + 1.8);
       this.afterburnerCore.scale.setScalar(
         0.75 + 1.05 * model.turboPower + Math.sin(model.elapsed * 40) * 0.1,
       );

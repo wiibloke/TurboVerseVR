@@ -31,8 +31,8 @@ starts with a different camera angle.
 | Cycle camera       | C            | C     |
 
 Camera views cycle from almost top-down to close behind (default), and
-front bumper. Camera changes ease smoothly; the bumper view sits 25% higher
-above the road for better visibility.
+steering wheel. Camera changes ease smoothly; the steering-wheel view includes
+a live speedometer and a wheel that follows your steering.
 
 The main screen attempts to play the supplied 30-second theme immediately. If
 the browser blocks audible autoplay, it starts silently and shows **ENABLE
@@ -74,8 +74,11 @@ The selector shows circular track previews with short track/weather notes.
 Previews map the actual gravel, snow, water and sand sections, split and wrap
 branches, start markers and themed scenery to each course. The level list
 scrolls independently so Close stays visible on mobile. Select a level to zoom
-its whole track into a full-screen overview with all surrounding scenery and
-bonus markers; choose **PLAY** to race or **PREVIEW** to run that level’s demo.
+its whole track into a tightly framed full-screen overview with representative
+surrounding scenery and bonus markers; choose **PLAY** to race or **PREVIEW**
+to run that level’s demo. The orange-and-green funnel and car marker
+identifies the Tunnel Breaker pickup in every preview, including the level
+selector and next-level card.
 Gameplay projects each preview's route into the visible road, including bends,
 split branches and roadside objects. Every level begins with a short straight
 opening before its first corner. The physical finish gantry and road label read
@@ -83,15 +86,19 @@ opening before its first corner. The physical finish gantry and road label read
 the same canvas-rendered style as world transitions and includes confetti.
 Tracks split from level 3, narrow progressively, and wrap over/under from
 level 5; level 7 onward keeps two lanes per wrapped route. Barriers prevent leaving
-the branch and add damage on contact.
+the branch and add damage on contact. Single feature roads keep the full road
+width through their approach and exit before narrowing to their own lane count.
 Wrapped upper roads stay solid when the camera is below them; higher views fade
 the overlapping surface only when it would otherwise hide the car.
 From level 8, selected split roads become a single two-lane REAL tunnel or
 SCI-FI flyover; from level 15, all three split sections can feature them.
 Levels 3, 7, 11, 15 and 19 also have a REAL tunnel at the first split for the
 optional Tunnel Breaker bonus (level 3 keeps its four-lane tunnel).
-Tunnels have stone walls and a high stone ceiling, occasional ceiling lights,
-and spaced ventilation fans; the sun and sky clouds are hidden inside.
+Tunnels have textured stone walls, raised concrete panels and ribs, and a high
+stone ceiling, occasional ceiling lights, and spaced ventilation fans; the sun
+and sky clouds are hidden inside.
+Split and tunnel lane dashes continue across the visible road, and tunnel
+lights are spaced through the approach, core and exit.
 Repeated wall hits cost 8 damage points. Flyovers
 are much higher, have no railings, and falling off immediately costs 35 damage
 points; the car falls outward toward the side it leaves. The camera smoothly pans down behind the car before either feature and
@@ -103,19 +110,31 @@ signs; signed junctions outside the feature still honor the selected route.
 Adjacent feature windows share a boundary
 instead of overlapping, so world changes stay stable across all levels.
 
-- **Tunnel Breaker**: collect the orange/green BONUS pickup in the signed side
-  lane before entering the tunnel; crossing the entrance transitions into a
-  straight, four-lane underground road. Fire launches a ball; steer the car as
-  the paddle, using its wider front bumper, and clear three rows of glowing
-  bricks. The road fills the screen and rolls beneath the car at the ball’s pace;
-  the ball slowly speeds up, with a quicker ramp on later levels. A missed ball
-  can be relaunched, but three misses, one paddle wall hit, the tunnel exit or
-  the 15-second timer ends the bonus; failure returns to the tunnel with a spin
-  and crossed bonus icon. Bricks award 10 points, each cleared row
-  awards 100, reaching the tunnel exit awards 100, and clearing every brick
-  without a miss awards 1,000 extra.
-  Clearing the board repairs 50 damage if needed; otherwise it grants a fire
-  boost. Missing the pickup simply continues the race.
+- **Tunnel Breaker**: collect the large, orange/green TURBO pickup in the signed
+  left or right lane inside the tunnel to
+  enter a hyperspeed transition into a straight, six-lane underground road.
+  Roadside BONUS! / TUNNEL BREAKER signs point toward the pickup lane without
+  obstructing the low tunnel ceiling.
+  The car stays above the road surface through entry, play and return.
+  The tunnel roof, lights and stone walls continue through the entry and return
+  zoom; the camera stays low until it reaches the arena, then rises smoothly.
+  On exit it stays above the arena before lowering back into the clear tunnel
+  while the road continues forward. Glowing crystals, rock formations and maintenance lights
+  surround the underground track.
+  Steer to collect eight sequences of ten cars in the glowing funnel in
+  front of your car; no firing is needed. Converging circles and moving lights
+  draw nearby cars toward its center. Early levels use a wider funnel and slower,
+  gentler approaches; later levels narrow the funnel and bring faster, wider,
+  more erratic weaving patterns. Each sequence has its own name and earned
+  bonuses are shown at the top. Cars arrive quickly with short gaps between
+  sequences. The entry hyperspeed lasts about twice as long.
+  Each collected car awards 10 points, each complete sequence
+  awards 100, and collecting all eight sequences without a miss awards 1,000
+  extra. The road and surrounding scenery travel at half the previous boost speed.
+  Approaching cars fire back; three hits end the bonus and return through the
+  forward hyperspeed tunnel with a spin. Later levels fire sooner and faster.
+  Completing the bonus clears damage; if damage is already zero it grants a
+  fire boost. Missing the pickup simply continues the race.
   The level selector marks the bonus pickup in orange and green.
 
 - Every fourth level (4, 8, 12, 16 and 20) has a SCI-FI flyover launch ramp.
@@ -161,6 +180,8 @@ instead of overlapping, so world changes stay stable across all levels.
   pickup indicators appear in the icon notification list. On touch screens, the Shoot button mirrors the
   current bullet spread and shows ×1, ×2, ×4 or ×8; a lock appears at ×8
   when firepower is held permanently.
+  Hazard icons stay visible only while their warning applies; ordinary split
+  warnings do not appear for tunnel or flyover features.
 - The TURBO pickup appears once per track on safe map corridors. It ramps
   into a 16× peak over 3 seconds, then eases back to your normal speed
   upgrades with a large rear afterburner. The pickup and its notification share
@@ -265,12 +286,17 @@ instead of overlapping, so world changes stay stable across all levels.
   grants a temporary fire boost and points. Landmines remain damaging hazards.
   Guided missiles appear early enough to see and dodge.
 - Each level has a fixed scenery and weather theme, from frost to tropical
-  heat, with extra trees, hills, rivers and left-side beaches. Rear opponents
+  heat, with extra trees, hills, rivers and left-side beaches. Snow falls, rain
+  streaks diagonally, mist drifts in soft layers, and windy levels show
+  directional gust lines without changing car handling. Rear opponents
   appear at the far edge to give more reaction time.
 - Lighting follows each level: mist and rain reduce visibility, golden and
   sunset levels use warm light, and NIGHT RUN is dark with stars, a moon and
-  visible player/enemy headlights that illuminate the road. The player has
-  two straight-ahead headlight beams that do not bend around corners; elevated bridges also activate them
+  visible player/enemy headlights that illuminate the road. Player and opponent
+  headlight sprays and halos stay straight ahead and do not bend around corners;
+  the player has two wide, separate sprays
+  or overlap into a bright center stripe; the player has no thin projected
+  headlight strips. Elevated bridges also activate them
   when the level lighting is otherwise dim.
 - REAL mode has intermittent left-side lakes and beaches rather than constant
   water, plus bushes, waterside fences and grazing animals. Roadside scenery
@@ -292,7 +318,8 @@ instead of overlapping, so world changes stay stable across all levels.
   direction-aware relative speed. Guided missiles deal 4% and turn gradually
   toward the player, slowly enough to dodge. Landmines deal 8%, stay fixed to
   the road, and explode when hit. Their artwork stands above the surface and
-  faces the camera so it stays readable in low camera mode.
+  faces the camera so it stays readable in low camera mode. Player fire can
+  destroy any of these hazards without awarding points.
 - The game uses original procedural geometry, supplied pickup/projectile icons
   and synthesized Web Audio effects; no external artwork service, soundtrack,
   AI, cloud, or paid API is used.
