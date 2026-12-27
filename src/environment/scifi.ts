@@ -15,7 +15,13 @@ import {
   TubeGeometry,
   Vector3,
 } from 'three';
-import { CONFIG, roadPoint, roadWidth, splitProfile } from '../config/game.ts';
+import {
+  CONFIG,
+  roadPoint,
+  roadWidth,
+  splitProfile,
+  splitRibbonGeometry,
+} from '../config/game.ts';
 import { nebulaTexture } from './textures.ts';
 import { sciFiMesaGeometry, stoneGeometry } from './geometry.ts';
 
@@ -23,6 +29,35 @@ const cyan = 0x5cecff;
 const violet = 0xb478ff;
 const ISLAND_MESAS = [0, 3, 4, 7, 8, 11, 12, 15];
 const BUILDING_MESAS = [1, 2, 5, 6, 9, 10, 13, 14, 16, 17];
+
+export function sciFiMesaOffset(
+  world: number,
+  level: number,
+  bend: number,
+  side: number,
+  width: number,
+  minimum: number,
+): number {
+  const extent = width * 1.08;
+  const depth = width * 0.65 * 1.08 + 3;
+  const center = roadPoint(world, world, bend, level);
+  let offset = extent + 6;
+  for (let sample = -2; sample <= 2; sample++) {
+    const at = world + (sample * depth) / 2;
+    const point = roadPoint(at, world, bend, level);
+    const track = splitProfile(at, level, side, 'sci-fi');
+    const branch = track.active
+      ? splitRibbonGeometry(at, level, side, track.lanes * 4)
+      : undefined;
+    const edge = Math.max(
+      roadWidth(at) / 2,
+      branch ? side * branch.offset + branch.width / 2 : 0,
+    );
+    const drift = side * (point.x - center.x);
+    offset = Math.max(offset, extent + 6 + drift + edge - roadWidth(world) / 2);
+  }
+  return Math.max(minimum, offset);
+}
 
 export class SciFiLandscape {
   readonly group = new Group();
@@ -34,6 +69,7 @@ export class SciFiLandscape {
     crystals: Group;
     side: number;
     at: number;
+    width: number;
     offset: number;
     y: number;
   }[] = [];
@@ -120,6 +156,7 @@ export class SciFiLandscape {
       group.name = `sci-fi-mesa-${index + 1}`;
       const shape = this.mesaShapes[index % this.mesaShapes.length]!;
       const body = new Mesh(shape.body, this.mesaMaterial);
+      body.name = 'mesa-body';
       const rim = new Mesh(shape.rim, this.mesaRimMaterial);
       for (const mesh of [body, rim])
         mesh.scale.set(width, distant ? 1.4 : 1.8, width * 0.65);
@@ -158,6 +195,7 @@ export class SciFiLandscape {
         crystals,
         side,
         at: row * 24 + (side === 1 ? 7 : 0),
+        width,
         offset: distant ? 28 + width * 0.7 : 7 + width * 0.7,
         y: distant ? 1.5 + (row % 2) : (row % 3) * 0.75,
       });
@@ -278,12 +316,20 @@ export class SciFiLandscape {
       if (!item.group.visible) continue;
       const relative = ((((item.at - reference + 30) % 240) + 240) % 240) - 30;
       const world = reference + relative;
+      const offset = sciFiMesaOffset(
+        world,
+        level,
+        bend,
+        item.side,
+        item.width,
+        item.offset,
+      );
       const point = roadPoint(
         world,
         reference,
         bend,
         level,
-        item.side * (roadWidth(world) / 2 + item.offset),
+        item.side * (roadWidth(world) / 2 + offset),
       );
       const track = splitProfile(world, level, branch, 'sci-fi');
       item.group.position.set(point.x, track.height + item.y, point.z);

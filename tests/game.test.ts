@@ -165,7 +165,7 @@ import {
   volumeLevel,
 } from '../src/audio/settings.ts';
 import { flagArtwork } from '../src/ui/flag.ts';
-import { SciFiLandscape } from '../src/environment/scifi.ts';
+import { SciFiLandscape, sciFiMesaOffset } from '../src/environment/scifi.ts';
 import {
   trackNote,
   trackPath,
@@ -1237,6 +1237,70 @@ test('sci-fi mesas keep clear road shoulders and retain their world positions', 
   assert.ok(
     mesas.every((mesa) => mesa.getObjectByName('mesa-crystals')?.visible),
   );
+});
+
+test('sci-fi mesa edges never overlap tight corners or split road branches', () => {
+  for (const level of [3, 6, 8, 15, 20]) {
+    const worlds = [100, 500, 850, 1200, 1600, 2200, 2700];
+    for (const zone of splitSchedule(level))
+      worlds.push(zone.at - 50, zone.at, zone.at + zone.length / 2);
+    for (const world of worlds) {
+      const center = roadPoint(world, world, 1, level);
+      for (const side of [-1, 1]) {
+        for (const width of [10, 13, 16]) {
+          const minimum = 7 + width * 0.7;
+          const offset = sciFiMesaOffset(world, level, 1, side, width, minimum);
+          const depth = width * 0.65 * 1.08 + 3;
+          for (let sample = -2; sample <= 2; sample++) {
+            const at = world + (sample * depth) / 2;
+            const point = roadPoint(at, world, 1, level);
+            const track = splitProfile(at, level, side, 'sci-fi');
+            const branch = track.active
+              ? splitRibbonGeometry(at, level, side, track.lanes * 4)
+              : undefined;
+            const edge = Math.max(
+              roadWidth(at) / 2,
+              branch ? side * branch.offset + branch.width / 2 : 0,
+            );
+            const drift = side * (point.x - center.x);
+            const gap =
+              roadWidth(world) / 2 + offset - drift - width * 1.08 - edge;
+            assert.ok(
+              gap >= 5.99,
+              `level ${level}, world ${world}, side ${side}, width ${width}: ${gap}`,
+            );
+          }
+        }
+      }
+    }
+  }
+  const zone = splitSchedule(6)[0]!;
+  assert.ok(sciFiMesaOffset(zone.at - 50, 6, 1, 1, 13, 16.1) > 13 * 1.08 + 6);
+  const landscape = new SciFiLandscape();
+  landscape.group.visible = true;
+  landscape.update(zone.at - 50 + CONFIG.playerZ, 1, 1, 6);
+  for (let index = 0; index < 20; index++) {
+    const mesa = landscape.group.getObjectByName(`sci-fi-mesa-${index + 1}`)!;
+    const body = mesa.getObjectByName('mesa-body') as Mesh;
+    const side = index % 2 === 0 ? -1 : 1;
+    const row = Math.floor(index / 2);
+    const distant = row % 3 === 2;
+    const width = distant ? 17 + (row % 3) * 3 : 10 + (row % 3) * 3;
+    const minimum = distant ? 28 + width * 0.7 : 7 + width * 0.7;
+    const at = row * 24 + (side === 1 ? 7 : 0);
+    const reference = zone.at - 50;
+    const relative = ((((at - reference + 30) % 240) + 240) % 240) - 30;
+    const world = reference + relative;
+    const center = roadPoint(world, reference, 1, 6);
+    const offset = sciFiMesaOffset(world, 6, 1, side, width, minimum);
+    assert.equal(body.scale.x, width);
+    assert.ok(
+      Math.abs(
+        Math.hypot(mesa.position.x - center.x, mesa.position.z - center.z) -
+          (roadWidth(world) / 2 + offset),
+      ) < 0.001,
+    );
+  }
 });
 
 test('sci-fi shelves and roadside neon follow the selected track elevation', () => {

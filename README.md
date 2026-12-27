@@ -183,9 +183,10 @@ instead of overlapping, so world changes stay stable across all levels.
   Sci-fi keeps the neon road and hard shoulder but
   replaces the landscape with an original procedural nebula, floating buildings,
   and floating tree islands lit by vertical neon strips. Stepped alien mesas sit
-  level with or slightly above the track on both sides, with cyan-lit cliff edges and sparse glowing
-  crystals; buildings and tree islands are anchored to the shelves and move
-  with them, while gaps between the shelves keep the nebula visible.
+  level with or slightly above the track on both sides, with cyan-lit cliff
+  edges and sparse glowing crystals; buildings and tree islands are anchored to
+  the shelves and move with them. The shelves keep a clear gap around bends
+  and split branches, while gaps between them keep the nebula visible.
 - Wide road sections reward risky outer-lane driving with bonus points; steer
   back toward the center before the road narrows. Width changes are visual only;
   there are no widening or narrowing warning signs. The only scheduled powerups
