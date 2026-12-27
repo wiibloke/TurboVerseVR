@@ -50,6 +50,13 @@ import {
   type SteerAssist,
 } from './assist.ts';
 import { timeBonusAnimation, timeBonusSeconds } from './time-bonus.ts';
+import {
+  SpaceBattle,
+  SPACE,
+  spaceRamp,
+  spaceRampHeight,
+  spaceFlightHeight,
+} from './space.ts';
 
 export interface Controls {
   left: boolean;
@@ -201,6 +208,7 @@ export function fireOffsets(multiplier: number): readonly number[] {
 
 export class GameModel {
   status: GameStatus = 'ready';
+  demo = false;
   level = 1;
   levelsPlayed = 0;
   bankedScore = 0;
@@ -330,9 +338,30 @@ export class GameModel {
   private enemyVariants: number[] = [];
   private lastEnemyLane = -1;
   private lastRearSpawn = -1;
+  readonly space: SpaceBattle;
+  private spaceAttempted = false;
+  private spaceFlight = false;
+  private spaceRampSide: -1 | 1 = -1;
+  spaceReturn = 0;
+  spaceLaunch: 'pending' | 'hit' | 'missed' = 'pending';
+
+  get spaceRamp() {
+    return spaceRamp(this.level, splitSchedule(this.level), this.spaceRampSide);
+  }
+
+  get spaceHeight(): number {
+    const ramp = this.spaceRamp;
+    if (!ramp) return 0;
+    const world = this.distance - CONFIG.playerZ;
+    return (
+      spaceRampHeight(world, ramp.at) +
+      (this.spaceFlight ? spaceFlightHeight(world, ramp.end) : 0)
+    );
+  }
 
   constructor(random: () => number = Math.random) {
     this.random = random;
+    this.space = new SpaceBattle(random);
   }
 
   get score(): number {
@@ -344,7 +373,7 @@ export class GameModel {
   }
 
   get levelBaseScore(): number {
-    return this.bonusScore + Math.floor(this.distancePoints);
+    return this.bonusScore + Math.floor(this.distancePoints) + this.space.score;
   }
 
   get timeBonusPoints(): number {
@@ -727,6 +756,7 @@ export class GameModel {
   }
 
   exit(): void {
+    this.demo = false;
     this.level = 1;
     this.levelsPlayed = 0;
     this.bankedScore = 0;
@@ -780,7 +810,6 @@ export class GameModel {
     this.realElapsed = 0;
     this.distance = 0;
     this.speed = CONFIG.baseSpeed;
-    this.playerX = 0;
     this.steering = 0;
     this.steeringVelocity = 0;
     this.assistVelocity = 0;
@@ -848,6 +877,14 @@ export class GameModel {
     this.events = [];
     this.lastEnemyFire = undefined;
     this.bursts = [];
+    this.space.active = false;
+    this.space.demo = this.demo;
+    this.spaceAttempted = false;
+    this.spaceFlight = false;
+    this.spaceReturn = 0;
+    this.spaceLaunch = 'pending';
+    this.spaceRampSide = this.random() < 0.5 ? -1 : 1;
+    this.space.score = 0;
     for (const enemy of this.enemies) {
       enemy.active = false;
       enemy.hitFlash = 0;
@@ -901,7 +938,60 @@ export class GameModel {
       );
       return;
     }
+    if (this.demo) this.damage = 0;
+    if (this.space.active) {
+      const event = this.space.step(
+        dt,
+        controls.left,
+        controls.right,
+        controls.shoot,
+      );
+      if (event.shot) this.events.push('shoot');
+      if (event.pickup) {
+        this.fireMultiplier = this.space.fire;
+        this.fireCollected++;
+        this.fireEncountered++;
+        this.fireTracked = true;
+        this.fireBoosts.push(CONFIG.fireBoostDuration);
+        this.updateFirePower();
+        this.events.push('pickup');
+      }
+      if (event.kill) this.events.push('enemy');
+      if (event.bonus) this.events.push('space-bonus');
+      if (event.collision) this.events.push('space-collision');
+      if (event.hit) this.events.push('space-hit');
+      if (event.enemyShot) this.events.push('space-enemy-shoot');
+      if (event.done) {
+        const ramp = this.spaceRamp;
+        if (ramp) {
+          const distance = ramp.end + 24 + CONFIG.playerZ;
+          const travel = Math.max(0, distance - this.distance);
+          this.elapsed = Math.min(
+            CONFIG.duration,
+            this.elapsed + travel / RACE_PACE,
+          );
+          this.distancePoints += travel * CONFIG.distanceScore;
+          this.distance = distance;
+        }
+        this.spaceReturn = 1;
+        this.spaceFlight = false;
+        this.playerX = 0;
+        this.steering = 0;
+        this.steeringVelocity = 0;
+        this.assistVelocity = 0;
+        this.turboRemaining = 0;
+        this.turboPower = 0;
+        this.afterburner = false;
+        for (const enemy of this.enemies) enemy.active = false;
+        for (const bullet of this.enemyBullets) bullet.active = false;
+        for (const bullet of this.bullets) bullet.active = false;
+        for (const pickup of this.pickups) pickup.active = false;
+        this.events.push('space-return');
+      }
+      return;
+    }
     this.realElapsed += Math.max(0, wallDt);
+    this.spaceReturn = Math.max(0, this.spaceReturn - dt);
     const turboDt = Math.max(0, wallDt);
     this.turboRemaining = Math.max(0, this.turboRemaining - turboDt);
     const turboTarget =
@@ -955,7 +1045,8 @@ export class GameModel {
         dt,
     );
     this.afterburner =
-      this.turboPower > 0.01 || (controls.accelerate && !controls.brake);
+      this.spaceReturn <= 0 &&
+      (this.turboPower > 0.01 || (controls.accelerate && !controls.brake));
     const timeScale =
       this.turboPower > 0
         ? Math.max(0.75, this.jumpTimeScale)
@@ -1009,6 +1100,7 @@ export class GameModel {
     );
     const world = this.distance - CONFIG.playerZ;
     const previousWorld = previousDistance - CONFIG.playerZ;
+    const ramp = this.spaceRamp;
     const crossingJunction = junctionSchedule(this.level).find(
       (junction) =>
         previousWorld < junction.at &&
@@ -1019,6 +1111,36 @@ export class GameModel {
       ? junctionRoute(crossingJunction, this.playerX)
       : undefined;
     this.syncFeatureWorld(world);
+    if (
+      ramp &&
+      !this.spaceAttempted &&
+      world >= ramp.pickup &&
+      previousWorld < ramp.pickup
+    ) {
+      if (
+        this.environment === 'sci-fi' &&
+        Math.abs(this.playerX - ramp.lane) < SPACE.rampCollectionRadius
+      ) {
+        this.spaceAttempted = true;
+        this.spaceLaunch = 'hit';
+        this.space.start(this.fireMultiplier, this.level);
+        this.space.demo = this.demo;
+        this.space.playerX = this.playerX;
+        this.turboRemaining = 0;
+        this.turboPower = 0;
+        this.afterburner = false;
+        this.events.push('space-start');
+        return;
+      }
+      this.spaceAttempted = true;
+      this.spaceLaunch = 'missed';
+      this.events.push('space-miss');
+    }
+    if (ramp && world >= ramp.end && previousWorld < ramp.end) {
+      this.spaceAttempted = true;
+      this.spaceFlight = true;
+    }
+    if (ramp && world >= ramp.end + 24) this.spaceFlight = false;
     const split = splitSchedule(this.level).find(
       (zone) =>
         world >= zone.at - SPLIT_TRANSITION &&
@@ -1074,6 +1196,8 @@ export class GameModel {
     const boundary = ribbon
       ? ribbon / 2
       : playerBoundary(world, this.playerX, this.level);
+    if (this.demo && Math.abs(this.playerX) > boundary - 1.8)
+      this.playerX = Math.sign(this.playerX) * Math.max(0, boundary - 1.8);
     this.offRoad = Math.abs(this.playerX) > boundary - CONFIG.offRoadMargin;
     const steering = this.offRoad
       ? CONFIG.offRoadSteering
@@ -1578,6 +1702,7 @@ export class GameModel {
   }
 
   private hitByEnemyShot(kind: EnemyAmmoKind): void {
+    if (this.demo) return;
     if (this.shotCooldown > 0 || this.shield > 0) return;
     this.shotCooldown = 0.4;
     this.damage = Math.min(100, this.damage + CONFIG.enemyAmmoDamage[kind]);
@@ -1796,6 +1921,7 @@ export class GameModel {
   }
 
   private collide(enemy: Enemy): void {
+    if (this.demo) return;
     if (this.collisionCooldown > 0) return;
     enemy.target = enemy.x < this.playerX ? -4.8 : 4.8;
     enemy.timer = 1.5;
@@ -1816,6 +1942,7 @@ export class GameModel {
   }
 
   private checkObstacles(previousWorld: number, world: number): void {
+    if (this.demo) return;
     if (this.jump || this.collisionCooldown > 0) return;
     for (const obstacle of this.levelObstacles) {
       if (
@@ -1846,6 +1973,7 @@ export class GameModel {
   }
 
   private explode(): void {
+    if (this.demo) return;
     if (this.status === 'over') return;
     this.status = 'over';
     this.explosionTimer = 1.2;
@@ -1878,6 +2006,10 @@ export class GameModel {
     );
     if (!jump) return;
     this.passedJumps.add(jump.id);
+    if (this.demo) {
+      this.speedMultiplier = Math.max(this.speedMultiplier, jump.required);
+      this.speed = Math.max(this.speed, CONFIG.jumpTakeoffSpeed);
+    }
     if (
       (this.turboPower < 0.5 &&
         (this.speedMultiplier < jump.required ||
@@ -1930,6 +2062,11 @@ export class GameModel {
   }
 
   private crashRoad(): void {
+    if (this.demo) {
+      this.playerX = 0;
+      this.offRoad = false;
+      return;
+    }
     this.crashes++;
     this.crashReason = 'road';
     this.turboRemaining = 0;
@@ -1969,6 +2106,11 @@ export class GameModel {
   }
 
   private crashFlyover(): void {
+    if (this.demo) {
+      this.playerX = 0;
+      this.offRoad = false;
+      return;
+    }
     this.crashes++;
     this.crashReason = 'flyover';
     this.fallSide =

@@ -11,6 +11,7 @@ import {
   Object3D,
   PCFShadowMap,
   PerspectiveCamera,
+  PlaneGeometry,
   PMREMGenerator,
   Scene,
   SpotLight,
@@ -19,6 +20,7 @@ import {
   SRGBColorSpace,
   Texture,
   WebGLRenderer,
+  Vector3,
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
@@ -41,12 +43,16 @@ import {
   setCarLighting,
 } from '../player/car.ts';
 import { VisualEffects } from '../effects/visuals.ts';
+import { SpaceVisual } from '../effects/space.ts';
+import { SPACE, spaceCameraBlend, spaceLaunchMotion } from '../game/space.ts';
 import { headlightPoint, RoadHeadlights } from '../effects/headlights.ts';
 import { renderQuality, type QualitySetting } from './quality.ts';
 import {
   cameraFraming,
   type CameraView,
   cameraTracking,
+  nextCameraView,
+  cameraRearBlend,
   sunPosition,
 } from './camera.ts';
 import { headlightStrength, levelLighting } from './lighting.ts';
@@ -72,7 +78,7 @@ export class GameView {
   });
   environment: Environment = 'real';
   cameraView: CameraView = 0;
-  private cameraMix = 0;
+  private cameraMix = cameraRearBlend(0);
   private level = 0;
   private theme: LevelTheme = LEVEL_THEMES[0];
   private lighting = levelLighting(this.theme);
@@ -88,6 +94,7 @@ export class GameView {
   private currentHeadlightStrength = 0;
   private readonly roadHeadlights = new RoadHeadlights();
   private readonly effects = new VisualEffects();
+  private readonly space = new SpaceVisual();
   private readonly reflectionGenerator = new PMREMGenerator(this.renderer);
   private readonly room = new RoomEnvironment();
   private readonly reflections = this.reflectionGenerator.fromScene(
@@ -145,12 +152,42 @@ export class GameView {
   private resolutionScale = 1;
   private shadowElapsed = 0;
   private staticRenderPending = true;
+  private spaceActive = false;
+  private readonly spaceBackground = new Color(0x050b20);
+  private readonly transitionOverlay = new Mesh(
+    new PlaneGeometry(2, 2),
+    new MeshBasicMaterial({
+      color: 0x050b20,
+      transparent: true,
+      opacity: 0,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+      fog: false,
+    }),
+  );
+  private readonly transitionCamera = new Vector3();
+  private readonly transitionLook = new Vector3();
+  private readonly transitionPlayer = new Vector3();
+  private readonly spaceCamera = new Vector3();
+  private readonly spaceLook = new Vector3(0, 0, -16);
+  private readonly spacePlayer = new Vector3();
+  private readonly roadLook = new Vector3();
+  private transitionStarted = false;
+  private transitionFov = 62;
+  private transitionPitch = 0;
+  private transitionYaw = 0;
+  private transitionRoll = 0;
+  private transitionScale = 1;
+  private playerTransition = false;
 
   constructor(private readonly viewport: HTMLElement) {
     this.skyCanvas.width = 512;
     this.skyCanvas.height = 256;
     this.skyTexture.colorSpace = SRGBColorSpace;
     this.player.group.visible = false;
+    this.transitionOverlay.visible = false;
+    this.transitionOverlay.renderOrder = 1000;
     this.scene.background = new Color(0x173a51);
     this.scene.fog = new Fog(0x173a51, 100, 320);
     this.scene.environment = this.reflections.texture;
@@ -165,6 +202,10 @@ export class GameView {
       this.sciFi.group,
       this.player.group,
       this.effects.group,
+      this.space.group,
+      this.space.ramp,
+      this.space.banner,
+      this.transitionOverlay,
       this.sunGlow,
       this.sunCore,
       ...this.clouds,
@@ -207,8 +248,8 @@ export class GameView {
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
     viewport.append(this.renderer.domElement);
-    this.camera.position.set(0, 16, 28);
-    this.camera.lookAt(0, 1, -8);
+    this.camera.position.set(0, 9.25, 25.75);
+    this.camera.lookAt(0, 1, -5);
     if (typeof ResizeObserver !== 'undefined') {
       this.observer = new ResizeObserver(this.resize);
       this.observer.observe(viewport);
@@ -241,12 +282,187 @@ export class GameView {
   }
 
   cycleCameraView(): CameraView {
-    this.cameraView = ((this.cameraView + 1) % 3) as CameraView;
+    this.cameraView = nextCameraView(this.cameraView);
     return this.cameraView;
   }
 
+  private setPlayerTransition(active: boolean): void {
+    if (this.playerTransition === active) return;
+    this.playerTransition = active;
+    this.player.group.traverse((object) => {
+      if (object instanceof Mesh) object.renderOrder = active ? 1002 : 0;
+    });
+  }
+
+  private updateTransitionOverlay(
+    launch: number,
+    blend: number,
+    active: boolean,
+  ): void {
+    const fade = Math.max(0, Math.min(1, (launch - 0.45) / 0.55));
+    this.transitionOverlay.visible = active;
+    if (!active) return;
+    this.transitionOverlay.material.opacity =
+      0.55 * (launch > 0 ? fade : 1 - blend);
+    this.transitionOverlay.position.copy(this.camera.position);
+    this.transitionOverlay.quaternion.copy(this.camera.quaternion);
+    this.transitionOverlay.translateZ(-0.6);
+  }
+
   update(model: GameModel, dt: number): void {
-    const target = this.cameraView / 2;
+    const launch = model.space.active && model.space.phase === 'launch';
+    const battle = model.space.active && !launch;
+    this.viewport.dataset.camera = model.space.active
+      ? 'space'
+      : String(this.cameraView);
+    this.viewport.style.setProperty(
+      '--wheel-angle',
+      `${(model.steeringVelocity / CONFIG.steerSpeed) * 65}deg`,
+    );
+    const transitioning =
+      model.space.active &&
+      model.space.phase === 'flight' &&
+      model.space.phaseTime < SPACE.cameraTransitionDuration;
+    const transitionBlend = transitioning
+      ? spaceCameraBlend(model.space.phaseTime)
+      : 0;
+    const launchMotion = launch
+      ? spaceLaunchMotion(model.space.phaseTime, model.playerX)
+      : undefined;
+    const spaceCenter = roadCenter(
+      model.distance - CONFIG.playerZ,
+      model.levelConfig.bend,
+      model.level,
+    );
+    const spaceHeight = model.track.height + 3;
+    this.space.group.position.set(
+      launch || transitioning ? spaceCenter * (1 - transitionBlend) : 0,
+      launch || transitioning ? spaceHeight * (1 - transitionBlend) : 0,
+      0,
+    );
+    this.setPlayerTransition(launch || transitioning);
+    this.road.group.visible = !battle || transitioning;
+    this.sciFi.group.visible =
+      (!battle || transitioning) && model.environment === 'sci-fi';
+    this.effects.group.visible = !battle || transitioning;
+    this.space.update(model, dt);
+    this.player.spaceship.visible = model.space.active;
+    if (battle) {
+      const width = this.viewport.clientWidth;
+      const height = this.viewport.clientHeight;
+      if (
+        width &&
+        height &&
+        Math.abs(this.camera.aspect - width / height) > 0.001
+      )
+        this.resize();
+      this.spaceActive = true;
+      if (transitioning) {
+        if (!this.transitionStarted) {
+          this.transitionStarted = true;
+          this.transitionCamera.copy(this.camera.position);
+          this.transitionLook.copy(this.roadLook);
+          this.transitionPlayer.copy(this.player.group.position);
+          this.transitionPitch = this.player.group.rotation.x;
+          this.transitionYaw = this.player.group.rotation.y;
+          this.transitionRoll = this.player.group.rotation.z;
+          this.transitionScale = this.player.group.scale.x;
+          this.transitionFov = this.camera.fov;
+        }
+        this.scene.backgroundIntensity = 1 - transitionBlend;
+      } else {
+        this.scene.background = this.spaceBackground;
+        this.scene.backgroundIntensity = 1;
+      }
+      const aspect = this.camera.aspect;
+      const scale = Math.max(1, 0.78 / aspect);
+      this.spaceCamera.set(0, 52 * scale, 34 * scale);
+      if (transitioning) {
+        this.camera.position.lerpVectors(
+          this.transitionCamera,
+          this.spaceCamera,
+          transitionBlend,
+        );
+        this.camera.fov =
+          this.transitionFov + (60 - this.transitionFov) * transitionBlend;
+      } else {
+        this.camera.position.copy(this.spaceCamera);
+        this.camera.fov = model.space.phase === 'flight' ? 60 : 55;
+      }
+      this.camera.updateProjectionMatrix();
+      if (transitioning) {
+        const look = this.transitionLook
+          .clone()
+          .lerp(this.spaceLook, transitionBlend);
+        this.camera.lookAt(look);
+      } else this.camera.lookAt(this.spaceLook);
+      this.player.group.visible = true;
+      this.spacePlayer.set(
+        model.space.playerX,
+        model.space.phase === 'return'
+          ? 0.6 + model.space.phaseTime * 1.8
+          : 0.6,
+        SPACE.playerZ,
+      );
+      if (transitioning) {
+        this.player.group.position.lerpVectors(
+          this.transitionPlayer,
+          this.spacePlayer,
+          transitionBlend,
+        );
+        this.player.group.rotation.x =
+          this.transitionPitch * (1 - transitionBlend);
+        this.player.group.rotation.y =
+          this.transitionYaw * (1 - transitionBlend);
+        this.player.group.rotation.z =
+          this.transitionRoll * (1 - transitionBlend);
+        this.player.group.scale.setScalar(
+          this.transitionScale +
+            (1.05 - this.transitionScale) * transitionBlend,
+        );
+      } else {
+        this.player.group.position.copy(this.spacePlayer);
+        this.player.group.rotation.set(0, 0, 0);
+        this.player.group.scale.setScalar(1.05);
+      }
+      this.player.body.emissive.setHex(model.space.hitFlash > 0 ? 0xff526d : 0);
+      this.player.body.emissiveIntensity = model.space.hitFlash > 0 ? 0.8 : 0;
+      for (const [index, enemy] of model.space.enemies.entries()) {
+        const visual = this.enemies[index]!;
+        visual.group.visible = enemy.active;
+        visual.spaceship.visible = enemy.active;
+        visual.group.position.set(enemy.x, 0.6, enemy.z);
+        visual.group.rotation.set(0, 0, 0);
+        visual.group.scale.setScalar(0.9);
+        visual.body.emissive.setHex(0);
+        visual.body.emissiveIntensity = 0;
+      }
+      for (const visual of this.enemies.slice(model.space.enemies.length))
+        visual.group.visible = false;
+      for (const { light } of this.headlights) light.visible = false;
+      this.roadHeadlights.group.visible = transitioning;
+      this.sunGlow.visible = false;
+      this.sunCore.visible = false;
+      for (const cloud of this.clouds) cloud.visible = false;
+      this.updateTransitionOverlay(0, transitionBlend, transitioning);
+      this.renderer.render(this.scene, this.camera);
+      this.staticRenderPending = false;
+      return;
+    }
+    this.transitionStarted = false;
+    this.scene.backgroundIntensity = 1;
+    if (this.spaceActive) {
+      this.spaceActive = false;
+      this.applyTheme();
+      this.player.body.emissive.setHex(0);
+      this.player.body.emissiveIntensity = 0;
+    }
+    for (const visual of this.enemies) {
+      visual.spaceship.visible = false;
+      visual.group.scale.setScalar(1);
+    }
+    this.roadHeadlights.group.visible = true;
+    const target = cameraRearBlend(this.cameraView);
     const step = Math.min(1, Math.max(0, dt) * 3);
     this.cameraMix += (target - this.cameraMix) * step;
     if (Math.abs(target - this.cameraMix) < 0.002) this.cameraMix = target;
@@ -331,12 +547,62 @@ export class GameView {
       framing.y + (featureHeight - framing.y) * featureBlend;
     this.camera.position.z =
       framing.z + (featureDistance - framing.z) * featureBlend;
+    if (launchMotion) {
+      this.camera.position.y += launchMotion.progress * 8;
+      this.camera.position.z += launchMotion.progress * 4;
+    }
     this.camera.fov = 55 + featureBlend * 7;
     this.camera.updateProjectionMatrix();
     this.camera.lookAt(
       camera.lookX + (ahead.x - camera.lookX) * featureBlend,
-      1 + track.height * featureBlend,
+      1 + track.height * featureBlend + (launchMotion?.progress ?? 0) * 8,
       -8 + 4 * featureBlend,
+    );
+    if (this.cameraView >= 2 && !launch) {
+      const inCar = this.cameraView === 2;
+      const world = model.distance - CONFIG.playerZ;
+      const position = roadPoint(
+        world,
+        world,
+        model.levelConfig.bend,
+        model.level,
+        model.playerX + model.playerOffset,
+      );
+      const aim = roadPoint(
+        world + 35,
+        world,
+        model.levelConfig.bend,
+        model.level,
+        model.playerX + model.playerOffset,
+      );
+      const aheadTrack = splitProfile(
+        world + 35,
+        model.level,
+        model.splitBranch,
+        model.environment,
+      );
+      this.camera.position.set(
+        position.x,
+        track.height + (inCar ? 1.3 : 0.55),
+        CONFIG.playerZ - (inCar ? 0 : 2.05),
+      );
+      this.camera.fov = inCar ? 72 : 76;
+      this.camera.updateProjectionMatrix();
+      this.camera.lookAt(
+        aim.x,
+        aheadTrack.height + (inCar ? 1.1 : 0.65),
+        aim.z,
+      );
+    }
+    this.roadLook.set(
+      camera.lookX + (ahead.x - camera.lookX) * featureBlend,
+      1 + track.height * featureBlend + (launchMotion?.progress ?? 0) * 8,
+      -8 + 4 * featureBlend,
+    );
+    this.updateTransitionOverlay(
+      launchMotion?.progress ?? 0,
+      0,
+      !!launchMotion,
     );
     this.sun.position.x = camera.x - 15;
     this.sun.target.position.x = camera.x;
@@ -410,18 +676,29 @@ export class GameView {
       CONFIG.playerZ - (falling ? progress * 4 : 0),
     );
     this.player.group.position.x += model.playerOffset;
-    this.player.group.position.y += track.height;
+    this.player.group.position.y +=
+      track.height +
+      model.spaceHeight +
+      (model.spaceReturn > 0 ? model.spaceReturn * 8 : 0);
+    if (launchMotion) {
+      this.player.group.position.x += launchMotion.x - model.playerX;
+      this.player.group.position.y += launchMotion.height;
+      this.player.group.position.z -= launchMotion.forward;
+    }
     this.player.group.visible =
       (model.status === 'playing' || falling || model.explosionTimer > 0.8) &&
       (falling ||
         model.respawnTimer <= 0 ||
-        model.respawnTimer < CONFIG.respawnDuration / 2);
+        model.respawnTimer < CONFIG.respawnDuration / 2) &&
+      (this.cameraView < 2 || launch);
     this.player.group.scale.setScalar(
       falling
         ? 1 - progress * 0.55
         : model.explosionTimer > 0
           ? 1 - (1.2 - model.explosionTimer) * 0.5
-          : 1,
+          : launchMotion
+            ? 1 - launchMotion.progress * 0.3
+            : 1,
     );
     const playerWorld = model.distance - CONFIG.playerZ;
     const heading = roadPoint(
@@ -444,7 +721,11 @@ export class GameView {
           (model.offRoad ? -Math.sign(model.playerX) * 0.15 : 0) +
           (falling ? progress * 0.7 : 0) +
           (model.landing ? Math.sin(model.landing.age * 12) * 0.06 : 0);
-    this.player.group.rotation.x = falling ? -progress * 0.8 : 0;
+    this.player.group.rotation.x = falling
+      ? -progress * 0.8
+      : launchMotion
+        ? -launchMotion.pitch
+        : 0;
     alignCarHeadlights(this.player);
     const strength = headlightStrength(this.lighting.headlights, track.height);
     if (strength !== this.currentHeadlightStrength)
@@ -533,6 +814,7 @@ export class GameView {
     this.reflectionGenerator.dispose();
     this.room.dispose();
     this.effects.dispose();
+    this.space.dispose();
     this.skyTexture.dispose();
     this.sciFi.nebula.dispose();
     this.sunGlow.material.map?.dispose();

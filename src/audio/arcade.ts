@@ -70,6 +70,20 @@ export class ArcadeAudio {
   private volumes: AudioVolumes = { ...DEFAULT_AUDIO_VOLUMES };
   private nextMusicTime = 0;
   private musicStep = 0;
+  private space = false;
+  private reverb: ConvolverNode | undefined;
+  private reverbGain: GainNode | undefined;
+
+  setSpace(active: boolean): void {
+    if (this.space === active) return;
+    this.space = active;
+    if (this.reverbGain && this.context)
+      this.reverbGain.gain.setTargetAtTime(
+        active ? 0.38 : 0,
+        this.context.currentTime,
+        0.15,
+      );
+  }
 
   setVolumes(volumes: AudioVolumes): void {
     this.volumes = {
@@ -101,6 +115,24 @@ export class ArcadeAudio {
       this.effectsGain.gain.value = this.volumes.effects / 100;
       this.musicGain.connect(this.context.destination);
       this.effectsGain.connect(this.context.destination);
+      this.reverb = this.context.createConvolver();
+      const length = Math.floor(this.context.sampleRate * 1.4);
+      const impulse = this.context.createBuffer(
+        2,
+        length,
+        this.context.sampleRate,
+      );
+      for (let channel = 0; channel < 2; channel++) {
+        const samples = impulse.getChannelData(channel);
+        for (let index = 0; index < length; index++)
+          samples[index] = (Math.random() * 2 - 1) * (1 - index / length) ** 3;
+      }
+      this.reverb.buffer = impulse;
+      this.reverbGain = this.context.createGain();
+      this.reverbGain.gain.value = this.space ? 0.38 : 0;
+      this.reverb.connect(this.reverbGain).connect(this.context.destination);
+      this.musicGain.connect(this.reverb);
+      this.effectsGain.connect(this.reverb);
       for (const channel of MUSIC_CHANNELS) {
         const gain = this.context.createGain();
         const filter = this.context.createBiquadFilter();

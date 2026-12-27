@@ -886,6 +886,7 @@ export function featureWorld(
   level: number,
   zone: number,
 ): Environment | undefined {
+  if (level === 4 && zone === 2) return 'sci-fi';
   const count = level >= 15 ? 3 : level >= 8 ? 2 : 0;
   if (zone < 1 || zone > count) return undefined;
   return zone === 2 || (zone === 3 && level % 2 === 1) ? 'sci-fi' : 'real';
@@ -1691,6 +1692,13 @@ export type GameEvent =
   | 'crash'
   | 'landing'
   | 'world'
+  | 'space-start'
+  | 'space-miss'
+  | 'space-collision'
+  | 'space-hit'
+  | 'space-enemy-shoot'
+  | 'space-bonus'
+  | 'space-return'
   | 'over'
   | 'complete';
 

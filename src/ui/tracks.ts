@@ -13,6 +13,8 @@ import {
   type RoadPatch,
 } from '../config/game.ts';
 import { trackDirection, trackPath, trackPosition } from '../config/tracks.ts';
+import { spaceRamp } from '../game/space.ts';
+import { spaceShipMarkup } from './space-icon.ts';
 
 export { trackPath } from '../config/tracks.ts';
 
@@ -215,6 +217,15 @@ function features(level: number): string {
     .join('');
 }
 
+function spaceLaunch(level: number): string {
+  const ramp = spaceRamp(level, splitSchedule(level));
+  if (!ramp) return '';
+  const [x, y] = point(level, ramp.pickup);
+  const iconX = x.toFixed(2);
+  const iconY = (y - 7).toFixed(2);
+  return `<g class="space-marker" data-world="${Math.round(ramp.pickup)}"><title>Space battle launch</title><path d="M${iconX} ${(y - 2).toFixed(2)}V${(y - 4.5).toFixed(2)}" fill="none" stroke="#a4f8ff" stroke-width=".7" stroke-dasharray=".6 .8" stroke-linecap="round"/><circle cx="${iconX}" cy="${y.toFixed(2)}" r="1.15" fill="#09172d" stroke="#9cf8ff" stroke-width=".55"/><g transform="translate(${iconX} ${iconY})">${spaceShipMarkup()}<path d="M-4-3h1m-.5-.5v1M4-2h1m-.5-.5v1" stroke="#fff" stroke-width=".4" stroke-linecap="round"/></g></g>`;
+}
+
 export function trackScene(level: number): string {
   const theme = LEVEL_THEMES[level - 1] ?? LEVEL_THEMES[0];
   const color = (value: number) => `#${value.toString(16).padStart(6, '0')}`;
@@ -235,5 +246,5 @@ export function trackScene(level: number): string {
                 ? '<circle cx="80" cy="12" r="7" fill="#ffd36b"/><circle cx="80" cy="12" r="10" fill="#ffd36b" opacity=".2"/>'
                 : '<path d="M8 15q5-7 10 0q6-5 10 0M68 10q5-7 10 0q6-5 10 0" fill="none" stroke="#e8f7ff" stroke-width="2" opacity=".8"/>';
   const [startX, startY] = point(level, 0, -3);
-  return `<svg viewBox="0 0 96 64" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="96" height="64" fill="${color(theme.sky)}"/><path d="M0 38 18 28 34 36 52 24 72 34 96 26V64H0Z" fill="${color(theme.hill)}" opacity=".25"/><path d="M0 44 20 38 40 46 60 38 80 44 96 40V64H0Z" fill="${color(theme.ground)}" opacity=".35"/>${weather}<g transform="translate(16 0)">${scenery(level)}<path d="${trackPath(level)}" fill="none" stroke="#071326" stroke-width="7" stroke-linejoin="round"/><path d="${trackPath(level)}" fill="none" stroke="${surfaceColors.asphalt}" stroke-width="4.5" stroke-linejoin="round"/>${splits(level)}${surfaces(level)}<path d="${trackPath(level)}" fill="none" stroke="#edf5ff" stroke-width=".65" stroke-dasharray="2 2" opacity=".75"/>${junctions(level)}${features(level)}<g class="start-marker" transform="translate(${startX.toFixed(2)} ${startY.toFixed(2)})"><rect x="-1.5" y="-1.5" width="3" height="3" fill="#fff" stroke="#071326" stroke-width=".4"/><path d="M0-1.5v3M-1.5 0h3" stroke="#071326" stroke-width=".7"/></g></g></svg>`;
+  return `<svg viewBox="0 0 96 64" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="96" height="64" fill="${color(theme.sky)}"/><path d="M0 38 18 28 34 36 52 24 72 34 96 26V64H0Z" fill="${color(theme.hill)}" opacity=".25"/><path d="M0 44 20 38 40 46 60 38 80 44 96 40V64H0Z" fill="${color(theme.ground)}" opacity=".35"/>${weather}<g transform="translate(16 0)">${scenery(level)}<path d="${trackPath(level)}" fill="none" stroke="#071326" stroke-width="7" stroke-linejoin="round"/><path d="${trackPath(level)}" fill="none" stroke="${surfaceColors.asphalt}" stroke-width="4.5" stroke-linejoin="round"/>${splits(level)}${surfaces(level)}<path d="${trackPath(level)}" fill="none" stroke="#edf5ff" stroke-width=".65" stroke-dasharray="2 2" opacity=".75"/>${junctions(level)}${features(level)}${spaceLaunch(level)}<g class="start-marker" transform="translate(${startX.toFixed(2)} ${startY.toFixed(2)})"><rect x="-1.5" y="-1.5" width="3" height="3" fill="#fff" stroke="#071326" stroke-width=".4"/><path d="M0-1.5v3M-1.5 0h3" stroke="#071326" stroke-width=".7"/></g></g></svg>`;
 }

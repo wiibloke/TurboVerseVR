@@ -135,6 +135,8 @@ import {
   pickupHasGoodGlow,
   enemyFireArtworkScale,
   enemyFireGlowScale,
+  enemyFireHeight,
+  enemyFireGlowHeight,
   finishBannerText,
   finishBannerSvg,
   celebrationDuration,
@@ -579,7 +581,7 @@ test('supplied pickup and enemy fire icons have real and sci-fi variants', () =>
   for (const kind of ['speed', 'fire', 'turbo', 'shield', 'health'] as const)
     assert.ok(pickupFloatHeight(kind, 0, 0) >= 1.1);
   assert.ok(pickupFloatHeight('ammo', 0, 0) >= 1.1);
-  assert.ok(pickupFloatHeight('ammo', 0, 0, 'real', 'mine') < 0.5);
+  assert.ok(pickupFloatHeight('ammo', 0, 0, 'real', 'mine') >= 0.8);
   assert.equal(pickupHasGoodGlow('ammo', 'mine'), false);
   assert.equal(pickupHasGoodGlow('ammo', 'bullet'), true);
   assert.equal(pickupHasGoodGlow('speed'), true);
@@ -599,6 +601,9 @@ test('supplied pickup and enemy fire icons have real and sci-fi variants', () =>
   assert.ok(enemyFireGlowScale('bullet') > 0);
   assert.ok(enemyFireGlowScale('missile') > 0);
   assert.ok(enemyFireGlowScale('mine') > 0);
+  assert.ok(enemyFireHeight('mine') > 0.8);
+  assert.ok(enemyFireHeight('mine') < enemyFireHeight('bullet'));
+  assert.ok(enemyFireGlowHeight('mine') < enemyFireHeight('mine'));
 });
 
 test('pickup glow has a bright outer halo and a softer center', () => {
@@ -989,6 +994,10 @@ test('world transition signs are overhead and only label the changing route', ()
   assert.equal(sciFi.visible, false);
   assert.equal(real.visible, true);
   road.update(junction.at + CONFIG.playerZ + 1);
+  assert.equal(gantry.visible, true);
+  assert.equal(real.visible, true);
+  road.update(junction.at + 36);
+  assert.equal(group.visible, false);
   assert.equal(gantry.visible, false);
   assert.equal(
     junctionTransition({ side: -1, branch: 'real', main: 'real' }, 'real'),
@@ -1004,6 +1013,32 @@ test('world transition signs are overhead and only label the changing route', ()
   assert.equal(game.upcomingJunction?.at, junction.at);
   game.distance = junction.at + CONFIG.playerZ + 1;
   assert.equal(game.upcomingJunction, undefined);
+});
+
+test('overhead transition banners retain their chosen label and scroll past the car', () => {
+  const road = new Road();
+  const junction = JUNCTIONS[0]!;
+  const id = `road-junction-${junction.at}`;
+  const approach = junction.at - 50 + CONFIG.playerZ;
+  road.update(approach, [], 1, [], 0, [], 1, -8);
+  const group = road.group.getObjectByName(id)!;
+  const gantry = group.getObjectByName('junction-gantry')!;
+  const sciFi = group.getObjectByName('transition-sci-fi')!;
+  const real = group.getObjectByName('transition-real')!;
+  assert.equal(sciFi.visible, true);
+  road.update(junction.at - 1, [], 1, [], 0, [], 1, -8);
+  assert.equal(gantry.visible, true);
+  road.setEnvironment('sci-fi');
+  road.update(junction.at + CONFIG.playerZ + 1, [], 1, [], 0, [], 1, -8);
+  assert.equal(gantry.visible, true);
+  assert.equal(sciFi.visible, true);
+  assert.equal(real.visible, false);
+  assert.ok(group.position.z > CONFIG.playerZ);
+  road.update(junction.at + 30, [], 1, [], 0, [], 1, -8);
+  assert.equal(gantry.visible, true);
+  assert.ok(group.position.z > 25);
+  road.update(junction.at + 36, [], 1, [], 0, [], 1, -8);
+  assert.equal(group.visible, false);
 });
 
 test('world transitions use a short car glow and respect reduced motion', () => {
@@ -3677,7 +3712,8 @@ test('course previews map actual surface sections, splits and scenery', () => {
   const preview = trackScene(4);
   assert.match(preview, /surface-gravel/);
   assert.ok(preview.includes(`data-start="${Math.round(gravel.at)}"`));
-  assert.equal((preview.match(/class="split-marker"/g) ?? []).length, 3);
+  assert.equal((preview.match(/class="split-marker"/g) ?? []).length, 2);
+  assert.match(preview, /feature-marker/);
   assert.match(trackScene(6), /surface-snow/);
   assert.match(trackScene(8), /surface-sand/);
   assert.match(trackScene(8), /course-water/);

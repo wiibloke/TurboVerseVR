@@ -14,12 +14,25 @@ Open <http://127.0.0.1:5173/> and press **RACE**. Vite binds to localhost; if
 the port is occupied, use `npm run dev -- --port 5174`. Keep the terminal open
 while playing and press Ctrl+C to stop the server.
 
+After 30 seconds without input on the main screen and once the intro tune has
+finished, a random level starts in
+autopilot demo mode. It drives, fires only at aligned enemies and enters available
+space bonus zones without failing. Any key, mouse input, touch or controller input returns to the
+main screen and ends the demo.
+
 | Action             | Arrows       | QAOP  |
 | ------------------ | ------------ | ----- |
 | Steer left / right | Left / Right | O / P |
 | Accelerate         | Up           | Q     |
 | Brake              | Down         | A     |
 | Fire (hold)        | Space        | Space |
+| Cycle camera       | C            | C     |
+
+Camera views are 3D rear (default), low rear, in-car with a turning steering wheel, and
+front bumper. The in-car and bumper views stay close to the road.
+
+The main screen plays the supplied 30-second theme when browser autoplay permits
+it; after a user interaction it can also start from the beginning.
 
 Use **CONTROLS** in the HUD to switch layouts. Marked junctions switch between real and sci-fi according to
 whether you drive straight or take the signed branch. Each fixed level takes
@@ -72,6 +85,30 @@ returns afterward. Flyover sections switch to SCI-FI early and keep it through
 the full feature and camera transition; signed junctions outside the flyover
 still honor the selected route. Adjacent feature windows share a boundary
 instead of overlapping, so world changes stay stable across all levels.
+
+- Every fourth level (4, 8, 12, 16 and 20) has a SCI-FI flyover launch ramp.
+  The road drops quickly and bends upward into a TURBO pickup. Hit it to launch
+  into a top-down space battle; miss it to jump back onto the road normally.
+  The pickup sits left or right of center and can change each run. A hit sends
+  the car off the road and then straight up into hyperspace through a continuous
+  camera and star-field transition.
+  Hold Fire and steer left or right to clear eight ten-car sequences. Collect
+  the three fire pickups on ascent to reach ×8; the final three sequences are
+  armored and require ×8. Each car is worth 10 points, clearing a sequence
+  awards 100, and clearing all eight awards 1,000 extra. The race timer and road
+  progress pause during the battle; the car drops back onto the road after the
+  ramp when it ends. Bonuses appear in the icon area and in the space HUD.
+  Level 4 enemies cannot fire. From level 8 they fire, with faster and more
+  accurate tracking each later space level; three enemy shots end the bonus
+  zone. The HUD shows hits taken. The level selector and next-level preview mark the launch point with a small
+  spaceship icon just above the track. The ascent uses fast hyperspace star
+  streaks and enlarged fire pickups; the battle HUD stays
+  near the top so it does not cover the cars. An overhead **BONUS!** banner
+  marks the launch on the road and never appears in hyperspace; missing it
+  shows a crossed-out spaceship icon. Some
+  formations loop and leave extra space between cars. An enemy collision ends
+  the bonus zone and drops the car back to the road; an amber spaceship icon
+  marks an incomplete bonus. The accelerator flame stays off until it lands.
 
 - Destroy enemy cars: 10 points. Collect a pickup: 50 points. Distance also
   earns points; sustained acceleration increases the scoring rate and braking
@@ -213,7 +250,8 @@ instead of overlapping, so world changes stay stable across all levels.
 - Opponent bullets deal 2% damage and fire straight from ahead or behind with
   direction-aware relative speed. Guided missiles deal 4% and turn gradually
   toward the player, slowly enough to dodge. Landmines deal 8%, stay fixed to
-  the road, and explode when hit.
+  the road, and explode when hit. Their artwork stands above the surface and
+  faces the camera so it stays readable in low camera mode.
 - The game uses original procedural geometry, supplied pickup/projectile icons
   and synthesized Web Audio effects; no external artwork service, soundtrack,
   AI, cloud, or paid API is used.

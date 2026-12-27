@@ -1,4 +1,5 @@
 import type { GameModel } from '../game/model.ts';
+import { SPACE } from '../game/space.ts';
 import {
   CONFIG,
   RACE_DISTANCE,
@@ -19,6 +20,7 @@ export interface Hazard {
     | 'split'
     | 'tunnel'
     | 'flyover'
+    | 'space'
     | 'finish'
     | 'bonus';
   title: string;
@@ -40,11 +42,56 @@ const icons = {
   split: 'M12 22V12 M12 12 4 4 M12 12l8-8 M4 4h5 M4 4v5 M20 4h-5 M20 4v5',
   tunnel: 'M3 22V11a9 9 0 0 1 18 0v11 M8 22V11a4 4 0 0 1 8 0v11 M2 22h20',
   flyover: 'M2 21h20 M4 21V9m16 12V9 M3 9h18 M8 9v12m8-12v12 M2 9 12 3l10 6',
+  space: 'M12 2 4 14h6l-1 8 10-13h-6l2-7Z',
   finish: 'M3 3h18v18H3z M3 9h18 M3 15h18 M9 3v18 M15 3v18',
   bonus: 'm12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1 3-6Z',
 };
 
 export function getHazard(model: GameModel): Hazard | undefined {
+  if (model.space.active) {
+    return {
+      kind: 'space',
+      title:
+        model.space.phase === 'launch'
+          ? 'SPACE LAUNCH'
+          : model.space.phase === 'flight'
+            ? 'SPACE FLIGHT'
+            : model.space.phase === 'return'
+              ? model.space.collision
+                ? 'SPACE HIT'
+                : 'RETURNING'
+              : `WAVE ${model.space.sequence + 1}/8`,
+      detail:
+        model.space.bonusTime > 0
+          ? `+${model.space.bonus} BONUS`
+          : model.space.phase === 'launch'
+            ? 'LEAVING THE TRACK'
+            : model.space.phase === 'flight'
+              ? 'COLLECT FIRE • MAXIMUM POWER'
+              : model.space.phase === 'battle' &&
+                  model.space.sequence >= 5 &&
+                  model.space.fire < 8
+                ? 'ARMORED • FIRE ×8 REQUIRED'
+                : model.space.canShoot && model.space.phase === 'battle'
+                  ? `HITS ${model.space.hits}/${SPACE.maxHits} • ${model.space.kills}/80 • DODGE ENEMY FIRE`
+                  : `${model.space.kills}/80 • LEFT / RIGHT / FIRE`,
+      icon: icons.space,
+    };
+  }
+  const ramp = model.spaceRamp;
+  if (
+    ramp &&
+    model.distance - CONFIG.playerZ > ramp.at - 140 &&
+    model.distance - CONFIG.playerZ < ramp.end
+  ) {
+    if (model.spaceLaunch === 'missed') return undefined;
+    return {
+      kind: 'space',
+      title: 'SPACE LAUNCH AHEAD',
+      detail: 'HIT THE TURBO • OR LAND AND RACE ON',
+      icon: icons.space,
+    };
+  }
   if (model.fallTimer > 0)
     return {
       kind: 'danger',

@@ -53,6 +53,7 @@ import {
   type RoadObstacle,
   type Terrain,
 } from '../config/game.ts';
+import { spaceRamp, spaceRampHeight } from '../game/space.ts';
 import {
   edgeBloomTexture,
   glowTexture,
@@ -413,9 +414,14 @@ function updateSplitRibbon(
   const uv = mesh.geometry.getAttribute('uv');
   const segments = positions.count / 2 - 1;
   const origin = roadPoint(at, reference, bend, level);
+  const ramp =
+    environment === 'sci-fi'
+      ? spaceRamp(level, splitSchedule(level))
+      : undefined;
   for (let i = 0; i <= segments; i++) {
     const world = at + (i / segments) * length;
     const track = splitProfile(world, level, side, environment);
+    const rampHeight = ramp ? spaceRampHeight(world, ramp.at) : 0;
     const point = roadPoint(world, reference, bend, level);
     const branch = splitRibbonGeometry(world, level, side, branchWidth);
     const center = branch.offset + offset * (branch.width / branchWidth);
@@ -429,13 +435,13 @@ function updateSplitRibbon(
     positions.setXYZ(
       i * 2,
       point.x - origin.x + (center - ribbonWidth / 2) * cosine,
-      track.height + y,
+      track.height + y + rampHeight,
       point.z - (center - ribbonWidth / 2) * sine,
     );
     positions.setXYZ(
       i * 2 + 1,
       point.x - origin.x + (center + ribbonWidth / 2) * cosine,
-      track.height + y,
+      track.height + y + rampHeight,
       point.z - (center + ribbonWidth / 2) * sine,
     );
     uv.setXY(i * 2, 0, world / 110);
@@ -1101,6 +1107,7 @@ export class Road {
     side: number;
     branch: Environment;
     main: Environment;
+    displayed?: ReturnType<typeof junctionTransition>;
   }[] = [];
   private readonly jumps: {
     group: Group;
@@ -3000,16 +3007,15 @@ export class Road {
         this.environment,
         junctionRoute(junction, playerX),
       );
-      item.gantry.visible = !!transition && z < 0;
+      if (z < -160 || z >= 35) item.displayed = undefined;
+      else if (z < 0 || !item.displayed) item.displayed = transition;
+      const displayed = item.displayed;
+      item.gantry.visible = !!displayed;
       for (const label of item.labels) {
         label.visible =
-          !!transition &&
-          z < 0 &&
-          label.name === `transition-${transition.target}`;
+          !!displayed && label.name === `transition-${displayed.target}`;
         label.position.x =
-          transition?.direction === 'straight'
-            ? 0
-            : (junction.side * width) / 4;
+          displayed?.direction === 'straight' ? 0 : (junction.side * width) / 4;
       }
     }
     for (const [index, item] of this.jumps.entries()) {

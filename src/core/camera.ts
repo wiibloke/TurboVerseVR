@@ -7,7 +7,22 @@ import {
 } from '../config/game.ts';
 import { trackDirection } from '../config/tracks.ts';
 
-export type CameraView = 0 | 1 | 2;
+export type CameraView = 0 | 1 | 2 | 3;
+
+export const CAMERA_VIEWS = [
+  '3D REAR',
+  'LOW REAR',
+  'IN CAR',
+  'FRONT BUMPER',
+] as const;
+
+export function nextCameraView(view: CameraView): CameraView {
+  return ((view + 1) % CAMERA_VIEWS.length) as CameraView;
+}
+
+export function cameraRearBlend(view: CameraView): number {
+  return view === 0 ? 0.75 : 1;
+}
 
 export function cameraFraming(
   width: number,

@@ -2,6 +2,10 @@
 
 ## Playable prototype
 
+- Every fourth level has an optional SCI-FI flyover space battle, with eight
+  ten-car sequences, ascent fire pickups, armored late waves, and 100/1,000
+  clear bonuses. The road and race timer pause and resume after the ramp.
+
 - First playable milestone: procedural sports car; scrolling asphalt, gravel
   and scenery; gentle bends and width changes; responsive steering, acceleration
   and braking; arrows/QAOP layouts; three distinct enemy cars and simple AI.

@@ -1,4 +1,10 @@
 import { GameModel } from './game/model.ts';
+import {
+  demoControls,
+  demoShouldStart,
+  gamepadInput,
+  randomDemoLevel,
+} from './game/demo.ts';
 import { formatRaceClock, formatScore } from './game/time-bonus.ts';
 import {
   DEFAULT_STEER_ASSIST,
@@ -33,7 +39,9 @@ import {
   type ControlMode,
 } from './input/touch.ts';
 import { GameView } from './core/view.ts';
+import { CAMERA_VIEWS } from './core/camera.ts';
 import { ArcadeAudio } from './audio/arcade.ts';
+import { HomeMusic, HOME_MUSIC_URL } from './audio/home.ts';
 import {
   AUDIO_COOKIE,
   DEFAULT_AUDIO_VOLUMES,
@@ -52,6 +60,8 @@ import { Notifications } from './ui/notifications.ts';
 import { fireProgress, speedProgress, turboProgress } from './ui/meters.ts';
 import { renderTouchFire } from './ui/fire-button.ts';
 import { iconUrl } from './ui/icons.ts';
+import { SPACE, SPACE_SEQUENCES } from './game/space.ts';
+import { spaceShipIcon } from './ui/space-icon.ts';
 import { trackNote, trackScene } from './ui/tracks.ts';
 import { PROGRESS_COOKIE, readUnlocked, unlockLevel } from './ui/progress.ts';
 import { renderRaceFlag } from './ui/flag.ts';
@@ -264,7 +274,7 @@ if (view) {
     const next = gameView.cycleCameraView();
     if (touchCamera) {
       touchCamera.dataset.view = String(next);
-      const label = `Camera view ${next + 1} of 3`;
+      const label = `Camera view ${next + 1} of ${CAMERA_VIEWS.length}: ${CAMERA_VIEWS[next]}`;
       touchCamera.setAttribute('aria-label', label);
       touchCamera.title = label;
     }
@@ -547,6 +557,7 @@ if (view) {
   }
   renderControls();
   const audio = new ArcadeAudio();
+  const homeMusic = new HomeMusic(new Audio(HOME_MUSIC_URL));
   const audioCookies = browserCookieStore(AUDIO_COOKIE);
   let audioVolumes = { ...DEFAULT_AUDIO_VOLUMES };
   let audioChanged = false;
@@ -563,12 +574,14 @@ if (view) {
     if (musicValue) musicValue.textContent = `${audioVolumes.music}%`;
     if (effectsValue) effectsValue.textContent = `${audioVolumes.effects}%`;
     audio.setVolumes(audioVolumes);
+    homeMusic.setVolume(audioVolumes.music);
   }
   function changeAudio(channel: 'music' | 'effects', value: string): void {
     audioVolumes = { ...audioVolumes, [channel]: volumeLevel(Number(value)) };
     audioChanged = true;
     audio.unlock();
     renderAudio();
+    homeMusic.play();
   }
   function saveAudio(channel?: 'music' | 'effects'): void {
     try {
@@ -641,6 +654,53 @@ if (view) {
   let playedEndJingle = false;
   let previewLevel = 0;
   let renderedReady = false;
+  let demoActive = false;
+  let demoCompletedAt = 0;
+  let lastInput = performance.now();
+  let gamepadWasActive = false;
+
+  function panelOpen(): boolean {
+    return !!(
+      (levelPanel && !levelPanel.hidden) ||
+      (controlsPanel && !controlsPanel.hidden) ||
+      (leaderboardPanel && !leaderboardPanel.hidden) ||
+      (pausePanel && !pausePanel.hidden)
+    );
+  }
+
+  function userActivity(event?: Event): void {
+    lastInput = performance.now();
+    if (model.status === 'ready') homeMusic.play();
+    if (!demoActive) return;
+    if (event && event.type !== 'pointermove') {
+      if (event.cancelable) event.preventDefault();
+      event.stopImmediatePropagation();
+    } else event?.stopImmediatePropagation();
+    demoActive = false;
+    model.demo = false;
+    exitRace();
+  }
+
+  for (const type of [
+    'keydown',
+    'pointerdown',
+    'pointermove',
+    'wheel',
+    'touchstart',
+    'gamepadconnected',
+  ])
+    window.addEventListener(type, userActivity, {
+      capture: true,
+      passive: type === 'pointermove' || type === 'touchstart',
+    });
+
+  function startDemo(level = randomDemoLevel(Math.random, model.level)): void {
+    demoActive = true;
+    demoCompletedAt = 0;
+    model.demo = true;
+    startRace(level);
+    if (game) game.dataset.demo = 'true';
+  }
 
   function positionMenu(): void {
     if (
@@ -714,6 +774,7 @@ if (view) {
     leaderboardClear.hidden = leaderboard.consent !== 'allowed';
     if (leaderboardClearWarning) leaderboardClearWarning.hidden = true;
     const eligible =
+      !demoActive &&
       (model.showGameOver ||
         (model.status === 'complete' && model.level === LEVELS.length)) &&
       qualifies(leaderboard.entries, model.score) &&
@@ -785,6 +846,8 @@ if (view) {
   });
 
   function startRace(level?: number): void {
+    model.demo = demoActive;
+    homeMusic.stop();
     if (level !== undefined) model.startLevel(level);
     else if (model.status === 'complete' && model.level < LEVELS.length)
       model.nextLevel();
@@ -845,7 +908,12 @@ if (view) {
     pauseResume?.blur();
   }
   function exitRace(): void {
+    demoActive = false;
+    demoCompletedAt = 0;
+    model.demo = false;
+    if (game) game.dataset.demo = 'false';
     model.exit();
+    homeMusic.play();
     if (pausePanel) pausePanel.hidden = true;
     if (levelPanel) levelPanel.hidden = true;
     if (leaderboardPanel) leaderboardPanel.hidden = true;
@@ -1063,9 +1131,29 @@ if (view) {
     const dt = Math.min(wallDt, 0.05);
     previous = now;
     if (document.hidden) {
+      lastInput = now;
       frame = requestAnimationFrame(tick);
       return;
     }
+    const padActive = gamepadInput(navigator.getGamepads?.() ?? []);
+    if (padActive && (!gamepadWasActive || model.status === 'ready'))
+      userActivity();
+    gamepadWasActive = padActive;
+    if (
+      demoShouldStart(
+        lastInput,
+        now,
+        model.status === 'ready',
+        panelOpen(),
+        homeMusic.finished,
+      )
+    )
+      startDemo();
+    if (demoActive && model.status === 'complete') {
+      if (!demoCompletedAt) demoCompletedAt = now;
+      if (now - demoCompletedAt > 2500)
+        startDemo(randomDemoLevel(Math.random, model.level));
+    } else demoCompletedAt = 0;
     if (mobileExit) mobileExit.hidden = model.status !== 'playing';
     if (home)
       home.hidden = !(model.showGameOver || model.status === 'complete');
@@ -1089,11 +1177,13 @@ if (view) {
     }
     model.step(
       dt,
-      controlMode === 'touch'
-        ? touch.controls
-        : controlMode === 'remote'
-          ? remote.controls
-          : keyboard.controls,
+      demoActive
+        ? demoControls(model)
+        : controlMode === 'touch'
+          ? touch.controls
+          : controlMode === 'remote'
+            ? remote.controls
+            : keyboard.controls,
       wallDt,
     );
     remote.active =
@@ -1143,6 +1233,39 @@ if (view) {
     if (model.events.includes('enemy-shoot'))
       audio.enemyFire(model.lastEnemyFire ?? 'bullet');
     if (model.events.includes('pickup')) audio.pickup();
+    if (model.events.includes('space-start')) audio.pickup();
+    if (
+      model.events.includes('space-collision') ||
+      model.events.includes('space-hit')
+    )
+      audio.collision();
+    if (model.events.includes('space-collision'))
+      notifications.push({
+        key: 'space-failed',
+        kind: 'space-failed',
+        icon: '',
+        image: spaceShipIcon(false, true),
+        label: 'SPACE BATTLE INCOMPLETE • BACK TO THE ROAD',
+      });
+    if (model.events.includes('space-enemy-shoot')) audio.enemyFire('bullet');
+    if (model.events.includes('space-miss'))
+      notifications.push({
+        key: 'space-miss',
+        kind: 'space-miss',
+        icon: '',
+        image: spaceShipIcon(true),
+        label: 'SPACE LAUNCH MISSED • BACK TO THE ROAD',
+      });
+    if (model.events.includes('space-bonus')) {
+      audio.pickup();
+      notifications.push({
+        key: `space-bonus:${model.space.sequence}:${model.space.bonus}`,
+        kind: 'space-bonus',
+        icon: 'm12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1 3-6Z',
+        label: `SPACE BONUS • +${model.space.bonus}`,
+      });
+    }
+    audio.setSpace(model.space.active);
     if (model.events.includes('pickup') && model.lastPickup) {
       const pickup = model.lastPickup;
       if (pickup.kind !== 'fire') {
@@ -1285,9 +1408,30 @@ if (view) {
       } else {
         previousHazard = '';
       }
+      if (game) {
+        game.dataset.space = String(model.space.active);
+        if (model.space.active) {
+          const battle = model.space;
+          const mode =
+            battle.phase === 'launch'
+              ? 'SPACE LAUNCH • LEAVING THE TRACK'
+              : battle.phase === 'flight'
+                ? 'SPACE FLIGHT • COLLECT FIRE'
+                : battle.phase === 'return'
+                  ? battle.collision
+                    ? 'SPACE HIT • RETURNING TO THE ROAD'
+                    : 'RETURNING TO THE ROAD'
+                  : `WAVE ${battle.sequence + 1}/8 • ${SPACE_SEQUENCES[battle.sequence]}`;
+          game.dataset.spaceStatus =
+            battle.bonusTime > 0 ? `${mode} • +${battle.bonus} BONUS` : mode;
+          if (battle.canShoot && battle.phase === 'battle')
+            game.dataset.spaceStatus += ` • HITS ${battle.hits}/${SPACE.maxHits}`;
+        } else game.dataset.spaceStatus = '';
+      }
     }
     if (model.showGameOver || model.status === 'complete') {
-      if (model.status === 'complete') unlockCompleted(model.level);
+      if (model.status === 'complete' && !demoActive)
+        unlockCompleted(model.level);
       overlay!.hidden = false;
       title!.hidden = false;
       summary!.hidden = false;
@@ -1311,6 +1455,7 @@ if (view) {
             : 'RESTART CAMPAIGN';
       if (
         !offered &&
+        !demoActive &&
         (model.showGameOver || model.level === LEVELS.length) &&
         leaderboard.consent !== 'denied' &&
         qualifies(leaderboard.entries, model.score)
@@ -1369,17 +1514,19 @@ if (view) {
     }
     setText(
       status,
-      model.status === 'ready'
-        ? controlMode === 'touch'
-          ? 'PRESS RACE • 3 MINUTES • ON-SCREEN CONTROLS'
-          : controlMode === 'remote'
-            ? 'PLAY/PAUSE TO RACE • D-PAD TO STEER • BACK TO PAUSE'
-            : 'PRESS RACE • 3 MINUTES • ARROWS / QAOP • SPACE TO FIRE'
-        : model.status === 'playing'
-          ? `${controlMode === 'touch' ? 'JOYSTICK STEER • ↑ GAS • ↓ BRAKE • HOLD FIRE' : controlMode === 'remote' ? 'D-PAD STEER • PLAY/PAUSE FIRE • BACK PAUSE' : keyboard.layout === 'arrows' ? '← → STEER • ↑ GAS • ↓ BRAKE • SPACE FIRE' : 'O / P STEER • Q GAS • A BRAKE • SPACE FIRE'} • ${formatRaceClock(CONFIG.duration - model.realElapsed)}`
-          : model.status === 'complete' && model.level < LEVELS.length
-            ? 'PRESS NEXT LEVEL TO CONTINUE'
-            : 'PRESS RESTART TO RACE AGAIN',
+      demoActive
+        ? `DEMO • AUTOPILOT • PRESS ANY KEY / CLICK TO EXIT • ${formatRaceClock(CONFIG.duration - model.realElapsed)}`
+        : model.status === 'ready'
+          ? controlMode === 'touch'
+            ? 'PRESS RACE • 3 MINUTES • ON-SCREEN CONTROLS'
+            : controlMode === 'remote'
+              ? 'PLAY/PAUSE TO RACE • D-PAD TO STEER • BACK TO PAUSE'
+              : 'PRESS RACE • 3 MINUTES • ARROWS / QAOP • SPACE TO FIRE'
+          : model.status === 'playing'
+            ? `${controlMode === 'touch' ? 'JOYSTICK STEER • ↑ GAS • ↓ BRAKE • HOLD FIRE' : controlMode === 'remote' ? 'D-PAD STEER • PLAY/PAUSE FIRE • BACK PAUSE' : keyboard.layout === 'arrows' ? '← → STEER • ↑ GAS • ↓ BRAKE • SPACE FIRE' : 'O / P STEER • Q GAS • A BRAKE • SPACE FIRE'} • ${formatRaceClock(CONFIG.duration - model.realElapsed)}`
+            : model.status === 'complete' && model.level < LEVELS.length
+              ? 'PRESS NEXT LEVEL TO CONTINUE'
+              : 'PRESS RESTART TO RACE AGAIN',
     );
     frame = requestAnimationFrame(tick);
   }
@@ -1395,6 +1542,7 @@ if (view) {
       remote.dispose();
       gameView.dispose();
       audio.dispose();
+      homeMusic.stop();
     },
     { once: true },
   );

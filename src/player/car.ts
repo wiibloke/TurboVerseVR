@@ -35,6 +35,7 @@ export interface Car {
   realGlowOpacity: number;
   vectorLights?: MeshStandardMaterial | undefined;
   vectorArches?: Group | undefined;
+  spaceship: Group;
 }
 
 type Section = { z: number; width: number; bottom: number; top: number };
@@ -203,6 +204,10 @@ export function createCar(
   hover.name = 'car-hover';
   hover.visible = false;
   group.add(hover);
+  const spaceship = new Group();
+  spaceship.name = 'car-spaceship';
+  spaceship.visible = false;
+  group.add(spaceship);
   const vectorArches = vector ? new Group() : undefined;
   if (vectorArches) {
     vectorArches.name = 'vector-arches';
@@ -567,6 +572,15 @@ export function createCar(
     box(group, body, 0, 1.32, 1.66, 2.15, 0.13, 0.38);
     box(group, dark, 0, 1.39, 1.66, 2.2, 0.035, 0.4);
   }
+  const spaceMetal = material(0x6c91b9, 0x143052, 0.28);
+  const spaceNeon = material(0x78f6ff, 0x33dfff, 0.2);
+  for (const side of [-1, 1]) {
+    box(spaceship, spaceMetal, side * 1.12, 0.72, 0.15, 0.65, 0.16, 2.05);
+    box(spaceship, spaceNeon, side * 1.42, 0.82, 0.2, 0.09, 0.1, 1.5);
+    box(spaceship, spaceMetal, side * 0.72, 0.75, 1.25, 0.35, 0.35, 0.8);
+    box(spaceship, spaceNeon, side * 0.72, 0.75, 1.69, 0.22, 0.22, 0.1);
+  }
+  box(spaceship, spaceNeon, 0, 1.05, -1.3, 0.22, 0.18, 0.65);
   mergeStaticParts(group);
   return {
     group,
@@ -582,6 +596,7 @@ export function createCar(
     realGlowOpacity,
     vectorLights,
     vectorArches,
+    spaceship,
   };
 }
 

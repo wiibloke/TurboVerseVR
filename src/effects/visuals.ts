@@ -82,7 +82,7 @@ export function pickupFloatHeight(
   ammoKind?: EnemyAmmoKind,
 ): number {
   if (kind === 'ammo' && ammoKind === 'mine')
-    return 0.2 + Math.sin(elapsed * 4 + index) * 0.13;
+    return enemyFireHeight('mine') + Math.sin(elapsed * 4 + index) * 0.08;
   return iconUrl(kind, environment, ammoKind)
     ? 1.25 + Math.sin(elapsed * 3 + index) * 0.15
     : 0.2 + Math.sin(elapsed * 4 + index) * 0.13;
@@ -104,11 +104,19 @@ export function pickupHasGoodGlow(
 }
 
 export function enemyFireArtworkScale(kind: EnemyAmmoKind): number {
-  return kind === 'bullet' ? 4.5 : kind === 'missile' ? 4.8 : 4;
+  return kind === 'bullet' ? 4.5 : kind === 'missile' ? 4.8 : 4.5;
 }
 
 export function enemyFireGlowScale(kind: EnemyAmmoKind): number {
   return kind === 'bullet' ? 4.2 : kind === 'missile' ? 4.6 : 3.8;
+}
+
+export function enemyFireHeight(kind: EnemyAmmoKind): number {
+  return kind === 'mine' ? 0.95 : 1;
+}
+
+export function enemyFireGlowHeight(kind: EnemyAmmoKind): number {
+  return kind === 'mine' ? 0.35 : 1;
 }
 
 export function finishBannerText(level: number): string {
@@ -337,7 +345,7 @@ export class VisualEffects {
   private readonly bullets: Mesh[] = [];
   private readonly trails: Mesh[] = [];
   private readonly enemyArtwork: Sprite[] = [];
-  private readonly enemyMineArtwork: Mesh[] = [];
+  private readonly enemyMineArtwork: Sprite[] = [];
   private readonly enemyGlows: Sprite[] = [];
   private readonly pickups: {
     group: Group;
@@ -677,17 +685,16 @@ export class VisualEffects {
       artwork.visible = false;
       this.group.add(artwork);
       this.enemyArtwork.push(artwork);
-      const mine = new Mesh(
-        new PlaneGeometry(3, 3),
-        new MeshBasicMaterial({
+      const mine = new Sprite(
+        new SpriteMaterial({
           transparent: true,
           alphaTest: 0.05,
           depthWrite: false,
           toneMapped: false,
+          fog: false,
         }),
       );
       mine.name = `enemy-mine-artwork-${i + 1}`;
-      mine.rotation.x = -Math.PI / 2;
       mine.renderOrder = 2;
       mine.visible = false;
       this.group.add(mine);
@@ -1093,35 +1100,37 @@ export class VisualEffects {
                   bullet.x,
                   bullet.branch ?? model.splitBranch,
                 ),
-                height: 0,
+                height: splitProfile(
+                  model.distance - bullet.z,
+                  model.level,
+                  bullet.branch ?? model.splitBranch,
+                  model.environment,
+                ).height,
               }
             : projectilePosition(bullet, center);
         if (mine && bullet.kind === 'mine' && url) {
-          if (mine.material instanceof MeshBasicMaterial)
-            setArtwork(mine.material, url);
+          setArtwork(mine.material, url);
           mine.position.set(
             location.x,
-            0.12 +
-              splitProfile(
-                model.distance - bullet.z,
-                model.level,
-                bullet.branch ?? model.splitBranch,
-                model.environment,
-              ).height,
+            enemyFireHeight('mine') + location.height,
             location.z,
           );
         } else if (artwork && url) {
           setArtwork(artwork.material, url);
-          artwork.position.set(location.x, 1 + location.height, location.z);
+          artwork.position.set(
+            location.x,
+            enemyFireHeight(bullet.kind) + location.height,
+            location.z,
+          );
           artwork.scale.setScalar(enemyFireArtworkScale(bullet.kind));
           artwork.material.rotation = 0;
         }
         if (mine && bullet.kind === 'mine')
-          mine.scale.setScalar(enemyFireArtworkScale('mine') / 3);
+          mine.scale.setScalar(enemyFireArtworkScale('mine'));
         if (glow) {
           glow.position.set(
             location.x,
-            (bullet.kind === 'mine' ? 0.2 : 1) + location.height,
+            enemyFireGlowHeight(bullet.kind) + location.height,
             location.z,
           );
           glow.scale.setScalar(enemyFireGlowScale(bullet.kind));
@@ -1227,12 +1236,12 @@ export class VisualEffects {
     );
     this.muzzle.scale.setScalar(model.fireMultiplier >= 4 ? 1.3 : 0.8);
     this.afterburnerOuter.visible =
-      model.afterburner && model.status === 'playing';
+      model.afterburner && model.status === 'playing' && model.spaceReturn <= 0;
     this.afterburnerInner.visible =
-      model.afterburner && model.status === 'playing';
+      model.afterburner && model.status === 'playing' && model.spaceReturn <= 0;
     this.afterburnerCore.visible =
-      model.afterburner && model.status === 'playing';
-    if (model.afterburner) {
+      model.afterburner && model.status === 'playing' && model.spaceReturn <= 0;
+    if (model.afterburner && model.spaceReturn <= 0) {
       const flicker = 0.9 + Math.sin(model.elapsed * 35) * 0.1;
       const x = model.playerX + center + model.playerOffset;
       const length = model.afterburnerLength * flicker;

@@ -75,6 +75,24 @@ main {
   width: 100%;
   height: 100%;
 }
+#cockpit {
+  display: none;
+  position: absolute;
+  z-index: 2;
+  bottom: 0;
+  left: 50%;
+  width: min(100%, 850px);
+  height: auto;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+#viewport[data-camera='2'] #cockpit {
+  display: block;
+}
+#cockpit-wheel {
+  transform-origin: 0 0;
+  transform: rotate(var(--wheel-angle, 0deg));
+}
 #viewport::after {
   content: '';
   position: absolute;
@@ -276,6 +294,45 @@ main {
 }
 #game[data-menu='true'] #hazard {
   top: calc(var(--logo-top) + var(--logo-size) * 2 + 0.2rem);
+}
+#game[data-space='true']::after {
+  content: attr(data-space-status);
+  position: absolute;
+  z-index: 3;
+  top: 5.3rem;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #a9faff;
+  text-shadow:
+    0 0 12px #247cff,
+    0 2px 3px #050b1c;
+  text-align: center;
+  font-weight: 900;
+  font-size: clamp(0.65rem, 2vw, 1rem);
+  white-space: nowrap;
+  pointer-events: none;
+}
+#game[data-space='true'] #hazard {
+  --notice-size: clamp(28px, 5vw, 34px);
+  --notice-gap: 5px;
+  top: 3rem;
+}
+.notice[data-kind='space'],
+.notice[data-kind='space-bonus'] {
+  --notice-color: #83f5ff;
+  color: #a9faff;
+  border-color: #83f5ff;
+  box-shadow: 0 0 18px #3ba5ff88;
+}
+.notice[data-kind='space-miss'] {
+  color: #ff879b;
+  border-color: #ff526d;
+  box-shadow: 0 0 18px #ff526d88;
+}
+.notice[data-kind='space-failed'] {
+  color: #ffe2a0;
+  border-color: #ffbd55;
+  box-shadow: 0 0 18px #ffbd5588;
 }
 @media (max-width: 600px) {
   #game {
@@ -992,7 +1049,7 @@ button:focus-visible {
   transition: transform 0.25s ease;
 }
 #touch-camera[data-view='0'] .camera-icon {
-  transform: translateY(6px) scale(1, 0.55);
+  transform: translateY(2px);
 }
 #touch-camera[data-view='1'] .camera-icon {
   transform: translateY(3px) scale(1, 0.78);
@@ -1018,7 +1075,8 @@ button:focus-visible {
 }
 #touch-camera[data-view='0'] .camera-dots i:nth-child(1),
 #touch-camera[data-view='1'] .camera-dots i:nth-child(2),
-#touch-camera[data-view='2'] .camera-dots i:nth-child(3) {
+#touch-camera[data-view='2'] .camera-dots i:nth-child(3),
+#touch-camera[data-view='3'] .camera-dots i:nth-child(4) {
   background: #9affff;
 }
 #touch-camera:active {
