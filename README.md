@@ -41,6 +41,11 @@ accelerates and shifts all gears while braking remains manual.
 Camera views cycle from almost top-down to close behind (default), and
 steering wheel. Camera changes ease smoothly; the steering-wheel view includes
 a live speedometer, damage and fire needle dials, and a wheel that follows your steering.
+Gamepads are detected automatically: right stick steers, LT/L2 accelerates, RT/R2
+brakes, A/Cross fires, X/Square changes camera, and Start pauses. Meta Quest
+touch controllers use the left trigger to accelerate, right trigger to brake,
+A/X to fire and B/Y to change camera. Escape or Pause opens the menu; its
+Window/Full Screen button toggles browser fullscreen directly.
 Controls, keyboard layout, camera preference, graphics, audio volumes and
 steering assistance are remembered in browser cookies.
 

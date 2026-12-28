@@ -1,4 +1,5 @@
-export type DeviceKind = 'desktop' | 'mobile' | 'fire-tv' | 'apple-tv';
+export type DeviceKind =
+  'desktop' | 'mobile' | 'fire-tv' | 'apple-tv' | 'meta-quest';
 
 export interface DeviceInfo {
   userAgent: string;
@@ -13,6 +14,7 @@ export function detectDevice(info: DeviceInfo): DeviceKind {
   if (/fire\s?tv|aft[a-z0-9]+|amazonwebappplatform/i.test(agent))
     return 'fire-tv';
   if (/apple\s?tv|tvos|\batv\b/i.test(agent)) return 'apple-tv';
+  if (/quest|oculus/i.test(agent)) return 'meta-quest';
   if (
     /android.*mobile|iphone|ipod|ipad|windows phone|mobile safari/i.test(
       agent,
@@ -27,7 +29,8 @@ export function detectDevice(info: DeviceInfo): DeviceKind {
 
 export function preferredControlMode(
   device: DeviceKind,
-): 'keyboard' | 'touch' | 'remote' {
+): 'keyboard' | 'touch' | 'remote' | 'gamepad' {
+  if (device === 'meta-quest') return 'gamepad';
   return device === 'mobile'
     ? 'touch'
     : device === 'desktop'

@@ -44,12 +44,15 @@ import {
   CONTROL_COOKIE,
   CONTROL_MODE_COOKIE,
   TouchControls,
+  mergeControls,
   readHandedness,
   readControlMode,
   type Handedness,
   type ControlMode,
 } from './input/touch.ts';
 import { GameView } from './core/view.ts';
+import { GamepadControls, gamepadLabel } from './input/gamepad.ts';
+import { fullscreenLabel, toggleFullscreen } from './ui/fullscreen.ts';
 import {
   CAMERA_COOKIE,
   cameraViewLabel,
@@ -185,6 +188,12 @@ const modeKeyboard =
   document.querySelector<HTMLButtonElement>('#mode-keyboard');
 const modeTouch = document.querySelector<HTMLButtonElement>('#mode-touch');
 const modeRemote = document.querySelector<HTMLButtonElement>('#mode-remote');
+const modeGamepad = document.querySelector<HTMLButtonElement>('#mode-gamepad');
+const gamepadOptions = document.querySelector<HTMLElement>('#gamepad-options');
+const gamepadStatus = document.querySelector('#gamepad-status');
+const pauseFullscreen =
+  document.querySelector<HTMLButtonElement>('#pause-fullscreen');
+const pauseMessage = document.querySelector('#pause-message');
 const keyboardOptions =
   document.querySelector<HTMLElement>('#keyboard-options');
 const touchOptions = document.querySelector<HTMLElement>('#touch-options');
@@ -503,6 +512,7 @@ if (view) {
   keyboard.onCamera = () => cycleCamera();
   const touch = new TouchControls(touchPad, touchFire);
   const remote = new RemoteControls(remoteMenu);
+  const gamepad = new GamepadControls();
   const controlCookies = browserCookieStore(CONTROL_COOKIE);
   const modeCookies = browserCookieStore(CONTROL_MODE_COOKIE);
   const orientationCookies = browserCookieStore(REMOTE_ORIENTATION_COOKIE);
@@ -626,6 +636,15 @@ if (view) {
     );
     modeTouch?.setAttribute('aria-pressed', String(controlMode === 'touch'));
     modeRemote?.setAttribute('aria-pressed', String(controlMode === 'remote'));
+    modeGamepad?.setAttribute(
+      'aria-pressed',
+      String(controlMode === 'gamepad'),
+    );
+    if (gamepadOptions) gamepadOptions.hidden = controlMode !== 'gamepad';
+    if (gamepadStatus)
+      gamepadStatus.textContent = gamepad.kind
+        ? `${gamepadLabel(gamepad.kind)} connected`
+        : 'Connect a controller and press any button.';
     if (keyboardOptions) keyboardOptions.hidden = controlMode !== 'keyboard';
     if (touchOptions) touchOptions.hidden = controlMode !== 'touch';
     if (remoteOptions) remoteOptions.hidden = controlMode !== 'remote';
@@ -676,34 +695,48 @@ if (view) {
       remoteMapping.textContent = `D-PAD ${glyph(remoteMap.accelerate)} GAS • ${glyph(remoteMap.brake)} BRAKE • ${glyph(remoteMap.left)} LEFT • ${glyph(remoteMap.right)} RIGHT • PLAY/PAUSE FIRE`;
     const qaop = keyboardKeys('qaop').map((key) => key.slice(3));
     const keys =
-      controlMode === 'remote'
-        ? [
-            glyph(remoteMap.accelerate),
-            glyph(remoteMap.brake),
-            glyph(remoteMap.left),
-            glyph(remoteMap.right),
-          ]
-        : controlMode === 'touch' || keyboard.layout === 'arrows'
-          ? ['↑', '↓', '←', '→']
-          : [qaop[2] ?? '', qaop[3] ?? '', qaop[0] ?? '', qaop[1] ?? ''];
+      controlMode === 'gamepad'
+        ? ['RIGHT STICK ↑', 'RIGHT STICK ↓', 'RIGHT STICK ←', 'RIGHT STICK →']
+        : controlMode === 'remote'
+          ? [
+              glyph(remoteMap.accelerate),
+              glyph(remoteMap.brake),
+              glyph(remoteMap.left),
+              glyph(remoteMap.right),
+            ]
+          : controlMode === 'touch' || keyboard.layout === 'arrows'
+            ? ['↑', '↓', '←', '→']
+            : [qaop[2] ?? '', qaop[3] ?? '', qaop[0] ?? '', qaop[1] ?? ''];
     if (keyUp) keyUp.textContent = keys[0] ?? '';
     if (keyDown) keyDown.textContent = keys[1] ?? '';
     if (keyLeft) keyLeft.textContent = keys[2] ?? '';
     if (keyRight) keyRight.textContent = keys[3] ?? '';
     if (keyCamera)
       keyCamera.textContent =
-        controlMode === 'touch'
-          ? 'BUTTON'
-          : controlMode === 'remote'
-            ? '—'
-            : 'C';
+        controlMode === 'gamepad'
+          ? gamepad.kind === 'playstation'
+            ? 'SQUARE'
+            : gamepad.kind === 'meta-quest'
+              ? 'B / Y'
+              : 'X'
+          : controlMode === 'touch'
+            ? 'BUTTON'
+            : controlMode === 'remote'
+              ? '—'
+              : 'C';
     if (keyFire)
       keyFire.textContent =
-        controlMode === 'touch'
-          ? 'FIRE'
-          : controlMode === 'remote'
-            ? 'PLAY/PAUSE'
-            : 'SPACE';
+        controlMode === 'gamepad'
+          ? gamepad.kind === 'playstation'
+            ? 'CROSS'
+            : gamepad.kind === 'meta-quest'
+              ? 'A / X'
+              : 'A'
+          : controlMode === 'touch'
+            ? 'FIRE'
+            : controlMode === 'remote'
+              ? 'PLAY/PAUSE'
+              : 'SPACE';
     if (status && model.status === 'ready')
       status.textContent =
         controlMode === 'touch'
@@ -1231,6 +1264,52 @@ if (view) {
   }
   pauseResume.addEventListener('click', resumeRace);
   pauseExit.addEventListener('click', exitRace);
+  function syncFullscreen(): void {
+    const active = !!document.fullscreenElement;
+    const label = fullscreenLabel(active);
+    const text = pauseFullscreen?.querySelector('span');
+    if (text) text.textContent = label;
+    pauseFullscreen?.setAttribute(
+      'aria-label',
+      active ? 'Switch to window' : 'Switch to full screen',
+    );
+    pauseFullscreen?.setAttribute('aria-pressed', String(active));
+  }
+  let wasFullscreen = !!document.fullscreenElement;
+  document.addEventListener('fullscreenchange', () => {
+    syncFullscreen();
+    if (
+      wasFullscreen &&
+      !document.fullscreenElement &&
+      model.status === 'playing' &&
+      pausePanel?.hidden
+    )
+      handleBack();
+    wasFullscreen = !!document.fullscreenElement;
+  });
+  let fullscreenBusy = false;
+  pauseFullscreen?.addEventListener('click', () => {
+    if (fullscreenBusy) return;
+    fullscreenBusy = true;
+    if (pauseFullscreen) pauseFullscreen.disabled = true;
+    void toggleFullscreen(document, document.documentElement)
+      .then(
+        () => syncFullscreen(),
+        (error: unknown) => {
+          if (pauseMessage)
+            pauseMessage.textContent =
+              error instanceof Error
+                ? error.message
+                : 'Fullscreen could not be changed.';
+        },
+      )
+      .finally(() => {
+        fullscreenBusy = false;
+        if (pauseFullscreen) pauseFullscreen.disabled = false;
+        syncFullscreen();
+      });
+  });
+  syncFullscreen();
   document
     .querySelector<HTMLButtonElement>('#pause-controls')
     ?.addEventListener('click', () => layout?.click());
@@ -1394,8 +1473,10 @@ if (view) {
         ? modeTouch
         : controlMode === 'remote'
           ? modeRemote
-          : modeKeyboard;
-    selected.focus({ preventScroll: true });
+          : controlMode === 'gamepad'
+            ? modeGamepad
+            : modeKeyboard;
+    selected?.focus({ preventScroll: true });
   });
   function closeControls(): void {
     if (!controlsPanel || controlsPanel.hidden) return;
@@ -1420,6 +1501,7 @@ if (view) {
   modeKeyboard.addEventListener('click', () => setMode('keyboard'));
   modeTouch.addEventListener('click', () => setMode('touch'));
   modeRemote.addEventListener('click', () => setMode('remote'));
+  modeGamepad?.addEventListener('click', () => setMode('gamepad'));
   remoteLeft.addEventListener('click', () => setRemoteOrientation('left'));
   remoteRight.addEventListener('click', () => setRemoteOrientation('right'));
   remoteUpright.addEventListener('click', () =>
@@ -1446,9 +1528,24 @@ if (view) {
       frame = requestAnimationFrame(tick);
       return;
     }
-    const padActive = gamepadInput(navigator.getGamepads?.() ?? []);
-    if (padActive && (!gamepadWasActive || model.status === 'ready'))
-      userActivity();
+    const pads = navigator.getGamepads?.() ?? [];
+    const padActive = gamepadInput(pads);
+    const menu = model.status === 'ready' || !!panelOpen();
+    const gamepadEvents = gamepad.poll(pads, menu);
+    if (gamepadStatus && gamepadOptions && !gamepadOptions.hidden)
+      gamepadStatus.textContent = gamepad.kind
+        ? `${gamepadLabel(gamepad.kind)} connected`
+        : 'Connect a controller and press any button.';
+    for (const event of gamepadEvents) {
+      if (event === 'camera') cycleCamera();
+      else if (event === 'back' && model.status === 'playing' && !panelOpen())
+        handleBack();
+      else if (menu) remoteMenu(event);
+    }
+    if (padActive && !gamepadWasActive) {
+      if (demoActive) userActivity();
+      else lastInput = now;
+    }
     gamepadWasActive = padActive;
     if (demoShouldStart(lastInput, now, model.status === 'ready', panelOpen()))
       startDemo();
@@ -1478,11 +1575,22 @@ if (view) {
       dt,
       demoActive
         ? demoControls(model)
-        : controlMode === 'touch'
-          ? touch.controls
-          : controlMode === 'remote'
-            ? remote.controls
-            : keyboard.controls,
+        : controlMode === 'gamepad'
+          ? gamepad.controls
+          : gamepad.kind
+            ? mergeControls(
+                controlMode === 'touch'
+                  ? touch.controls
+                  : controlMode === 'remote'
+                    ? remote.controls
+                    : keyboard.controls,
+                gamepad.controls,
+              )
+            : controlMode === 'touch'
+              ? touch.controls
+              : controlMode === 'remote'
+                ? remote.controls
+                : keyboard.controls,
       wallDt,
     );
     if (demoActive && (model.status === 'complete' || model.showGameOver))
