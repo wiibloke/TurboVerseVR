@@ -2,6 +2,34 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { raceTrack } from '../src/audio/tracks.ts';
+import { soundLayers } from '../src/audio/arcade.ts';
+
+test('combat sounds have distinct layered attacks, bodies and tails', () => {
+  for (const kind of [
+    'player',
+    'bullet',
+    'missile',
+    'mine',
+    'collision',
+    'destroyed',
+  ] as const) {
+    const layers = soundLayers(kind);
+    assert.ok(layers.length >= 3);
+    assert.ok(layers.some((layer) => layer.type === 'sweep'));
+    assert.ok(layers.some((layer) => layer.type === 'noise'));
+  }
+  assert.ok(soundLayers('collision').length > soundLayers('bullet').length);
+  assert.ok(
+    soundLayers('missile').some(
+      (layer) => layer.type === 'sweep' && layer.to > layer.from,
+    ),
+  );
+  assert.ok(
+    soundLayers('player').some(
+      (layer) => layer.type === 'noise' && layer.frequency >= 5000,
+    ),
+  );
+});
 
 test('each level uses the named music stage and alternates supplied tracks', () => {
   for (let level = 1; level <= 20; level++) {

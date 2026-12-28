@@ -35,7 +35,7 @@ main {
 #game {
   --logo-size: clamp(6.12rem, 19.72vw, 10.2rem);
   --logo-top: 0.4rem;
-  --mini-status-top: calc(1rem + min(14.5vw, 7.5rem));
+  --mini-status-top: calc(1rem + min(16vw, 8rem));
   width: 100%;
   height: 100%;
   position: relative;
@@ -463,7 +463,7 @@ main {
 @media (max-width: 600px) {
   #game {
     --logo-top: 0.4rem;
-    --mini-status-top: calc(1rem + 19vw);
+    --mini-status-top: calc(1rem + clamp(76px, 22vw, 110px));
   }
   .hud-tools {
     gap: 0.25rem;
@@ -1281,7 +1281,7 @@ button:focus-visible {
   max-height: none;
   min-height: 0;
   overflow: hidden;
-  padding: max(1rem, env(safe-area-inset-top))
+  padding: calc(max(1rem, env(safe-area-inset-top)) + 8px)
     max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom))
     max(1rem, env(safe-area-inset-left));
   border: 0;
@@ -1819,8 +1819,8 @@ button:focus-visible {
   top: 0;
 }
 #dials {
-  --dial: min(14.5vw, 7.5rem);
-  --damage-dial: calc(var(--dial) * 0.98);
+  --dial: min(16vw, 8rem);
+  --damage-dial: calc(var(--dial) * 0.72);
   display: none;
   position: absolute;
   z-index: 4;
@@ -1860,11 +1860,16 @@ button:focus-visible {
 }
 @media (max-width: 600px) {
   #dials {
-    --dial: 19vw;
-    --damage-dial: 16vw;
+    --dial: clamp(76px, 22vw, 110px);
+    --damage-dial: clamp(52px, 15vw, 78px);
   }
   #game .hud-stats > .hud-score {
     margin-left: 0;
+  }
+  #game[data-playing='true'] .hud-stats > .hud-score {
+    position: relative;
+    left: clamp(1.5rem, 7vw, 2rem);
+    font-size: clamp(1.1rem, 5vw, 2rem);
   }
 }
 #viewport[data-camera='2'] #dials {

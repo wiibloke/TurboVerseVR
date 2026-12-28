@@ -714,7 +714,9 @@ export class GameModel {
   get raceSpeed(): number {
     const normal = Math.max(
       10,
-      this.speed * this.speedMultiplier * CONFIG.worldPace,
+      Math.min(this.speed, CONFIG.baseSpeed) *
+        this.speedMultiplier *
+        CONFIG.worldPace,
     );
     const peak = CONFIG.baseSpeed * CONFIG.turboMultiplier * CONFIG.worldPace;
     return normal + (peak - normal) * this.turboPower;
@@ -1347,7 +1349,10 @@ export class GameModel {
       ? undefined
       : this.landing?.surface;
     const surfaceFactor = surface ? LANDING_SURFACES[surface].speed : 1;
-    const normalTravel = this.speed * this.speedMultiplier * CONFIG.worldPace;
+    const normalTravel =
+      Math.min(this.speed, CONFIG.baseSpeed) *
+      this.speedMultiplier *
+      CONFIG.worldPace;
     const travel =
       (this.turboPower > 0 ? this.raceSpeed : normalTravel) *
       dt *

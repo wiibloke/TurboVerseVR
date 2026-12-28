@@ -87,7 +87,7 @@ import { renderTouchFire } from './ui/fire-button.ts';
 import { breakerFailureIcon, iconUrl } from './ui/icons.ts';
 import { BREAKER } from './game/breaker.ts';
 import { spaceShipIcon } from './ui/space-icon.ts';
-import { trackNote, trackScene } from './ui/tracks.ts';
+import { trackNote, trackScene, trackSummary } from './ui/tracks.ts';
 import { PROGRESS_COOKIE, readUnlocked, unlockLevel } from './ui/progress.ts';
 import { renderRaceFlag } from './ui/flag.ts';
 import { remoteDiagram } from './ui/remotes.ts';
@@ -549,8 +549,7 @@ if (view) {
       button.disabled = locked;
       button.setAttribute('aria-disabled', String(locked));
       const note = button.querySelector('small');
-      if (note)
-        note.textContent = `${trackNote(level)}${locked ? ' • LOCKED' : ''}`;
+      if (note) note.textContent = trackSummary(level, locked);
     }
   }
   function openLevels(): void {
@@ -1439,7 +1438,7 @@ if (view) {
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.level = String(level.id);
-    button.innerHTML = `${trackScene(level.id, 'thumbnail')}<strong>${level.id} • ${level.name}</strong><small>${trackNote(level.id)}</small>`;
+    button.innerHTML = `${trackScene(level.id, 'thumbnail')}<strong>${level.id} • ${level.name}</strong><small>${trackSummary(level.id)}</small>`;
     button.addEventListener('click', () => {
       openLevelPreview(level.id);
     });
@@ -1646,6 +1645,8 @@ if (view) {
       if (model.status === 'ready') renderedReady = true;
     }
     if (model.events.includes('shoot')) audio.playerFire();
+    if (model.events.includes('enemy')) audio.enemyDestroyed();
+    if (model.events.includes('crash')) audio.collision();
     if (model.events.includes('enemy-shoot'))
       audio.enemyFire(model.lastEnemyFire ?? 'bullet');
     if (model.events.includes('pickup')) audio.pickup();

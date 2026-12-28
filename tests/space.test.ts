@@ -26,6 +26,7 @@ import {
   spaceEnemyHeading,
   spaceRoadVisible,
   spaceSequenceDifficulty,
+  spaceFormationX,
 } from '../src/game/space.ts';
 import { getHazard } from '../src/ui/hazard.ts';
 import { trackPosition } from '../src/config/tracks.ts';
@@ -332,6 +333,26 @@ test('the formations enter and turn in their distinct directions', () => {
   assert.ok(spacePosition(6, 0, 0, 0).z > 0);
   assert.ok(spacePosition(6, 0, 2, 0).z < 0);
   assert.ok(spacePosition(7, 0, 1, 0).z > spacePosition(0, 0, 1, 0).z);
+});
+
+test('all space formations stay reachable with single fire at the screen edges', () => {
+  assert.equal(SPACE.limit, 20);
+  for (let sequence = 0; sequence < 8; sequence++)
+    for (let index = 0; index < 10; index++)
+      for (const age of [0, 1, 2, 3, 4, 5, 7])
+        for (const variation of [-1, 0, 1]) {
+          const point = spacePosition(
+            sequence,
+            index,
+            age,
+            18 * variation,
+            variation,
+          );
+          assert.ok(Math.abs(point.x) <= SPACE.limit - 1.35);
+        }
+  assert.equal(spaceFormationX(21), 18);
+  assert.equal(spaceFormationX(-30), -18);
+  assert.equal(spaceFormationX(8), 8);
 });
 
 test('space sequences move faster, keep enemy spacing and use long hyperspace streaks', () => {

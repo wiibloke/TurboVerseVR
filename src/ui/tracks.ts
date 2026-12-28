@@ -51,6 +51,18 @@ export function trackBonuses(level: number): {
   };
 }
 
+export function trackSummary(level: number, locked = false): string {
+  const theme = LEVEL_THEMES[level - 1];
+  const terrain = theme?.terrain ?? 'grass';
+  const weather =
+    theme?.weather === 'snow'
+      ? 'snowfall'
+      : theme?.weather === 'sandstorm' && theme.lighting === 'night'
+        ? 'night storm'
+        : (theme?.weather ?? 'clear');
+  return `${terrain} • ${weather}${locked ? ' • LOCKED' : ''}`;
+}
+
 export function trackNote(level: number): string {
   const zones = splitSchedule(level);
   const split = zones.find((zone) => !featureWorld(level, zone.id)) ?? zones[0];

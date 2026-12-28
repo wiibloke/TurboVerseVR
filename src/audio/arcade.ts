@@ -20,6 +20,229 @@ type MusicChannel =
   | 'fx'
   | 'sub';
 type Output = Bus | MusicChannel;
+type SoundKind =
+  | 'player'
+  | 'bullet'
+  | 'missile'
+  | 'mine'
+  | 'collision'
+  | 'destroyed'
+  | 'pickup';
+type SoundLayer =
+  | {
+      type: 'sweep';
+      from: number;
+      to: number;
+      length: number;
+      wave: OscillatorType;
+      volume: number;
+      at?: number;
+    }
+  | {
+      type: 'noise';
+      length: number;
+      volume: number;
+      frequency: number;
+      filter: BiquadFilterType;
+      at?: number;
+    }
+  | { type: 'tone'; note: number; length: number; volume: number; at?: number };
+
+export function soundLayers(kind: SoundKind): readonly SoundLayer[] {
+  switch (kind) {
+    case 'player':
+      return [
+        {
+          type: 'sweep',
+          from: 1400,
+          to: 280,
+          length: 0.13,
+          wave: 'sawtooth',
+          volume: 0.075,
+        },
+        {
+          type: 'sweep',
+          from: 220,
+          to: 65,
+          length: 0.16,
+          wave: 'triangle',
+          volume: 0.13,
+        },
+        {
+          type: 'noise',
+          length: 0.075,
+          volume: 0.055,
+          frequency: 1800,
+          filter: 'highpass',
+        },
+        {
+          type: 'noise',
+          length: 0.12,
+          volume: 0.025,
+          frequency: 5200,
+          filter: 'highpass',
+          at: 0.015,
+        },
+      ];
+    case 'bullet':
+      return [
+        {
+          type: 'sweep',
+          from: 700,
+          to: 180,
+          length: 0.13,
+          wave: 'square',
+          volume: 0.055,
+        },
+        {
+          type: 'sweep',
+          from: 160,
+          to: 70,
+          length: 0.15,
+          wave: 'triangle',
+          volume: 0.07,
+        },
+        {
+          type: 'noise',
+          length: 0.08,
+          volume: 0.04,
+          frequency: 2400,
+          filter: 'highpass',
+        },
+      ];
+    case 'missile':
+      return [
+        {
+          type: 'sweep',
+          from: 220,
+          to: 580,
+          length: 0.32,
+          wave: 'sawtooth',
+          volume: 0.035,
+        },
+        {
+          type: 'sweep',
+          from: 95,
+          to: 150,
+          length: 0.3,
+          wave: 'triangle',
+          volume: 0.08,
+        },
+        {
+          type: 'noise',
+          length: 0.25,
+          volume: 0.025,
+          frequency: 1100,
+          filter: 'bandpass',
+        },
+      ];
+    case 'mine':
+      return [
+        {
+          type: 'sweep',
+          from: 140,
+          to: 35,
+          length: 0.3,
+          wave: 'triangle',
+          volume: 0.14,
+        },
+        {
+          type: 'sweep',
+          from: 60,
+          to: 28,
+          length: 0.36,
+          wave: 'sine',
+          volume: 0.14,
+        },
+        {
+          type: 'noise',
+          length: 0.3,
+          volume: 0.1,
+          frequency: 320,
+          filter: 'lowpass',
+        },
+        {
+          type: 'noise',
+          length: 0.18,
+          volume: 0.05,
+          frequency: 1700,
+          filter: 'bandpass',
+        },
+      ];
+    case 'collision':
+      return [
+        {
+          type: 'sweep',
+          from: 150,
+          to: 38,
+          length: 0.24,
+          wave: 'sawtooth',
+          volume: 0.085,
+        },
+        {
+          type: 'sweep',
+          from: 75,
+          to: 28,
+          length: 0.35,
+          wave: 'sine',
+          volume: 0.15,
+        },
+        {
+          type: 'noise',
+          length: 0.25,
+          volume: 0.12,
+          frequency: 1100,
+          filter: 'lowpass',
+        },
+        {
+          type: 'noise',
+          length: 0.22,
+          volume: 0.08,
+          frequency: 2200,
+          filter: 'bandpass',
+        },
+        {
+          type: 'noise',
+          length: 0.12,
+          volume: 0.04,
+          frequency: 5000,
+          filter: 'highpass',
+        },
+      ];
+    case 'destroyed':
+      return [
+        {
+          type: 'sweep',
+          from: 240,
+          to: 45,
+          length: 0.22,
+          wave: 'sawtooth',
+          volume: 0.075,
+        },
+        {
+          type: 'sweep',
+          from: 85,
+          to: 30,
+          length: 0.28,
+          wave: 'triangle',
+          volume: 0.1,
+        },
+        {
+          type: 'noise',
+          length: 0.2,
+          volume: 0.08,
+          frequency: 1600,
+          filter: 'bandpass',
+        },
+      ];
+    case 'pickup':
+      return [
+        { type: 'tone', note: 72, length: 0.1, volume: 0.08 },
+        { type: 'tone', note: 79, length: 0.14, volume: 0.07, at: 0.07 },
+        { type: 'tone', note: 84, length: 0.18, volume: 0.045, at: 0.14 },
+      ];
+  }
+}
 
 const MELODY = [
   76, 0, 79, 81, 76, 0, 79, 84, 83, 0, 81, 79, 76, 0, 74, 72, 76, 0, 79, 81, 84,
@@ -303,26 +526,59 @@ export class ArcadeAudio {
   }
 
   playerFire(): void {
-    this.sweep(920, 240, 0.11, 'sawtooth', 0.08, 'effects');
+    this.playSound('player');
   }
 
   enemyFire(kind: EnemyAmmoKind): void {
-    if (kind === 'missile')
-      this.sweep(180, 420, 0.28, 'sawtooth', 0.045, 'effects');
-    else if (kind === 'mine')
-      this.sweep(125, 45, 0.2, 'triangle', 0.11, 'effects');
-    else this.sweep(520, 160, 0.12, 'square', 0.055, 'effects');
+    this.playSound(kind);
   }
 
   pickup(): void {
-    const now = this.context?.currentTime;
-    if (now === undefined) return;
-    this.tone(72, now, 0.1, 'triangle', 0.08, 'effects');
-    this.tone(79, now + 0.07, 0.14, 'triangle', 0.07, 'effects');
+    this.playSound('pickup');
   }
 
   collision(): void {
-    this.noiseBurst(0.18, 0.08, 700, 'effects');
+    this.playSound('collision');
+  }
+
+  enemyDestroyed(): void {
+    this.playSound('destroyed');
+  }
+
+  private playSound(kind: SoundKind): void {
+    const now = this.context?.currentTime;
+    if (now === undefined) return;
+    for (const layer of soundLayers(kind)) {
+      const at = now + (layer.at ?? 0);
+      if (layer.type === 'sweep')
+        this.sweep(
+          layer.from,
+          layer.to,
+          layer.length,
+          layer.wave,
+          layer.volume,
+          'effects',
+          at,
+        );
+      else if (layer.type === 'noise')
+        this.noiseBurst(
+          layer.length,
+          layer.volume,
+          layer.frequency,
+          'effects',
+          at,
+          layer.filter,
+        );
+      else
+        this.tone(
+          layer.note,
+          at,
+          layer.length,
+          'triangle',
+          layer.volume,
+          'effects',
+        );
+    }
   }
 
   jingle(campaign: boolean, delay = 0): void {
@@ -415,6 +671,7 @@ export class ArcadeAudio {
     frequency: number,
     bus: Output,
     at?: number,
+    type: BiquadFilterType = 'highpass',
   ): void {
     const context = this.context;
     const gain = this.bus(bus);
@@ -424,8 +681,9 @@ export class ArcadeAudio {
     const filter = context.createBiquadFilter();
     const envelope = context.createGain();
     source.buffer = this.noise;
-    filter.type = 'highpass';
+    filter.type = type;
     filter.frequency.value = frequency;
+    filter.Q.value = type === 'bandpass' ? 0.7 : 0.5;
     envelope.gain.setValueAtTime(volume, start);
     envelope.gain.exponentialRampToValueAtTime(0.001, start + length);
     source.connect(filter).connect(envelope).connect(gain);

@@ -47,7 +47,7 @@ export interface SpaceEnemyShot {
 
 export const SPACE = {
   playerZ: 12,
-  limit: 14,
+  limit: 20,
   speed: 22,
   shotSpeed: 90,
   shotCooldown: 0.11,
@@ -74,6 +74,12 @@ export const SPACE = {
   hitInvulnerability: 0.7,
   enemyProjectilePool: 64,
 };
+
+export function spaceFormationX(x: number): number {
+  const magnitude = Math.abs(x);
+  if (magnitude <= 14) return x;
+  return Math.sign(x) * Math.min(18, 14 + (magnitude - 14) * 0.75);
+}
 
 export function spaceDifficulty(level: number) {
   const stage = Math.max(0, Math.min(4, (level - 4) / 4));
@@ -300,7 +306,7 @@ export function spacePosition(
     accuracy,
   );
   return {
-    x: point.x + variation * (0.75 + sequence * 0.1),
+    x: spaceFormationX(point.x + variation * (0.75 + sequence * 0.1)),
     z: point.z + variation * (2.4 + sequence * 0.3),
   };
 }
@@ -708,7 +714,7 @@ export class SpaceBattle {
         const previousZ = bullet.z;
         bullet.x += bullet.vx * dt;
         bullet.z -= SPACE.shotSpeed * dt;
-        if (bullet.z < -72 || Math.abs(bullet.x) > 22) bullet.active = false;
+        if (bullet.z < -72 || Math.abs(bullet.x) > 24) bullet.active = false;
         for (const enemy of this.enemies) {
           if (!bullet.active || !enemy.active) continue;
           if (

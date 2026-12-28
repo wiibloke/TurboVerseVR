@@ -70,6 +70,7 @@ touch controls are the default, and double-tap zoom is disabled without
 disabling pinch zoom. The steering-wheel Controls icon opens handedness and keyboard settings.
 The trophy icon at the top right opens the leaderboard.
 Click **RACE** to open a level selector and try any of the twenty levels.
+Level cards summarize terrain and weather; open a card for detailed course features.
 Damage, speed and fire boosts
 carry between completed campaign levels.
 Press **Escape** during a race to pause and choose Resume or Exit Race.
@@ -83,7 +84,8 @@ settings. Racing uses eight supplied tracks: First (levels 1–5), Middle
 (6–10), Nearing End (11–15), and Final (16–20), alternating each pair.
 They are stereo MP3s at 32 kHz with a 256 kbps maximum, variable bitrate
 to save space. The underground mini-game adds echo; the space mini-game adds reverb.
-Player shots, enemy bullets, guided missiles and landmines have distinct sounds.
+Player shots, enemy bullets, guided missiles, landmines, collisions and enemy
+destruction use layered, distinct sounds.
 Level completion and Game Over play a short ascending jingle; winning the final
 level adds a longer, livelier jingle and large staggered fireworks.
 The selector shows circular track previews with short track/weather notes.

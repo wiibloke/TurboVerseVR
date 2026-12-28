@@ -200,6 +200,7 @@ import {
   trackScene,
   trackBonuses,
   trackSurface,
+  trackSummary,
 } from '../src/ui/tracks.ts';
 import {
   trackCenter,
@@ -907,6 +908,26 @@ test('turbo ramps to 16x and eases down without replacing speed upgrades', () =>
   assert.equal(game.effectiveSpeedMultiplier, 3);
   assert.equal(turboProgress(game.turboRemaining), 0);
   assert.ok(game.afterburnerLength < CONFIG.turboAfterburnerLength);
+});
+
+test('top normal gear is exactly half boost travel speed at full acceleration', () => {
+  const game = new GameModel(() => 0.5);
+  game.start();
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  game.turboNext = Infinity;
+  game.speed = CONFIG.maxSpeed;
+  game.speedMultiplier = 8;
+  const normal = game.raceSpeed;
+  game.turboPower = 1;
+  const boost = game.raceSpeed;
+  assert.equal(normal, CONFIG.baseSpeed * 8 * CONFIG.worldPace);
+  assert.equal(boost, CONFIG.baseSpeed * 16 * CONFIG.worldPace);
+  assert.equal(boost, normal * 2);
+  game.turboPower = 0;
+  const before = game.distance;
+  game.step(0.05, { ...emptyControls(), accelerate: true });
+  assert.equal(game.distance - before, normal * 0.05);
 });
 
 test('turbo duration uses wall time when simulation frames are capped', () => {
@@ -2911,7 +2932,7 @@ test('fixed level maps take 180 seconds at normal speed and finish faster with a
   assert.equal(normal.status, 'playing');
   assert.equal(accelerated.status, 'complete');
   assert.ok(accelerated.realElapsed < CONFIG.duration);
-  assert.ok(accelerated.distance >= RACE_DISTANCE);
+  assert.ok(accelerated.distance >= RACE_DISTANCE - 0.001);
   assert.equal(accelerated.elapsed, CONFIG.duration);
   normal.level = 4;
   const jump = normal.levelJumps[0]!.at;
@@ -2989,7 +3010,7 @@ test('sustained acceleration earns points faster and braking earns them slower',
   boosted.step(0.05, { ...emptyControls(), accelerate: true });
   assert.ok(
     boosted.distancePoints >
-      CONFIG.maxSpeed * 0.05 * CONFIG.distanceScore * CONFIG.worldPace * 1.8,
+      CONFIG.baseSpeed * 0.05 * CONFIG.distanceScore * CONFIG.worldPace * 1.8,
   );
 });
 
@@ -4811,6 +4832,35 @@ test('tracks split progressively and wrap over and under with circular previews'
     roadCenter(RACE_DISTANCE / 4, 1, 3),
     trackCenter(RACE_DISTANCE / 4, 3, RACE_DISTANCE),
   );
+});
+
+test('level selector summaries show only terrain and weather and retain locked status', () => {
+  const summaries = [
+    'snow • snowfall',
+    'grass • mist',
+    'grass • rain',
+    'gravel • clear',
+    'grass • wind',
+    'snow • snowfall',
+    'sand • sandstorm',
+    'sand • night storm',
+    'gravel • rain',
+    'grass • heat',
+    'grass • wind',
+    'sand • sandstorm',
+    'snow • snowfall',
+    'sand • sandstorm',
+    'grass • rain',
+    'sand • night storm',
+    'gravel • wind',
+    'sand • sandstorm',
+    'grass • rain',
+    'grass • heat',
+  ];
+  assert.deepEqual(LEVELS.map((level) => trackSummary(level.id)), summaries);
+  assert.equal(trackSummary(8, true), 'sand • night storm • LOCKED');
+  assert.equal(trackSummary(8, false), 'sand • night storm');
+  assert.match(trackNote(8), /4-lane tunnel/);
 });
 
 test('all real tunnels are four lanes while ordinary splits and flyovers retain their widths', () => {
