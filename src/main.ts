@@ -989,7 +989,9 @@ if (view) {
   leaderboardButton?.addEventListener('click', openLeaderboard);
   leaderboardClose?.addEventListener('click', () => {
     if (leaderboardPanel) leaderboardPanel.hidden = true;
-    remote.active = model.status === 'playing';
+    const paused = !!pausePanel && !pausePanel.hidden;
+    remote.active = model.status === 'playing' && !paused;
+    if (paused) document.querySelector<HTMLElement>('#pause-scores')?.focus();
   });
   leaderboardAllow?.addEventListener('click', () => {
     leaderboard.allow();
@@ -1135,6 +1137,9 @@ if (view) {
   document
     .querySelector<HTMLButtonElement>('#pause-controls')
     ?.addEventListener('click', () => layout?.click());
+  document
+    .querySelector<HTMLButtonElement>('#pause-scores')
+    ?.addEventListener('click', openLeaderboard);
   home.addEventListener('click', exitRace);
   mobileExit?.addEventListener('click', handleBack);
   function handleBack(): void {
