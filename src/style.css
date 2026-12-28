@@ -1745,3 +1745,117 @@ button:focus-visible {
   width: 100%;
   margin-top: 0.5rem;
 }
+
+/* Dials and top score */
+#hud {
+  background: none;
+  pointer-events: none;
+}
+#hud button {
+  pointer-events: auto;
+}
+.hud-stats > .hud-meter,
+#shield {
+  display: none !important;
+}
+.hud-stats {
+  position: relative;
+  justify-content: center;
+}
+.hud-stats > .hud-score {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: visible;
+  border: 0;
+  background: none;
+  font-size: clamp(0.85rem, 3vw, 2.2rem);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #0b1830;
+  text-shadow:
+    0 0 3px #72eaff,
+    0 0 8px #72eaff,
+    0 0 18px #2bd4ff;
+  -webkit-text-stroke: 1.5px #aaf6ff;
+}
+.hud-stats > .hud-score b,
+#hud .hud-stats > .hud-score b {
+  margin: 0;
+  color: #0b1830;
+}
+.hud-stats > .hud-exit:not([hidden]) {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+#dials {
+  --dial: min(17vw, 7.5rem);
+  display: none;
+  position: absolute;
+  z-index: 4;
+  top: 0.4rem;
+  left: 0.3rem;
+  right: 0.3rem;
+  grid-template-columns: 1fr var(--score-gap, clamp(8.5rem, 33vw, 28rem)) 1fr;
+  align-items: start;
+  pointer-events: none;
+}
+#game[data-playing='true'] #dials,
+#viewport[data-camera='2'] #dials {
+  display: grid;
+}
+#dials .dial-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.2rem;
+}
+#dials .dial-left {
+  grid-column: 1;
+  justify-content: flex-end;
+}
+#dials .dial-right {
+  grid-column: 3;
+  justify-content: flex-start;
+}
+#dials .dial {
+  display: block;
+  height: auto;
+}
+#dials .dial-speed {
+  width: var(--dial);
+}
+#dials .dial-damage,
+#dials .dial-fire {
+  width: calc(var(--dial) * 0.86);
+}
+#viewport[data-camera='2'] #dials {
+  display: block;
+  top: auto;
+  left: 50%;
+  right: auto;
+  bottom: 0;
+  width: min(100%, 850px);
+  aspect-ratio: 800 / 240;
+  transform: translateX(-50%);
+}
+#viewport[data-camera='2'] #dials .dial-group {
+  display: contents;
+}
+#viewport[data-camera='2'] #dials .dial {
+  position: absolute;
+}
+#viewport[data-camera='2'] #dials .dial-speed {
+  width: 15.75%;
+  left: 25.2%;
+  top: 45.8%;
+}
+#viewport[data-camera='2'] #dials .dial-damage {
+  width: 13.6%;
+  left: 10.7%;
+  top: 53.2%;
+}
+#viewport[data-camera='2'] #dials .dial-fire {
+  width: 13.6%;
+  left: 60.1%;
+  top: 53.2%;
+}
