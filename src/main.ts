@@ -440,13 +440,13 @@ if (view) {
   } catch {
     model.steerAssist = DEFAULT_STEER_ASSIST;
     controlMessage.textContent =
-      'Steer assist could not be read; Medium applies for this session.';
+      'Steer assist could not be read; Low applies for this session.';
   }
   const assistDescriptions: Record<SteerAssist, string> = {
-    off: 'No automatic steering. Corners pull harder; you control every correction.',
-    low: 'Light edge correction. You handle most of the cornering.',
-    medium: 'Balanced: today’s handling with gentle edge correction.',
-    high: 'Stronger edge correction and less corner drift. Manual steering still takes priority.',
+    off: 'No automatic steering or edge correction. You control every correction.',
+    low: 'Very light edge correction. You handle most of the cornering.',
+    medium: 'Moderate edge correction with less corner drift.',
+    high: 'The previous Medium balance: gentle edge correction and reduced corner drift.',
   };
   function renderSteerAssist(): void {
     for (const [value, button] of Object.entries(assistButtons))

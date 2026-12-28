@@ -1121,7 +1121,7 @@ export function splitSchedule(level: number): SplitZone[] {
     id: index + 1,
     at: RACE_DISTANCE * fraction,
     length: RACE_DISTANCE * (0.1 + ((level + index) % 3) * 0.025),
-    lanes,
+    lanes: featureKind(level, index + 1, 'real') === 'tunnel' ? 4 : lanes,
     wrap: level >= 5,
   }));
 }

@@ -234,6 +234,7 @@ function beforeJump(model: GameModel, time: number): void {
 test('starts, scrolls and steers across the road', () => {
   const game = new GameModel(() => 0.5);
   game.start();
+  game.accelerationAssist = 'medium';
   advance(game, 0.6, { ...emptyControls(), right: true });
   assert.ok(game.distance > 8);
   assert.ok(game.playerX > 3);
@@ -244,6 +245,7 @@ test('starts, scrolls and steers across the road', () => {
 test('straights stay stable and steering counters gentle outward corner drift', () => {
   const game = new GameModel(() => 0.5);
   game.start();
+  game.accelerationAssist = 'medium';
   game.enemyTimer = Infinity;
   game.pickupNext = Infinity;
   setRaceTime(game, 18);
@@ -254,6 +256,7 @@ test('straights stay stable and steering counters gentle outward corner drift', 
   const steering = new GameModel(() => 0.5);
   for (const model of [coasting, steering]) {
     model.start();
+    model.accelerationAssist = 'medium';
     model.enemyTimer = Infinity;
     model.pickupNext = Infinity;
     setRaceTime(model, 54);
@@ -267,16 +270,22 @@ test('straights stay stable and steering counters gentle outward corner drift', 
   assert.equal(coasting.crashes, 0);
 });
 
-test('steer assist defaults to medium, scales corner drift and respects driver input', () => {
-  assert.equal(DEFAULT_STEER_ASSIST, 'medium');
-  assert.equal(readSteerAssist(undefined), 'medium');
-  assert.equal(readSteerAssist('invalid'), 'medium');
+test('steer assist defaults to low, scales corner drift and respects driver input', () => {
+  assert.equal(DEFAULT_STEER_ASSIST, 'low');
+  assert.equal(readSteerAssist(undefined), 'low');
+  assert.equal(readSteerAssist('invalid'), 'low');
   for (const value of ['off', 'low', 'medium', 'high'] as const)
     assert.equal(readSteerAssist(value), value);
   assert.ok(steerAssistDrift('off') > steerAssistDrift('low'));
   assert.ok(steerAssistDrift('low') > steerAssistDrift('medium'));
   assert.ok(steerAssistDrift('medium') > steerAssistDrift('high'));
   assert.equal(steerAssistCorrection('off', 7, 8, 0), 0);
+  assert.equal(steerAssistDrift('high'), 1);
+  assert.ok(
+    Math.abs(
+      steerAssistCorrection('high', 7, 8, 0) + 2.8 * ((7 / 8 - 0.7) / 0.3),
+    ) < 0.0001,
+  );
   assert.ok(steerAssistCorrection('low', 7, 8, 0) < 0);
   assert.ok(
     steerAssistCorrection('medium', 7, 8, 0) <
@@ -2492,6 +2501,7 @@ test('acceleration and braking respond independently', () => {
 test('spawns three different enemies and moves them toward the player', () => {
   const game = new GameModel(() => 0.5);
   game.start();
+  game.accelerationAssist = 'medium';
   advance(game, 7);
   assert.deepEqual(
     new Set(
@@ -2844,6 +2854,7 @@ test('damage reaches 100, ends gameplay, and restart resets all state', () => {
 test('finishes at 180 seconds, shows a physical line and awards distance points', () => {
   const game = new GameModel(() => 0.5);
   game.start();
+  game.accelerationAssist = 'medium';
   game.enemyTimer = 1000;
   game.pickupNext = Infinity;
   game.turboNext = Infinity;
@@ -2918,6 +2929,7 @@ test('movement is frame-rate independent and fast pickups cannot tunnel through 
   first.start();
   second.start();
   for (const game of [first, second]) {
+    game.accelerationAssist = 'medium';
     game.enemyTimer = 1000;
     game.pickupNext = Infinity;
   }
@@ -3914,12 +3926,13 @@ test('speed pickups advance through six gears from 1 to 8', () => {
   }
 });
 
-test('acceleration assist defaults to medium and high shifts gears automatically', () => {
-  assert.equal(DEFAULT_ACCELERATION_ASSIST, 'medium');
-  assert.equal(readAccelerationAssist(undefined), 'medium');
+test('acceleration assist defaults to low and high shifts gears automatically', () => {
+  assert.equal(DEFAULT_ACCELERATION_ASSIST, 'low');
+  assert.equal(readAccelerationAssist(undefined), 'low');
   assert.equal(readAccelerationAssist('off'), 'off');
   assert.equal(readAccelerationAssist('high'), 'high');
-  assert.equal(readAccelerationAssist('invalid'), 'medium');
+  assert.equal(readAccelerationAssist('invalid'), 'low');
+  assert.equal(readAccelerationAssist('medium'), 'medium');
   assert.deepEqual(accelerationAssistSettings('off'), {
     coast: 0,
     gears: false,
@@ -4555,6 +4568,7 @@ test('successful jumps land on a short surface patch and show the matching icon'
 test('world pacing is slower while steering remains responsive', () => {
   const game = new GameModel(() => 0.5);
   game.start();
+  game.accelerationAssist = 'medium';
   game.enemyTimer = Infinity;
   game.pickupNext = Infinity;
   advance(game, 1);
@@ -4785,8 +4799,8 @@ test('tracks split progressively and wrap over and under with circular previews'
   assert.equal(splitSchedule(2).length, 0);
   assert.equal(splitSchedule(3)[0]?.lanes, 4);
   assert.equal(splitSchedule(6)[0]?.lanes, 3);
-  assert.equal(splitSchedule(8)[0]?.lanes, 2);
-  assert.equal(splitSchedule(10)[0]?.lanes, 2);
+  assert.equal(splitSchedule(8)[0]?.lanes, 4);
+  assert.equal(splitSchedule(10)[0]?.lanes, 4);
   const zone = splitSchedule(10)[2]!;
   const middle = zone.at + zone.length / 2;
   assert.ok(splitProfile(middle, 10, 1).height > 0);
@@ -4797,6 +4811,29 @@ test('tracks split progressively and wrap over and under with circular previews'
     roadCenter(RACE_DISTANCE / 4, 1, 3),
     trackCenter(RACE_DISTANCE / 4, 3, RACE_DISTANCE),
   );
+});
+
+test('all real tunnels are four lanes while ordinary splits and flyovers retain their widths', () => {
+  for (const level of LEVELS) {
+    for (const zone of splitSchedule(level.id)) {
+      const tunnel = featureKind(level.id, zone.id, 'real') === 'tunnel';
+      if (tunnel) {
+        assert.equal(zone.lanes, 4, `level ${level.id} tunnel ${zone.id}`);
+        assert.equal(splitProfile(zone.at, level.id, 1, 'real').lanes, 4);
+        assert.equal(
+          splitRibbonGeometry(zone.at, level.id, 1, zone.lanes * 4).width,
+          16,
+        );
+      } else
+        assert.equal(zone.lanes, level.id <= 4 ? 4 : level.id <= 6 ? 3 : 2);
+    }
+    if (
+      splitSchedule(level.id).some(
+        (zone) => featureKind(level.id, zone.id, 'real') === 'tunnel',
+      )
+    )
+      assert.match(trackNote(level.id), /4-lane tunnel/);
+  }
 });
 
 test('split warnings only cover real approaching splits, not feature tunnels or flyovers', () => {
@@ -5158,7 +5195,7 @@ test('tunnel walls repeatedly cost eight damage while held and shield blocks the
   game.turboNext = Infinity;
   const zone = splitSchedule(8)[0]!;
   game.distance = zone.at + CONFIG.playerZ + 10;
-  game.playerX = 4;
+  game.playerX = zone.lanes * 2 - 0.5;
   game.steerAssist = 'off';
   game.step(0.05, { ...emptyControls(), right: true });
   assert.equal(game.damage, 8);
@@ -5421,6 +5458,7 @@ test('QAOP maps Q to accelerate, A to brake, O to left and P to right', () => {
 test('wrapped split exits keep the car visually in place and tunnel cameras hold before easing out', () => {
   const game = new GameModel(() => 0.5);
   game.startLevel(5);
+  game.steerAssist = 'high';
   game.enemyTimer = Infinity;
   game.pickupNext = Infinity;
   game.turboNext = Infinity;
@@ -5434,6 +5472,7 @@ test('wrapped split exits keep the car visually in place and tunnel cameras hold
       accelerate: true,
       left: game.playerX > -1.7,
     });
+    game.speedMultiplier = 1;
     const x = game.playerX + game.playerOffset;
     if (previous) largest = Math.max(largest, Math.abs(x - previous));
     previous = x;

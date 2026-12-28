@@ -34,7 +34,7 @@ is never used.
 Up accelerates through six gears (1×, 2×, 3×, 4×, 6× and 8×); down brakes.
 The car moves slightly forward as speed builds and back when braking or losing
 speed after an impact. Collisions and enemy fire drop gears according to severity.
-Acceleration assist defaults to Medium. Off requires holding accelerate; Low
+Acceleration assist defaults to Low. Off requires holding accelerate; Low
 crawls when released; Medium cruises at normal speed; High automatically
 accelerates and shifts all gears while braking remains manual.
 
@@ -101,15 +101,15 @@ opening before its first corner. The physical finish gantry and road label read
 **FINISH!**, or **CONGRATULATIONS** on the final level; the overhead sign uses
 the same canvas-rendered style as world transitions and includes confetti.
 Tracks split from level 3, narrow progressively, and wrap over/under from
-level 5; level 7 onward keeps two lanes per wrapped route. Barriers prevent leaving
+level 5; level 7 onward keeps two lanes per ordinary wrapped route. Barriers prevent leaving
 the branch and add damage on contact. Single feature roads keep the full road
 width through their approach and exit before narrowing to their own lane count.
 Wrapped upper roads stay solid when the camera is below them; higher views fade
 the overlapping surface only when it would otherwise hide the car.
-From level 8, selected split roads become a single two-lane REAL tunnel or
-SCI-FI flyover; from level 15, all three split sections can feature them.
+From level 8, selected split roads become a single four-lane REAL tunnel or
+two-lane SCI-FI flyover; from level 15, all three split sections can feature them.
 Levels 3, 7, 11, 15 and 19 also have a REAL tunnel at the first split for the
-optional Tunnel Breaker bonus (level 3 keeps its four-lane tunnel).
+optional Tunnel Breaker bonus; all these tunnels are four lanes wide.
 Tunnels have textured stone walls, raised concrete panels and ribs, and a high
 stone ceiling, occasional ceiling lights, and spaced ventilation fans; the sun
 and sky clouds are hidden inside.
@@ -289,8 +289,8 @@ instead of overlapping, so world changes stay stable across all levels.
 - Steering now eases into and out of turns; the car turns toward the road
   while retaining driver-controlled yaw. In **CONTROLS → STEER ASSIST**, choose
   **Off** (no correction and stronger corner drift), **Low** (light edge
-  recovery), **Medium** (the default, close to the original handling), or
-  **High** (stronger recovery and less corner drift). The setting is saved
+  recovery), **Medium** (moderate recovery), or
+  **High** (the previous Medium balance). **Low** is the default; Off has no automatic correction. The setting is saved
   in this browser. Assistance yields to intentional steering and does not
   choose junction branches. Opponents follow their own branch and stay
   inside road and bridge edges.

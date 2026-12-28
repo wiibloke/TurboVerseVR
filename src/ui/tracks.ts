@@ -52,7 +52,8 @@ export function trackBonuses(level: number): {
 }
 
 export function trackNote(level: number): string {
-  const split = splitSchedule(level)[0];
+  const zones = splitSchedule(level);
+  const split = zones.find((zone) => !featureWorld(level, zone.id)) ?? zones[0];
   const track = !split
     ? 'open loop'
     : `${split.lanes}-lane ${split.wrap ? 'wrap' : 'split'}`;
@@ -79,7 +80,12 @@ export function trackNote(level: number): string {
     : featureKind(level, 1, 'real')
       ? ' • tunnel/flyover'
       : '';
-  return `${track} • ${weather} • ${surface}${feature}`;
+  const tunnel = zones.some(
+    (zone) => featureKind(level, zone.id, 'real') === 'tunnel',
+  )
+    ? ' • 4-lane tunnel'
+    : '';
+  return `${track} • ${weather} • ${surface}${feature}${tunnel}`;
 }
 
 function point(level: number, world: number, offset = 0): [number, number] {
