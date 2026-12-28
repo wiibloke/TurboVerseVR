@@ -1014,7 +1014,7 @@ button:focus-visible {
   display: none;
 }
 #game[data-device='mobile'] #touch-controls {
-  --touch-lift: 4.5rem;
+  --touch-lift: 3rem;
 }
 .touch-pad,
 #touch-fire,
@@ -1883,4 +1883,8 @@ button:focus-visible {
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+#game:not([data-playing='true']) .hud-stats > .hud-score {
+  display: none;
 }
