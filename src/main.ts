@@ -75,6 +75,21 @@ import { renderRaceFlag } from './ui/flag.ts';
 import { remoteDiagram } from './ui/remotes.ts';
 import './style.css';
 
+// iOS Safari ignores user-scalable=no, so block pinch gestures and double-tap zoom explicitly.
+for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+  document.addEventListener(type, (event) => event.preventDefault());
+}
+let lastTouchEnd = 0;
+document.addEventListener(
+  'touchend',
+  (event) => {
+    const now = Date.now();
+    if (now - lastTouchEnd < 350) event.preventDefault();
+    lastTouchEnd = now;
+  },
+  { passive: false },
+);
+
 function setText(element: Element | null, text: string): void {
   if (element && element.textContent !== text) element.textContent = text;
 }
