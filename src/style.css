@@ -13,9 +13,19 @@
 * {
   box-sizing: border-box;
 }
+html,
+body,
+button,
+a,
+input,
+select {
+  touch-action: manipulation;
+}
 body {
   margin: 0;
   overflow: hidden;
+  -webkit-touch-callout: none;
+  -webkit-text-size-adjust: 100%;
 }
 main {
   width: 100%;
@@ -24,7 +34,7 @@ main {
 }
 #game {
   --logo-size: clamp(6.12rem, 19.72vw, 10.2rem);
-  --logo-top: 4.6rem;
+  --logo-top: 0.4rem;
   width: 100%;
   height: 100%;
   position: relative;
@@ -68,7 +78,7 @@ main {
 }
 @media (max-height: 600px) {
   #game {
-    --logo-top: 3.8rem;
+    --logo-top: 0.4rem;
   }
   #game-logo img {
     width: clamp(220px, 45vw, 360px);
@@ -441,7 +451,7 @@ main {
 }
 @media (max-width: 600px) {
   #game {
-    --logo-top: 5.2rem;
+    --logo-top: 0.4rem;
   }
   .hud-tools {
     gap: 0.25rem;
@@ -1796,25 +1806,24 @@ button:focus-visible {
   top: 0.4rem;
   left: 0.3rem;
   right: 0.3rem;
-  grid-template-columns: 1fr var(--score-gap, clamp(8.5rem, 36vw, 28rem)) 1fr;
-  align-items: start;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 0.2rem;
   pointer-events: none;
 }
-#game[data-playing='true'] #dials,
+#game[data-playing='true'] #dials {
+  display: flex;
+}
 #viewport[data-camera='2'] #dials {
-  display: grid;
+  display: block;
 }
 #dials .dial-group {
   display: flex;
   align-items: flex-start;
   gap: 0.2rem;
 }
-#dials .dial-left {
-  grid-column: 1;
-  justify-content: flex-end;
-}
+#dials .dial-left,
 #dials .dial-right {
-  grid-column: 3;
   justify-content: flex-end;
 }
 #dials .dial {
@@ -1827,7 +1836,24 @@ button:focus-visible {
 #dials .dial-damage,
 #dials .dial-fire {
   width: calc(var(--dial) * 0.98);
-  margin-top: 1.4rem;
+}
+@media (max-width: 600px) {
+  #dials {
+    --dial: 19vw;
+  }
+  #dials .dial-damage,
+  #dials .dial-fire {
+    width: 16vw;
+  }
+  #game[data-camera='2'] .hud-stats > .hud-score {
+    margin-left: 0;
+  }
+  #game:not([data-camera='2']) .hud-stats {
+    justify-content: flex-start;
+  }
+  #game:not([data-camera='2']) .hud-stats > .hud-score {
+    margin-left: 2rem;
+  }
 }
 #viewport[data-camera='2'] #dials {
   display: block;
