@@ -57,12 +57,12 @@
               id="mobile-exit"
               class="hud-exit"
               type="button"
-              aria-label="Pause or exit race"
-              title="Pause or exit race"
+              aria-label="Pause race"
+              title="Pause race"
               hidden
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M10 4H5v16h5m4-12 4 4-4 4m-6-4h10" />
+                <path d="M9 5v14M15 5v14" />
               </svg>
             </button>
             <span
@@ -752,12 +752,27 @@
           <div>
             <h2>PAUSED</h2>
             <p>Exit this race?</p>
-            <div class="control-options">
-              <button id="pause-resume" type="button">RESUME</button>
-              <button id="pause-exit" type="button">EXIT RACE</button>
-            </div>
-            <div class="control-options pause-controls">
-              <button id="pause-controls" type="button">CONTROL OPTIONS</button>
+            <div class="control-options pause-menu">
+              <button id="pause-resume" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M7 4.5v15l12-7.5Z" />
+                </svg>
+                RESUME
+              </button>
+              <button id="pause-controls" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M3 12h6m6 0h6M12 15v6" />
+                </svg>
+                CONTROL OPTIONS
+              </button>
+              <button id="pause-exit" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M10 4H5v16h5m4-12 4 4-4 4m-6-4h10" />
+                </svg>
+                EXIT RACE
+              </button>
             </div>
           </div>
         </section>
