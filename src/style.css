@@ -1845,14 +1845,8 @@ button:focus-visible {
   #dials .dial-fire {
     width: 16vw;
   }
-  #game[data-camera='2'] .hud-stats > .hud-score {
+  #game .hud-stats > .hud-score {
     margin-left: 0;
-  }
-  #game:not([data-camera='2']) .hud-stats {
-    justify-content: flex-start;
-  }
-  #game:not([data-camera='2']) .hud-stats > .hud-score {
-    margin-left: 2rem;
   }
 }
 #viewport[data-camera='2'] #dials {
