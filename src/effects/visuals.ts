@@ -10,6 +10,7 @@ import {
   Group,
   Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial,
   OctahedronGeometry,
   PlaneGeometry,
   RingGeometry,
@@ -110,27 +111,23 @@ export function pickupHasGoodGlow(
 }
 
 export function enemyFireArtworkScale(kind: EnemyAmmoKind): number {
-  return kind === 'bullet' ? 4.5 : kind === 'missile' ? 4.8 : 4.5;
+  return kind === 'bullet' ? 0.75 : kind === 'missile' ? 1 : 4.5;
 }
 
 export function enemyFireGlowScale(kind: EnemyAmmoKind): number {
-  return kind === 'bullet' ? 4.2 : kind === 'missile' ? 4.6 : 3.8;
+  return kind === 'bullet' ? 0.7 : kind === 'missile' ? 1.1 : 3.8;
 }
 
 export function enemyFireHeight(kind: EnemyAmmoKind): number {
-  return kind === 'mine' ? 0.95 : 1;
+  return kind === 'mine' ? 0.95 : kind === 'missile' ? 0.85 : 0.75;
 }
 
 export function enemyFireGlowHeight(kind: EnemyAmmoKind): number {
-  return kind === 'mine' ? 0.35 : 1;
+  return kind === 'mine' ? 0.35 : enemyFireHeight(kind);
 }
 
-export function enemyMissileRotation(vx: number, vz: number): number {
-  if (vx === 0 && vz === 0) return -Math.PI / 2;
-  const direction = vx !== 0 ? Math.sign(vx) : Math.sign(vz);
-  const tilt =
-    vx === 0 ? 0 : ((vz / (Math.abs(vx) + Math.abs(vz))) * Math.PI) / 6;
-  return -direction * (Math.PI / 2 + tilt);
+export function enemyProjectileHeading(vx: number, vz: number): number {
+  return vx === 0 && vz === 0 ? 0 : Math.atan2(vx, vz);
 }
 
 export function finishBannerText(level: number): string {
@@ -316,7 +313,8 @@ function pickupFallbackTexture(
   return texture;
 }
 
-function icon(kind: PickupKind | EnemyAmmoKind): CanvasTexture {
+function icon(kind: PickupKind | EnemyAmmoKind): CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 128;
@@ -358,7 +356,14 @@ export class VisualEffects {
   readonly group = new Group();
   private readonly bullets: Mesh[] = [];
   private readonly trails: Mesh[] = [];
-  private readonly enemyArtwork: Sprite[] = [];
+  private readonly enemyProjectiles: {
+    group: Group;
+    bullet: Mesh;
+    missile: Mesh;
+    fins: Mesh;
+    flame: Mesh;
+    trail: Mesh;
+  }[] = [];
   private readonly enemyMineArtwork: Sprite[] = [];
   private readonly enemyGlows: Sprite[] = [];
   private readonly pickups: {
@@ -497,6 +502,48 @@ export class VisualEffects {
     missile: new MeshBasicMaterial({ color: 0xff527b }),
     mine: new MeshBasicMaterial({ color: 0xff6b87 }),
   };
+  private readonly enemyMissileMaterial = new MeshStandardMaterial({
+    color: 0x92a6b5,
+    metalness: 0.6,
+    roughness: 0.3,
+    emissive: 0x2c1220,
+    emissiveIntensity: 0.25,
+  });
+  private readonly enemyBulletGeometry = new CapsuleGeometry(0.075, 0.42, 4, 8);
+  private readonly enemyMissileGeometry = new ConeGeometry(0.15, 0.8, 8);
+  private readonly enemyFinGeometry = new BoxGeometry(0.52, 0.08, 0.3);
+  private readonly enemyFlameGeometry = new ConeGeometry(0.11, 0.5, 8);
+  private readonly enemyTrailGeometry = new CylinderGeometry(
+    0.035,
+    0.1,
+    1.2,
+    6,
+  );
+  private readonly enemyBulletMaterial = new MeshBasicMaterial({
+    color: 0xffd27d,
+    toneMapped: false,
+  });
+  private readonly enemyFinMaterial = new MeshStandardMaterial({
+    color: 0x425668,
+    metalness: 0.65,
+    roughness: 0.35,
+  });
+  private readonly enemyFlameMaterial = new MeshBasicMaterial({
+    color: 0xffa75d,
+    transparent: true,
+    opacity: 0.8,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  private readonly enemyTrailMaterial = new MeshBasicMaterial({
+    color: 0xff6b52,
+    transparent: true,
+    opacity: 0.3,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
   private readonly enemyGlowMap = glowTexture();
   private readonly enemyGlowMaterial = new SpriteMaterial({
     color: 0xff294c,
@@ -508,6 +555,7 @@ export class VisualEffects {
     toneMapped: false,
     fog: false,
   });
+  private readonly enemyProjectileGlowMaterial = this.enemyGlowMaterial.clone();
   private readonly ringGeometry = new TorusGeometry(0.9, 0.1, 6, 20);
   private readonly haloGeometry = new TorusGeometry(1.13, 0.025, 6, 24);
   private readonly pickupGroundGeometry = new TorusGeometry(1.1, 0.055, 6, 32);
@@ -695,6 +743,7 @@ export class VisualEffects {
   private lowGraphics = false;
 
   constructor() {
+    this.enemyProjectileGlowMaterial.opacity = 0.25;
     if (typeof document !== 'undefined') {
       for (const kind of [
         'speed',
@@ -729,19 +778,39 @@ export class VisualEffects {
       this.trails.push(trail);
     }
     for (let i = 0; i < CONFIG.enemyProjectilePool; i++) {
-      const artwork = new Sprite(
-        new SpriteMaterial({
-          transparent: true,
-          alphaTest: 0.05,
-          depthWrite: false,
-          toneMapped: false,
-        }),
+      const group = new Group();
+      group.name = `enemy-projectile-${i + 1}`;
+      group.visible = false;
+      const bullet = new Mesh(
+        this.enemyBulletGeometry,
+        this.enemyBulletMaterial,
       );
-      artwork.name = `enemy-bullet-artwork-${i + 1}`;
-      artwork.renderOrder = 2;
-      artwork.visible = false;
-      this.group.add(artwork);
-      this.enemyArtwork.push(artwork);
+      bullet.name = 'enemy-projectile-bullet';
+      const missile = new Mesh(
+        this.enemyMissileGeometry,
+        this.enemyMissileMaterial,
+      );
+      missile.name = 'enemy-projectile-missile';
+      const fins = new Mesh(this.enemyFinGeometry, this.enemyFinMaterial);
+      fins.name = 'enemy-projectile-fins';
+      fins.position.y = -0.28;
+      const flame = new Mesh(this.enemyFlameGeometry, this.enemyFlameMaterial);
+      flame.name = 'enemy-projectile-flame';
+      flame.position.y = -0.65;
+      flame.rotation.z = Math.PI;
+      const trail = new Mesh(this.enemyTrailGeometry, this.enemyTrailMaterial);
+      trail.name = 'enemy-projectile-trail';
+      trail.position.y = -0.8;
+      group.add(bullet, missile, fins, flame, trail);
+      this.group.add(group);
+      this.enemyProjectiles.push({
+        group,
+        bullet,
+        missile,
+        fins,
+        flame,
+        trail,
+      });
       const mine = new Sprite(
         new SpriteMaterial({
           transparent: true,
@@ -1102,13 +1171,24 @@ export class VisualEffects {
     this.pickupAuraMaterial.dispose();
     this.pickupGlowMap.dispose();
     this.enemyGlowMaterial.dispose();
+    this.enemyProjectileGlowMaterial.dispose();
     this.enemyGlowMap.dispose();
+    this.enemyBulletGeometry.dispose();
+    this.enemyMissileGeometry.dispose();
+    this.enemyFinGeometry.dispose();
+    this.enemyFlameGeometry.dispose();
+    this.enemyTrailGeometry.dispose();
+    this.enemyBulletMaterial.dispose();
+    this.enemyMissileMaterial.dispose();
+    this.enemyFinMaterial.dispose();
+    this.enemyFlameMaterial.dispose();
+    this.enemyTrailMaterial.dispose();
     this.transitionGlow.material.dispose();
     this.breakerAuraMaterial.dispose();
     this.breakerGroundMaterial.dispose();
   }
 
-  update(model: GameModel, dt: number): void {
+  update(model: GameModel, dt: number, cameraView = 1): void {
     const center = roadCenter(
       model.distance - CONFIG.playerZ,
       model.levelConfig.bend,
@@ -1167,12 +1247,13 @@ export class VisualEffects {
       }
     }
     for (const [index, bullet] of model.enemyBullets.entries()) {
-      const artwork = this.enemyArtwork[index];
+      const projectile = this.enemyProjectiles[index];
       const mine = this.enemyMineArtwork[index];
       const url = bullet?.active
         ? enemyFireArtworkUrl(bullet.kind, model.environment)
         : undefined;
-      if (artwork) artwork.visible = !!url && bullet?.kind !== 'mine';
+      if (projectile)
+        projectile.group.visible = !!bullet?.active && bullet.kind !== 'mine';
       if (mine) mine.visible = !!url && bullet?.kind === 'mine';
       const glow = this.enemyGlows[index];
       if (glow) glow.visible = !!bullet?.active;
@@ -1193,25 +1274,42 @@ export class VisualEffects {
                 ).height,
               }
             : model.enemyShotPosition(bullet);
+        if (projectile && bullet.kind !== 'mine') {
+          const next = model.enemyShotPosition({
+            ...bullet,
+            x: bullet.x + bullet.vx * 0.1,
+            z: bullet.z + bullet.vz * 0.1,
+          });
+          const heading = enemyProjectileHeading(
+            next.x - location.x,
+            next.z - location.z,
+          );
+          projectile.group.position.set(
+            location.x,
+            enemyFireHeight(bullet.kind) + location.height,
+            location.z,
+          );
+          projectile.group.rotation.set(Math.PI / 2, heading, 0);
+          projectile.group.scale.setScalar(
+            enemyFireArtworkScale(bullet.kind) * (cameraView === 2 ? 0.8 : 1),
+          );
+          projectile.bullet.visible = bullet.kind === 'bullet';
+          projectile.missile.visible = bullet.kind === 'missile';
+          projectile.fins.visible = bullet.kind === 'missile';
+          projectile.flame.visible = bullet.kind === 'missile';
+          projectile.flame.scale.y = 0.8 + Math.sin(bullet.age * 45) * 0.2;
+          projectile.trail.visible = !this.lowGraphics;
+          projectile.trail.position.y =
+            bullet.kind === 'missile' ? -1.1 : -0.75;
+          projectile.trail.scale.y = bullet.kind === 'missile' ? 1.15 : 0.75;
+        }
         if (mine && bullet.kind === 'mine' && url) {
-          setArtwork(mine.material, url);
+          if (typeof document !== 'undefined') setArtwork(mine.material, url);
           mine.position.set(
             location.x,
             enemyFireHeight('mine') + location.height,
             location.z,
           );
-        } else if (artwork && url) {
-          setArtwork(artwork.material, url);
-          artwork.position.set(
-            location.x,
-            enemyFireHeight(bullet.kind) + location.height,
-            location.z,
-          );
-          artwork.scale.setScalar(enemyFireArtworkScale(bullet.kind));
-          artwork.material.rotation =
-            bullet.kind === 'missile'
-              ? enemyMissileRotation(bullet.vx, bullet.vz)
-              : 0;
         }
         if (mine && bullet.kind === 'mine')
           mine.scale.setScalar(enemyFireArtworkScale('mine'));
@@ -1221,7 +1319,14 @@ export class VisualEffects {
             enemyFireGlowHeight(bullet.kind) + location.height,
             location.z,
           );
-          glow.scale.setScalar(enemyFireGlowScale(bullet.kind));
+          glow.material =
+            bullet.kind === 'mine'
+              ? this.enemyGlowMaterial
+              : this.enemyProjectileGlowMaterial;
+          glow.scale.setScalar(
+            enemyFireGlowScale(bullet.kind) *
+              (cameraView === 2 && bullet.kind !== 'mine' ? 0.8 : 1),
+          );
         }
       }
     }

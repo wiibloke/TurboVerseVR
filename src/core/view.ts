@@ -1261,7 +1261,7 @@ export class GameView {
         enemy.steering * 0.15;
       alignCarHeadlights(visual);
     }
-    this.effects.update(model, dt);
+    this.effects.update(model, dt, this.cameraView);
     this.renderScene();
     this.staticRenderPending = false;
   }

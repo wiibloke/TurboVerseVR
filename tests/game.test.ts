@@ -173,7 +173,8 @@ import {
   enemyFireGlowScale,
   enemyFireHeight,
   enemyFireGlowHeight,
-  enemyMissileRotation,
+  enemyProjectileHeading,
+  VisualEffects,
   finishBannerText,
   finishBannerSvg,
   celebrationDuration,
@@ -716,14 +717,15 @@ test('supplied pickup and enemy fire icons have real and sci-fi variants', () =>
     assert.match(enemyFireArtworkUrl(kind, 'real'), /icons\/.*_Real\.png$/);
     assert.match(enemyFireArtworkUrl(kind, 'sci-fi'), /icons\/.*_SciFi\.png$/);
   }
-  assert.ok(enemyFireArtworkScale('bullet') >= 4);
-  assert.ok(enemyFireArtworkScale('missile') >= 4);
+  assert.ok(enemyFireArtworkScale('bullet') < 1);
+  assert.ok(enemyFireArtworkScale('missile') <= 1);
   assert.ok(enemyFireArtworkScale('mine') >= 4);
   assert.ok(enemyFireGlowScale('bullet') > 0);
   assert.ok(enemyFireGlowScale('missile') > 0);
   assert.ok(enemyFireGlowScale('mine') > 0);
   assert.ok(enemyFireHeight('mine') > 0.8);
-  assert.ok(enemyFireHeight('mine') < enemyFireHeight('bullet'));
+  assert.equal(enemyFireHeight('mine'), 0.95);
+  assert.ok(enemyFireHeight('bullet') < enemyFireHeight('missile'));
   assert.ok(enemyFireGlowHeight('mine') < enemyFireHeight('mine'));
 });
 
@@ -3902,18 +3904,68 @@ test('guided missiles turn gradually toward the player and stay slower than bull
   assert.ok(missile.vx < CONFIG.enemyMissileTurnRate * 0.05);
 });
 
-test('enemy missile artwork points horizontally and tilts toward lateral travel', () => {
-  const horizontal = Math.PI / 2;
-  assert.equal(enemyMissileRotation(0, 8), -horizontal);
-  assert.equal(enemyMissileRotation(0, -8), horizontal);
-  assert.equal(enemyMissileRotation(8, 0), -horizontal);
-  assert.equal(enemyMissileRotation(-8, 0), horizontal);
-  assert.ok(enemyMissileRotation(8, 8) < -horizontal);
-  assert.ok(enemyMissileRotation(8, 8) > -horizontal - Math.PI / 6);
-  assert.ok(enemyMissileRotation(-8, 8) > horizontal);
-  assert.ok(enemyMissileRotation(-8, 8) < horizontal + Math.PI / 6);
-  assert.ok(enemyMissileRotation(8, -8) > -horizontal);
-  assert.ok(enemyMissileRotation(-8, -8) < horizontal);
+test('enemy projectiles are small 3D objects that point along their travel and retain mine artwork', () => {
+  assert.equal(enemyProjectileHeading(0, 8), 0);
+  assert.equal(enemyProjectileHeading(0, -8), Math.PI);
+  assert.equal(enemyProjectileHeading(8, 0), Math.PI / 2);
+  assert.equal(enemyProjectileHeading(-8, 0), -Math.PI / 2);
+  assert.equal(enemyProjectileHeading(8, 8), Math.PI / 4);
+  assert.equal(enemyProjectileHeading(-8, -8), (-3 * Math.PI) / 4);
+  const game = new GameModel(() => 0.5);
+  game.start();
+  const bullet = game.enemyBullets[0]!;
+  bullet.active = true;
+  bullet.kind = 'bullet';
+  bullet.z = -10;
+  bullet.vz = 8;
+  const visual = new VisualEffects();
+  visual.update(game, 0);
+  const projectile = visual.group.getObjectByName('enemy-projectile-1')!;
+  assert.equal(projectile.visible, true);
+  assert.equal(
+    projectile.getObjectByName('enemy-projectile-bullet')?.visible,
+    true,
+  );
+  assert.equal(
+    projectile.getObjectByName('enemy-projectile-missile')?.visible,
+    false,
+  );
+  assert.equal(
+    projectile.getObjectByName('enemy-projectile-trail')?.visible,
+    true,
+  );
+  bullet.kind = 'missile';
+  bullet.vx = 4;
+  visual.update(game, 0, 2);
+  assert.equal(
+    projectile.getObjectByName('enemy-projectile-bullet')?.visible,
+    false,
+  );
+  assert.equal(
+    projectile.getObjectByName('enemy-projectile-missile')?.visible,
+    true,
+  );
+  assert.equal(
+    projectile.getObjectByName('enemy-projectile-fins')?.visible,
+    true,
+  );
+  assert.equal(
+    projectile.getObjectByName('enemy-projectile-flame')?.visible,
+    true,
+  );
+  assert.ok(projectile.rotation.y > 0);
+  assert.equal(projectile.scale.x, enemyFireArtworkScale('missile') * 0.8);
+  bullet.kind = 'mine';
+  visual.update(game, 0, 2);
+  assert.equal(projectile.visible, false);
+  assert.equal(
+    visual.group.getObjectByName('enemy-mine-artwork-1')?.visible,
+    true,
+  );
+  assert.equal(
+    visual.group.getObjectByName('enemy-glow-1')?.scale.x,
+    enemyFireGlowScale('mine'),
+  );
 });
 
 test('missile enemies fire early enough to be seen and reach the player', () => {

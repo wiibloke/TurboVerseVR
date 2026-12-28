@@ -154,11 +154,17 @@ instead of overlapping, so world changes stay stable across all levels.
   Each collected car awards 10 points, each complete sequence
   awards 100, and collecting all eight sequences without a miss awards 1,000
   extra. The road and surrounding scenery travel at half the previous boost speed.
+  The cavern fills the arena with rocks, stalagmites, stalactites, water pools,
+  crystals and old underground relics.
   Approaching cars fire back; three hits end the bonus and return through the
   forward hyperspeed tunnel with a spin. Later levels fire sooner and faster.
   Completing the bonus clears damage; if damage is already zero it grants a
   fire boost. Missing the pickup simply continues the race.
   The level selector marks the bonus pickup in orange and green.
+
+Enemy bullets and missiles use small 3D projectiles with trails; their size and
+glow are reduced further in the steering-wheel camera. Landmines retain their
+distinct ground-level artwork.
 
 - Every fourth level (4, 8, 12, 16 and 20) has a SCI-FI flyover launch ramp.
   The road drops quickly and bends upward into a TURBO pickup. Hit it to launch

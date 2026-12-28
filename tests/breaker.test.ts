@@ -418,6 +418,31 @@ test('collection visual has a glowing funnel, small cars and fast scenery', () =
   );
   assert.equal(ceiling.material.side, FrontSide);
   assert.equal(ceiling.position.y, CONFIG.tunnelHeight);
+  assert.equal(rocks.count, 112);
+  for (const name of [
+    'stalagmites',
+    'stalactites',
+    'pools',
+    'pool-ripples',
+    'artifacts',
+    'artifact-runes',
+  ]) {
+    const mesh = scenery.getObjectByName(`breaker-cavern-${name}`);
+    assert.ok(mesh instanceof InstancedMesh);
+    assert.ok(mesh.count >= 16);
+  }
+  const ground = scenery.getObjectByName('breaker-cavern-floor');
+  assert.ok(ground instanceof Mesh);
+  assert.ok(ground.geometry.parameters.width >= 100);
+  assert.ok(ground.geometry.parameters.height >= BREAKER.roadLength + 40);
+  const stalactites = scenery.getObjectByName('breaker-cavern-stalactites');
+  assert.ok(stalactites instanceof InstancedMesh);
+  stalactites.getMatrixAt(0, matrix);
+  assert.ok(matrix.elements[5] < 0);
+  const stalagmites = scenery.getObjectByName('breaker-cavern-stalagmites');
+  assert.ok(stalagmites instanceof InstancedMesh);
+  stalagmites.getMatrixAt(0, matrix);
+  assert.ok(matrix.elements[5] > 0);
 });
 
 test('entry and return share a continuous reveal and camera handoff', () => {

@@ -1,4 +1,5 @@
 import {
+  CircleGeometry,
   BoxGeometry,
   AdditiveBlending,
   BufferGeometry,
@@ -99,8 +100,28 @@ export class BreakerVisual {
   private readonly sceneryDummy = new Object3D();
   private readonly sceneryInstances: {
     mesh: InstancedMesh;
-    kind: 'rock' | 'crystal' | 'pipe' | 'lamp';
+    bases: number[];
   }[] = [];
+  private readonly waterMaterial = new MeshStandardMaterial({
+    color: 0x2898ab,
+    emissive: 0x0b4559,
+    emissiveIntensity: 0.55,
+    metalness: 0.65,
+    roughness: 0.18,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+    side: DoubleSide,
+    fog: false,
+  });
+  private readonly rippleMaterial = new MeshBasicMaterial({
+    color: 0x8ae8ee,
+    transparent: true,
+    opacity: 0.35,
+    depthWrite: false,
+    toneMapped: false,
+    fog: false,
+  });
   private readonly lanes = new InstancedMesh(
     new BoxGeometry(0.14, 0.05, 2.5),
     this.laneMaterial,
@@ -238,24 +259,31 @@ export class BreakerVisual {
     this.group.add(this.ceilingLights);
     this.scenery.name = 'breaker-outside-scenery';
     const ground = new Mesh(
-      new PlaneGeometry(85, BREAKER.roadLength),
-      new MeshStandardMaterial({ color: 0x142d3b, roughness: 1, fog: false }),
+      new PlaneGeometry(120, BREAKER.roadLength + 40),
+      new MeshStandardMaterial({
+        color: 0x203b49,
+        map: surfaceTexture('gravel'),
+        roughness: 1,
+        fog: false,
+      }),
     );
     ground.name = 'breaker-cavern-floor';
     ground.rotation.x = -Math.PI / 2;
-    ground.position.set(0, -0.8, BREAKER.roadCenterZ);
+    ground.position.set(0, -0.8, BREAKER.roadCenterZ + 10);
+    ground.material.map?.repeat.set(14, 24);
     this.scenery.add(ground);
     const rocks = new InstancedMesh(
       new IcosahedronGeometry(1, 0),
       new MeshStandardMaterial({
-        color: 0x34566a,
+        color: 0xffffff,
         roughness: 1,
         flatShading: true,
         fog: false,
       }),
-      32,
+      112,
     );
     rocks.name = 'breaker-cavern-rocks';
+    const rockColor = new Color();
     const crystals = new InstancedMesh(
       new ConeGeometry(0.65, 2.5, 5),
       new MeshStandardMaterial({
@@ -286,6 +314,61 @@ export class BreakerVisual {
       16,
     );
     lamps.name = 'breaker-cavern-lamps';
+    const stalagmites = new InstancedMesh(
+      new ConeGeometry(0.8, 3.5, 7),
+      new MeshStandardMaterial({
+        color: 0x7b9caa,
+        roughness: 0.8,
+        flatShading: true,
+        fog: false,
+      }),
+      48,
+    );
+    stalagmites.name = 'breaker-cavern-stalagmites';
+    const stalactites = new InstancedMesh(
+      new ConeGeometry(0.8, 3.5, 7),
+      new MeshStandardMaterial({
+        color: 0x607f91,
+        roughness: 0.85,
+        flatShading: true,
+        fog: false,
+      }),
+      48,
+    );
+    stalactites.name = 'breaker-cavern-stalactites';
+    const pools = new InstancedMesh(
+      new CircleGeometry(1, 28),
+      this.waterMaterial,
+      16,
+    );
+    pools.name = 'breaker-cavern-pools';
+    pools.userData.transparent = true;
+    pools.userData.depthWrite = false;
+    const ripples = new InstancedMesh(
+      new TorusGeometry(1, 0.025, 4, 28),
+      this.rippleMaterial,
+      32,
+    );
+    ripples.name = 'breaker-cavern-pool-ripples';
+    ripples.userData.transparent = true;
+    ripples.userData.depthWrite = false;
+    const artifacts = new InstancedMesh(
+      new BoxGeometry(1.4, 1.4, 1.4),
+      new MeshStandardMaterial({
+        color: 0x6e6b60,
+        roughness: 0.8,
+        metalness: 0.2,
+        fog: false,
+      }),
+      18,
+    );
+    artifacts.name = 'breaker-cavern-artifacts';
+    const runes = new InstancedMesh(
+      new TorusGeometry(0.5, 0.06, 5, 10),
+      new MeshBasicMaterial({ color: 0xffd27d, toneMapped: false, fog: false }),
+      18,
+    );
+    runes.name = 'breaker-cavern-artifact-runes';
     let rockIndex = 0;
     let crystalIndex = 0;
     for (const side of [-1, 1]) {
@@ -305,7 +388,11 @@ export class BreakerVisual {
             2.8,
           );
           this.sceneryDummy.updateMatrix();
-          rocks.setMatrixAt(rockIndex++, this.sceneryDummy.matrix);
+          rocks.setColorAt(
+            rockIndex,
+            rockColor.setHex(index % 2 ? 0x607d8b : 0x3b6075),
+          );
+          this.placeScenery(rocks, rockIndex++, z + (rock ? 4 : 0));
         }
         for (let crystal = 0; crystal < 3; crystal++) {
           this.sceneryDummy.position.set(
@@ -320,26 +407,134 @@ export class BreakerVisual {
           );
           this.sceneryDummy.scale.setScalar(crystal === 1 ? 1.25 : 0.7);
           this.sceneryDummy.updateMatrix();
-          crystals.setMatrixAt(crystalIndex++, this.sceneryDummy.matrix);
+          this.placeScenery(crystals, crystalIndex++, z + (crystal % 2) * 0.8);
         }
         const item = side < 0 ? index : index + 8;
         this.sceneryDummy.position.set(side * 15, 0.7, z - 4);
         this.sceneryDummy.rotation.set(Math.PI / 2, 0, side * 0.15);
         this.sceneryDummy.scale.setScalar(1);
         this.sceneryDummy.updateMatrix();
-        pipes.setMatrixAt(item, this.sceneryDummy.matrix);
+        this.placeScenery(pipes, item, z - 4);
         this.sceneryDummy.position.set(side * 14, 2, z - 4);
         this.sceneryDummy.rotation.set(0, 0, 0);
         this.sceneryDummy.updateMatrix();
-        lamps.setMatrixAt(item, this.sceneryDummy.matrix);
+        this.placeScenery(lamps, item, z - 4);
       }
     }
-    this.scenery.add(rocks, crystals, pipes, lamps);
-    this.sceneryInstances.push(
-      { mesh: rocks, kind: 'rock' },
-      { mesh: crystals, kind: 'crystal' },
-      { mesh: pipes, kind: 'pipe' },
-      { mesh: lamps, kind: 'lamp' },
+    for (const side of [-1, 1]) {
+      for (let index = 0; index < 40; index++) {
+        const z = 20 - index * 4.5;
+        const x = side * (13.5 + (index % 6) * 3.3);
+        const rock = rockIndex++;
+        this.sceneryDummy.position.set(x, -0.3 + (index % 3) * 0.15, z);
+        this.sceneryDummy.rotation.set(index * 0.7, index * 1.3, index * 0.23);
+        const size = 0.7 + (index % 4) * 0.5;
+        this.sceneryDummy.scale.set(size * 1.3, size * 0.85, size);
+        this.sceneryDummy.updateMatrix();
+        rocks.setColorAt(
+          rock,
+          rockColor.setHex(
+            [0x486475, 0x76939b, 0x355365, 0x8d9d9b][index % 4]!,
+          ),
+        );
+        this.placeScenery(rocks, rock, z);
+      }
+      for (let index = 0; index < 24; index++) {
+        const slot = (side < 0 ? 0 : 24) + index;
+        const z = 18 - index * 7;
+        const x = side * (14 + (index % 5) * 3.4);
+        this.sceneryDummy.position.set(x, 0.3 + (index % 3) * 0.3, z);
+        this.sceneryDummy.rotation.set(
+          ((index % 3) - 1) * 0.18,
+          index * 0.8,
+          side * 0.15,
+        );
+        this.sceneryDummy.scale.set(
+          0.7 + (index % 3) * 0.25,
+          0.8 + (index % 4) * 0.45,
+          0.75,
+        );
+        this.sceneryDummy.updateMatrix();
+        this.placeScenery(stalagmites, slot, z);
+        this.sceneryDummy.position.set(
+          x + side * 1.3,
+          7.8 + (index % 3) * 0.6,
+          z - 2,
+        );
+        this.sceneryDummy.rotation.set(
+          Math.PI + (index % 2) * 0.12,
+          index,
+          side * 0.1,
+        );
+        this.sceneryDummy.scale.set(
+          0.65 + (index % 2) * 0.3,
+          0.7 + (index % 4) * 0.3,
+          0.7,
+        );
+        this.sceneryDummy.updateMatrix();
+        this.placeScenery(stalactites, slot, z - 2);
+      }
+      for (let index = 0; index < 8; index++) {
+        const slot = (side < 0 ? 0 : 8) + index;
+        const z = 14 - index * 19;
+        const x = side * (16 + (index % 3) * 5);
+        this.sceneryDummy.position.set(x, -0.7, z);
+        this.sceneryDummy.rotation.set(-Math.PI / 2, 0, index * 0.3);
+        this.sceneryDummy.scale.set(
+          2.3 + (index % 3) * 0.6,
+          1.5 + (index % 2) * 0.5,
+          1,
+        );
+        this.sceneryDummy.updateMatrix();
+        this.placeScenery(pools, slot, z);
+        for (let ripple = 0; ripple < 2; ripple++) {
+          this.sceneryDummy.position.set(x, -0.65, z);
+          this.sceneryDummy.rotation.set(-Math.PI / 2, 0, index * 0.3);
+          this.sceneryDummy.scale.set(
+            1.3 + ripple * 0.7,
+            0.7 + ripple * 0.5,
+            1,
+          );
+          this.sceneryDummy.updateMatrix();
+          this.placeScenery(ripples, slot * 2 + ripple, z);
+        }
+      }
+      for (let index = 0; index < 9; index++) {
+        const slot = (side < 0 ? 0 : 9) + index;
+        const z = 7 - index * 17;
+        const x = side * (14 + (index % 3) * 6);
+        this.sceneryDummy.position.set(x, 0.05, z);
+        this.sceneryDummy.rotation.set(
+          0,
+          index * 0.6,
+          side * (index % 2 ? 0.12 : -0.08),
+        );
+        this.sceneryDummy.scale.set(
+          1 + (index % 2) * 0.4,
+          0.8 + (index % 3) * 0.25,
+          1,
+        );
+        this.sceneryDummy.updateMatrix();
+        this.placeScenery(artifacts, slot, z);
+        this.sceneryDummy.position.set(x, 1.2, z + 0.73);
+        this.sceneryDummy.rotation.set(0, index * 0.6, 0);
+        this.sceneryDummy.scale.setScalar(0.7);
+        this.sceneryDummy.updateMatrix();
+        this.placeScenery(runes, slot, z + 0.73);
+      }
+    }
+    if (rocks.instanceColor) rocks.instanceColor.needsUpdate = true;
+    this.scenery.add(
+      rocks,
+      crystals,
+      pipes,
+      lamps,
+      stalagmites,
+      stalactites,
+      pools,
+      ripples,
+      artifacts,
+      runes,
     );
     this.group.add(this.scenery);
     for (const side of [-1, 1]) {
@@ -483,6 +678,16 @@ export class BreakerVisual {
     }
   }
 
+  private placeScenery(mesh: InstancedMesh, index: number, base: number): void {
+    let instance = this.sceneryInstances.find((item) => item.mesh === mesh);
+    if (!instance) {
+      instance = { mesh, bases: [] };
+      this.sceneryInstances.push(instance);
+    }
+    instance.bases[index] = base;
+    mesh.setMatrixAt(index, this.sceneryDummy.matrix);
+  }
+
   update(
     model: TunnelBreaker,
     center: number,
@@ -531,35 +736,27 @@ export class BreakerVisual {
         (child.material instanceof MeshStandardMaterial ||
           child.material instanceof MeshBasicMaterial)
       ) {
-        child.material.opacity = reveal;
-        if (child.material.transparent !== reveal < 1)
+        const transparent = child.userData.transparent === true || reveal < 1;
+        const depthWrite = child.userData.depthWrite ?? reveal >= 1;
+        child.material.opacity =
+          (child.material === this.waterMaterial
+            ? 0.85
+            : child.material === this.rippleMaterial
+              ? 0.35
+              : 1) * reveal;
+        if (child.material.transparent !== transparent)
           child.material.needsUpdate = true;
-        child.material.transparent = reveal < 1;
-        child.material.depthWrite = reveal >= 1;
+        child.material.transparent = transparent;
+        child.material.depthWrite = depthWrite;
       }
     }
     this.floor.visible = reveal > 0;
     this.ceiling.visible = reveal > 0;
     this.scenery.visible = reveal > 0;
     this.lanes.visible = reveal > 0;
-    for (const { mesh, kind } of this.sceneryInstances) {
+    for (const { mesh, bases } of this.sceneryInstances) {
       for (let index = 0; index < mesh.count; index++) {
-        const slot =
-          kind === 'rock'
-            ? Math.floor(index / 2)
-            : kind === 'crystal'
-              ? Math.floor(index / 3)
-              : index;
-        const base =
-          10 -
-          (slot % 8) * 15 +
-          (kind === 'rock' && index % 2
-            ? 4
-            : kind === 'crystal'
-              ? ((index % 3) % 2) * 0.8
-              : kind === 'pipe' || kind === 'lamp'
-                ? -4
-                : 0);
+        const base = bases[index] ?? 0;
         mesh.getMatrixAt(index, this.sceneryDummy.matrix);
         this.sceneryDummy.matrix.elements[14] = breakerSceneryZ(
           base,
