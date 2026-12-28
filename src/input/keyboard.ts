@@ -1,5 +1,6 @@
 import { emptyControls, type Controls } from '../game/model.ts';
 import type { Layout } from '../config/game.ts';
+import { defaultBindings, type BindingAction } from './bindings.ts';
 
 export const KEYBOARD_LAYOUT_COOKIE = 'turboVerseLiteKeyboardLayout';
 
@@ -28,7 +29,11 @@ export class Keyboard {
   readonly controls = emptyControls();
   layout: Layout = 'arrows';
   enabled = true;
+  menu = false;
   onCamera: (() => void) | undefined;
+  onPause: (() => void) | undefined;
+  onSelect: (() => void) | undefined;
+  bindings: Record<BindingAction, string> | undefined;
   private readonly down = new Set<string>();
 
   constructor() {
@@ -52,9 +57,21 @@ export class Keyboard {
 
   private keydown = (event: KeyboardEvent): void => {
     if (!this.enabled) return;
-    if (event.code === 'KeyC' && !event.repeat) {
+    const bindings = this.bindings ?? defaultBindings('keyboard', this.layout);
+    const action = (Object.keys(bindings) as BindingAction[]).find(
+      (item) => bindings[item] === event.code,
+    );
+    if (this.menu && bindings.select === event.code && event.code === 'Enter')
+      return;
+    if (action === 'camera' || action === 'pause' || action === 'select') {
+      if (action === 'pause' && event.code === 'Escape') return;
+      if (action === 'select' && event.code === 'Enter') return;
       event.preventDefault();
-      this.onCamera?.();
+      if (!event.repeat) {
+        if (action === 'camera') this.onCamera?.();
+        if (action === 'pause') this.onPause?.();
+        if (action === 'select') this.onSelect?.();
+      }
       return;
     }
     if (this.isControl(event.code)) {
@@ -76,17 +93,23 @@ export class Keyboard {
   };
 
   private isControl(code: string): boolean {
-    return [...keyboardKeys(this.layout), 'Space'].includes(code);
+    const bindings = this.bindings ?? defaultBindings('keyboard', this.layout);
+    return [
+      bindings.left,
+      bindings.right,
+      bindings.accelerate,
+      bindings.brake,
+      bindings.shoot,
+    ].includes(code);
   }
 
   private sync(): void {
-    const keys = keyboardKeys(this.layout);
-    const values = keys.map((key) => this.down.has(key));
-    this.controls.left = values[0] ?? false;
-    this.controls.right = values[1] ?? false;
-    this.controls.accelerate = values[2] ?? false;
-    this.controls.brake = values[3] ?? false;
-    this.controls.shoot = this.down.has('Space');
+    const bindings = this.bindings ?? defaultBindings('keyboard', this.layout);
+    this.controls.left = this.down.has(bindings.left);
+    this.controls.right = this.down.has(bindings.right);
+    this.controls.accelerate = this.down.has(bindings.accelerate);
+    this.controls.brake = this.down.has(bindings.brake);
+    this.controls.shoot = this.down.has(bindings.shoot);
   }
 }
 

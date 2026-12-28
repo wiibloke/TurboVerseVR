@@ -1567,6 +1567,45 @@ button:focus-visible {
   font: inherit;
   font-weight: 900;
 }
+.control-actions button {
+  min-width: 3rem;
+  padding: 0.15rem 0.4rem;
+  text-align: left;
+}
+.control-actions button[data-listening='true'] {
+  outline: 2px solid #ffd27d;
+  background: #68452a;
+}
+#binding-message {
+  color: #ffd27d;
+  font-size: 0.75rem;
+}
+#binding-help {
+  font-size: 0.7rem;
+  color: #c7e7ff;
+}
+.binding-options {
+  margin: 0.2rem 0;
+}
+#gamepad-cursor {
+  position: absolute;
+  z-index: 20;
+  width: 28px;
+  height: 28px;
+  transform: translate(-3px, -2px);
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px #071326);
+}
+#gamepad-cursor[hidden] {
+  display: none;
+}
+#gamepad-cursor svg {
+  width: 100%;
+  height: 100%;
+  fill: #fff;
+  stroke: #071326;
+  stroke-width: 2;
+}
 @media (min-width: 600px) {
   #controls-panel > div {
     width: min(100%, 620px);

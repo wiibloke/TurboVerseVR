@@ -634,7 +634,9 @@
               <p>
                 Left stick: steer left and right. LB / L1 shoulder: accelerate.
                 RB / R1 shoulder: brake. A / Cross: fire. X / Square: camera.
-                D-pad: select menu items. Start / Back: pause.
+                D-pad: select menu items. Right stick: move the mouse; click R3
+                or A / Cross to select. Left stick also moves it in menus. Start
+                / Back: pause.
               </p>
               <p>
                 Meta Quest: thumbstick to steer; left trigger to accelerate;
@@ -693,14 +695,56 @@
               <p id="remote-mapping"></p>
             </div>
             <ul class="control-actions">
-              <li><kbd id="key-up">↑</kbd><span>Accelerate</span></li>
-              <li><kbd id="key-down">↓</kbd><span>Brake</span></li>
-              <li><kbd id="key-left">←</kbd><span>Steer left</span></li>
-              <li><kbd id="key-right">→</kbd><span>Steer right</span></li>
-              <li><kbd id="key-fire">SPACE</kbd><span>Fire</span></li>
-              <li><kbd id="key-camera">C</kbd><span>Camera view</span></li>
-              <li><kbd id="key-pause">ESC</kbd><span>Pause menu</span></li>
+              <li>
+                <button id="key-up" data-binding="accelerate" type="button">
+                  <kbd>↑</kbd></button
+                ><span>Accelerate</span>
+              </li>
+              <li>
+                <button id="key-down" data-binding="brake" type="button">
+                  <kbd>↓</kbd></button
+                ><span>Brake</span>
+              </li>
+              <li>
+                <button id="key-left" data-binding="left" type="button">
+                  <kbd>←</kbd></button
+                ><span>Steer left</span>
+              </li>
+              <li>
+                <button id="key-right" data-binding="right" type="button">
+                  <kbd>→</kbd></button
+                ><span>Steer right</span>
+              </li>
+              <li>
+                <button id="key-fire" data-binding="shoot" type="button">
+                  <kbd>SPACE</kbd></button
+                ><span>Fire</span>
+              </li>
+              <li>
+                <button id="key-camera" data-binding="camera" type="button">
+                  <kbd>C</kbd></button
+                ><span>Camera view</span>
+              </li>
+              <li>
+                <button id="key-pause" data-binding="pause" type="button">
+                  <kbd>ESC</kbd></button
+                ><span>Pause menu</span>
+              </li>
+              <li>
+                <button id="key-select" data-binding="select" type="button">
+                  <kbd>ENTER</kbd></button
+                ><span>Select menu item</span>
+              </li>
             </ul>
+            <p id="binding-help">
+              Click a control, then press a key, TV remote button, or controller
+              button/stick direction to change it.
+            </p>
+            <p id="binding-message" role="status" hidden></p>
+            <div class="control-options binding-options">
+              <button id="bindings-reset" type="button">RESET CONTROLS</button>
+              <button id="binding-cancel" type="button" hidden>CANCEL</button>
+            </div>
             <fieldset class="steer-settings">
               <legend>STEER ASSIST</legend>
               <div class="control-options" aria-label="Steer assist">
@@ -952,6 +996,9 @@
         <p id="status" class="sr-only" role="status">
           Initializing renderer...
         </p>
+        <div id="gamepad-cursor" aria-hidden="true" hidden>
+          <svg viewBox="0 0 24 24"><path d="M4 2v17l4-4 3 6 3-2-3-6h6Z" /></svg>
+        </div>
       </section>
     </main>
     <script type="module" src="/src/main.ts"></script>

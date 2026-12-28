@@ -1,5 +1,6 @@
 import { emptyControls } from '../game/model.ts';
 import type { RemoteMenuAction } from './remote.ts';
+import { defaultBindings, type BindingAction } from './bindings.ts';
 
 export type GamepadKind = 'xbox' | 'playstation' | 'meta-quest' | 'standard';
 
@@ -43,9 +44,21 @@ function metaHand(pad: Pad): 'left' | 'right' | undefined {
   return undefined;
 }
 
+function gamepadHeld(pad: Pad, input: string, xr: boolean): boolean {
+  if (input.startsWith('button:')) return held(pad, Number(input.slice(7)));
+  const [, axisValue, direction] = input.split(':');
+  let axis = Number(axisValue);
+  if (xr && (axis === 2 || axis === 3) && pad.axes[axis] === undefined)
+    axis -= 2;
+  const value = pad.axes[axis] ?? 0;
+  return direction === 'negative' ? value < -threshold : value > threshold;
+}
+
 export class GamepadControls {
   readonly controls = emptyControls();
   kind: GamepadKind | undefined;
+  bindings: Record<BindingAction, string> | undefined;
+  pointer = { x: 0, y: 0 };
   private previous = new Set<string>();
   private repeats = new Map<string, number>();
 
@@ -60,6 +73,25 @@ export class GamepadControls {
     const selected =
       active.find((pad) => gamepadKind(pad) !== 'standard') ?? active[0];
     this.kind = selected ? gamepadKind(selected) : undefined;
+    const selectedXR = !!selected && gamepadKind(selected) === 'meta-quest';
+    const left = selected
+      ? {
+          x:
+            (selectedXR
+              ? (selected.axes[2] ?? selected.axes[0])
+              : selected.axes[0]) ?? 0,
+          y:
+            (selectedXR
+              ? (selected.axes[3] ?? selected.axes[1])
+              : selected.axes[1]) ?? 0,
+        }
+      : { x: 0, y: 0 };
+    const right =
+      selected && !selectedXR
+        ? { x: selected.axes[2] ?? 0, y: selected.axes[3] ?? 0 }
+        : { x: 0, y: 0 };
+    this.pointer =
+      Math.abs(right.x) > 0.2 || Math.abs(right.y) > 0.2 ? right : left;
     const controls = emptyControls();
     const edges = new Set<string>();
     for (const [index, pad] of active.entries()) {
@@ -70,31 +102,48 @@ export class GamepadControls {
         (pad.mapping === 'xr-standard' ||
           /touch|quest|oculus|meta/i.test(pad.id ?? ''));
       const hand = metaHand(pad);
-      const main = xr ? 4 : 0;
-      const camera = xr ? 5 : 2;
-      const x = (xr ? (pad.axes[2] ?? pad.axes[0]) : pad.axes[0]) ?? 0;
+      const bindings =
+        this.bindings ?? defaultBindings('gamepad', undefined, undefined, kind);
       const y = (xr ? (pad.axes[3] ?? pad.axes[1]) : pad.axes[1]) ?? 0;
-      controls.left ||= x < -threshold;
-      controls.right ||= x > threshold;
-      if (Math.abs(y) > threshold) controls.vertical = y;
-      controls.accelerate ||= xr
-        ? hand !== 'right' && held(pad, 0)
-        : held(pad, 4);
-      controls.brake ||= xr ? hand === 'right' && held(pad, 0) : held(pad, 5);
-      if (xr && !hand) {
+      const active = (action: BindingAction) => {
+        const input = bindings[action];
+        if (!input) return false;
+        if (xr && input === 'button:0') {
+          if (action === 'accelerate' && hand === 'right') return false;
+          if (action === 'brake' && hand !== 'right')
+            return !hand && held(pad, 7);
+        }
+        return gamepadHeld(pad, input, xr);
+      };
+      controls.left ||= active('left');
+      controls.right ||= active('right');
+      if (
+        Math.abs(y) > threshold &&
+        bindings.left === (xr ? 'axis:2:negative' : 'axis:0:negative') &&
+        bindings.right === (xr ? 'axis:2:positive' : 'axis:0:positive')
+      )
+        controls.vertical = y;
+      controls.accelerate ||= active('accelerate');
+      controls.brake ||= active('brake');
+      if (xr && !hand && bindings.accelerate === 'button:0')
         controls.accelerate ||= held(pad, 6);
-        controls.brake ||= held(pad, 7);
-      }
-      controls.shoot ||= held(pad, main);
-      if (held(pad, main)) edges.add(`${index}:main`);
-      if (held(pad, camera)) edges.add(`${index}:camera`);
-      if (held(pad, 9)) edges.add(`${index}:start`);
-      if (held(pad, 8)) edges.add(`${index}:back`);
+      controls.shoot ||= active('shoot');
+      if (active('select')) edges.add(`${index}:select`);
+      if (
+        menu &&
+        held(pad, 11) &&
+        !Object.values(bindings).includes('button:11')
+      )
+        edges.add(`${index}:select`);
+      if (active('camera')) edges.add(`${index}:camera`);
+      if (active('pause')) edges.add(`${index}:back`);
+      if (held(pad, 8) && !Object.values(bindings).includes('button:8'))
+        edges.add(`${index}:back`);
       if (menu) {
-        if (held(pad, 12) || y < -threshold) edges.add(`${index}:up`);
-        if (held(pad, 13) || y > threshold) edges.add(`${index}:down`);
-        if (held(pad, 14) || x < -threshold) edges.add(`${index}:left`);
-        if (held(pad, 15) || x > threshold) edges.add(`${index}:right`);
+        if (held(pad, 12)) edges.add(`${index}:up`);
+        if (held(pad, 13)) edges.add(`${index}:down`);
+        if (held(pad, 14)) edges.add(`${index}:left`);
+        if (held(pad, 15)) edges.add(`${index}:right`);
       }
     }
     Object.assign(this.controls, controls);
@@ -112,8 +161,8 @@ export class GamepadControls {
       }
       if (menu && direction) this.repeats.set(key, now + 350);
       if (action === 'camera') events.push('camera');
-      else if (action === 'start' || action === 'back') events.push('back');
-      else if (menu && action === 'main') events.push('select');
+      else if (action === 'back') events.push('back');
+      else if (menu && action === 'select') events.push('select');
       else if (menu && direction) events.push(action as RemoteMenuAction);
     }
     for (const key of this.repeats.keys())

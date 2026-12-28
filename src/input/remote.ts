@@ -1,5 +1,6 @@
 import { emptyControls, type Controls } from '../game/model.ts';
 import { isEscapeKey } from './keyboard.ts';
+import { defaultBindings, type BindingAction } from './bindings.ts';
 
 export type RemoteOrientation = 'left' | 'right' | 'upright';
 export type RemoteMenuAction =
@@ -151,6 +152,8 @@ export class RemoteControls {
   enabled = false;
   active = false;
   orientation: RemoteOrientation = 'left';
+  bindings: Record<BindingAction, string> | undefined;
+  onCamera: (() => void) | undefined;
   private readonly down = new Set<string>();
   private readonly menu: (action: RemoteMenuAction) => void;
 
@@ -176,10 +179,27 @@ export class RemoteControls {
 
   private keydown = (event: KeyboardEvent): void => {
     if (!this.enabled || isEscapeKey(event)) return;
-    const key = remoteKey(event);
+    const key = remoteKey(event) || event.code || event.key;
     if (!key) return;
+    const bindings =
+      this.bindings ?? defaultBindings('remote', undefined, this.orientation);
+    const action = (Object.keys(bindings) as BindingAction[]).find(
+      (item) => bindings[item] === key,
+    );
+    if (action === 'camera' || action === 'pause' || action === 'select') {
+      event.preventDefault();
+      if (!event.repeat) {
+        if (action === 'camera') this.onCamera?.();
+        if (action === 'pause') this.menu('back');
+        if (action === 'select' && !this.active) this.menu('select');
+      }
+      if (action === 'select' && this.active) {
+        this.down.add(key);
+        this.sync();
+      }
+      return;
+    }
     if (this.active) {
-      const action = remoteAction(key, this.orientation);
       if (!action && key !== 'Back') return;
       event.preventDefault();
       if (key === 'Back') {
@@ -209,9 +229,14 @@ export class RemoteControls {
 
   private keyup = (event: KeyboardEvent): void => {
     if (!this.enabled || isEscapeKey(event)) return;
-    const key = remoteKey(event);
+    const key = remoteKey(event) || event.code || event.key;
     if (!key) return;
-    if (this.active && (remoteAction(key, this.orientation) || key === 'Back'))
+    const bindings =
+      this.bindings ?? defaultBindings('remote', undefined, this.orientation);
+    if (
+      this.active &&
+      (Object.values(bindings).includes(key) || key === 'Back')
+    )
       event.preventDefault();
     this.down.delete(key);
     this.sync();
@@ -222,13 +247,21 @@ export class RemoteControls {
   };
 
   private sync(): void {
+    const bindings =
+      this.bindings ?? defaultBindings('remote', undefined, this.orientation);
     const actions = new Set(
-      [...this.down].map((key) => remoteAction(key, this.orientation)),
+      (Object.keys(bindings) as BindingAction[]).filter((action) =>
+        this.down.has(bindings[action]),
+      ),
     );
     this.controls.left = actions.has('left');
     this.controls.right = actions.has('right');
     this.controls.accelerate = actions.has('accelerate');
     this.controls.brake = actions.has('brake');
-    this.controls.shoot = actions.has('shoot');
+    this.controls.shoot =
+      actions.has('shoot') ||
+      (actions.has('select') &&
+        this.down.has(bindings.select) &&
+        bindings.select === 'Select');
   }
 }

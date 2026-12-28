@@ -36,6 +36,7 @@ import {
   RemoteControls,
   readRemoteOrientation,
   remoteKeys,
+  remoteKey,
   remoteRangeStep,
   menuGridIndex,
   menuInitials,
@@ -54,6 +55,18 @@ import {
 } from './input/touch.ts';
 import { GameView } from './core/view.ts';
 import { GamepadControls, gamepadLabel } from './input/gamepad.ts';
+import {
+  BINDINGS_COOKIE,
+  BINDING_ACTIONS,
+  assignBinding,
+  bindingLabel,
+  effectiveBindings,
+  gamepadInputs,
+  readBindings,
+  type BindingAction,
+  type BindingMode,
+} from './input/bindings.ts';
+import { GamepadCursor } from './input/gamepad-cursor.ts';
 import { fullscreenLabel, toggleFullscreen } from './ui/fullscreen.ts';
 import {
   CAMERA_COOKIE,
@@ -158,6 +171,15 @@ const keyRight = document.querySelector('#key-right');
 const keyFire = document.querySelector('#key-fire');
 const keyCamera = document.querySelector('#key-camera');
 const keyPause = document.querySelector('#key-pause');
+const keySelect = document.querySelector('#key-select');
+const bindingMessage = document.querySelector<HTMLElement>('#binding-message');
+const bindingHelp = document.querySelector<HTMLElement>('#binding-help');
+const bindingCancel =
+  document.querySelector<HTMLButtonElement>('#binding-cancel');
+const bindingsReset =
+  document.querySelector<HTMLButtonElement>('#bindings-reset');
+const gamepadCursorElement =
+  document.querySelector<HTMLElement>('#gamepad-cursor');
 const touchCamera = document.querySelector<HTMLButtonElement>('#touch-camera');
 const introAudio = document.querySelector<HTMLButtonElement>('#intro-audio');
 const assistButtons = {
@@ -516,6 +538,155 @@ if (view) {
   const touch = new TouchControls(touchPad, touchFire);
   const remote = new RemoteControls(remoteMenu);
   const gamepad = new GamepadControls();
+  const cursor =
+    game && gamepadCursorElement
+      ? new GamepadCursor(game, gamepadCursorElement)
+      : undefined;
+  const bindingsCookie = browserCookieStore(BINDINGS_COOKIE);
+  let savedBindings = readBindings();
+  try {
+    savedBindings = readBindings(bindingsCookie.read());
+  } catch {
+    controlMessage.textContent =
+      'Control bindings could not be read; defaults apply for this session.';
+  }
+  let binding:
+    | { mode: BindingMode; action: BindingAction; blocked: Set<string> }
+    | undefined;
+  let bindingFeedback = '';
+  let lastGamepadKind = gamepad.kind;
+  function applyBindings(): void {
+    keyboard.bindings = effectiveBindings(
+      'keyboard',
+      savedBindings,
+      keyboard.layout,
+    );
+    remote.bindings = effectiveBindings(
+      'remote',
+      savedBindings,
+      undefined,
+      remoteOrientation,
+    );
+    gamepad.bindings = effectiveBindings(
+      'gamepad',
+      savedBindings,
+      undefined,
+      undefined,
+      gamepad.kind,
+    );
+  }
+  function bindingText(element: Element | null, text: string): void {
+    setText(element?.querySelector('kbd') ?? element, text);
+  }
+  function renderBindings(): void {
+    const mode = controlMode === 'touch' ? undefined : controlMode;
+    const values = mode
+      ? effectiveBindings(
+          mode,
+          savedBindings,
+          keyboard.layout,
+          remoteOrientation,
+          gamepad.kind,
+        )
+      : undefined;
+    for (const action of BINDING_ACTIONS) {
+      const element = controlsPanel?.querySelector<HTMLButtonElement>(
+        `[data-binding="${action}"]`,
+      );
+      if (!element) continue;
+      element.disabled = !mode;
+      element.dataset.listening = String(binding?.action === action);
+      if (values) {
+        const label = bindingLabel(mode!, values[action], gamepad.kind);
+        bindingText(element, label);
+        element.setAttribute(
+          'aria-label',
+          `Change ${action === 'shoot' ? 'fire' : action} control: ${label}`,
+        );
+      }
+    }
+    if (bindingMessage) {
+      bindingMessage.hidden = !binding && !bindingFeedback;
+      bindingMessage.textContent = binding
+        ? `Press the desired ${binding.mode === 'gamepad' ? 'button or stick direction' : 'key'} for ${binding.action === 'shoot' ? 'fire' : binding.action}. Escape cancels.`
+        : bindingFeedback;
+    }
+    if (bindingCancel) bindingCancel.hidden = !binding;
+    if (bindingsReset) bindingsReset.hidden = !mode;
+    if (bindingHelp) bindingHelp.hidden = !mode;
+  }
+  function cancelBinding(): void {
+    if (!binding) return;
+    binding = undefined;
+    bindingFeedback = 'Control change cancelled.';
+    renderBindings();
+  }
+  function beginBinding(action: BindingAction): void {
+    if (controlMode === 'touch') return;
+    binding = {
+      mode: controlMode,
+      action,
+      blocked:
+        controlMode === 'gamepad'
+          ? gamepadInputs(navigator.getGamepads?.() ?? [])
+          : new Set(),
+    };
+    bindingFeedback = '';
+    keyboard.clear();
+    remote.clear();
+    renderBindings();
+  }
+  function captureBinding(input: string): void {
+    if (!binding) return;
+    const { mode, action } = binding;
+    const defaults = effectiveBindings(
+      mode,
+      { keyboard: {}, remote: {}, gamepad: {} },
+      keyboard.layout,
+      remoteOrientation,
+      gamepad.kind,
+    );
+    savedBindings = assignBinding(savedBindings, mode, action, input, defaults);
+    saveSetting(bindingsCookie, JSON.stringify(savedBindings));
+    binding = undefined;
+    bindingFeedback = `${action === 'shoot' ? 'Fire' : action[0]!.toUpperCase() + action.slice(1)} set to ${bindingLabel(mode, input, gamepad.kind)}.`;
+    applyBindings();
+    renderBindings();
+  }
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (!binding || binding.mode === 'gamepad') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.repeat) return;
+      if (isEscapeKey(event)) {
+        cancelBinding();
+        return;
+      }
+      const input =
+        binding.mode === 'remote'
+          ? remoteKey(event) || event.code || event.key
+          : event.code || event.key;
+      if (input) captureBinding(input);
+    },
+    true,
+  );
+  for (const action of BINDING_ACTIONS) {
+    controlsPanel
+      .querySelector(`[data-binding="${action}"]`)
+      ?.addEventListener('click', () => beginBinding(action));
+  }
+  bindingCancel?.addEventListener('click', cancelBinding);
+  bindingsReset?.addEventListener('click', () => {
+    if (controlMode === 'touch') return;
+    savedBindings = { ...savedBindings, [controlMode]: {} };
+    saveSetting(bindingsCookie, JSON.stringify(savedBindings));
+    binding = undefined;
+    bindingFeedback = 'Default controls restored.';
+    applyBindings();
+    renderBindings();
+  });
   const controlCookies = browserCookieStore(CONTROL_COOKIE);
   const modeCookies = browserCookieStore(CONTROL_MODE_COOKIE);
   const orientationCookies = browserCookieStore(REMOTE_ORIENTATION_COOKIE);
@@ -533,6 +704,18 @@ if (view) {
   keyboard.enabled = controlMode === 'keyboard';
   remote.enabled = controlMode === 'remote';
   remote.orientation = remoteOrientation;
+  keyboard.onPause = () => handleBack();
+  keyboard.onSelect = () => {
+    if (
+      model.status === 'ready' ||
+      model.status === 'complete' ||
+      model.showGameOver ||
+      panelOpen()
+    )
+      remoteMenu('select');
+  };
+  remote.onCamera = () => cycleCamera();
+  applyBindings();
   const progressCookies = browserCookieStore(PROGRESS_COOKIE);
   let unlockedLevel = 1;
   let allowAllLevels = false;
@@ -630,6 +813,7 @@ if (view) {
       'Cookie access is unavailable; controls still work for this session.';
   }
   function renderControls(): void {
+    applyBindings();
     if (touchPanel) touchPanel.dataset.hand = handedness;
     if (touchPanel) touchPanel.dataset.mode = controlMode;
     modeKeyboard?.setAttribute(
@@ -711,12 +895,13 @@ if (view) {
           : controlMode === 'touch' || keyboard.layout === 'arrows'
             ? ['↑', '↓', '←', '→']
             : [qaop[2] ?? '', qaop[3] ?? '', qaop[0] ?? '', qaop[1] ?? ''];
-    if (keyUp) keyUp.textContent = keys[0] ?? '';
-    if (keyDown) keyDown.textContent = keys[1] ?? '';
-    if (keyLeft) keyLeft.textContent = keys[2] ?? '';
-    if (keyRight) keyRight.textContent = keys[3] ?? '';
+    bindingText(keyUp, keys[0] ?? '');
+    bindingText(keyDown, keys[1] ?? '');
+    bindingText(keyLeft, keys[2] ?? '');
+    bindingText(keyRight, keys[3] ?? '');
     if (keyCamera)
-      keyCamera.textContent =
+      bindingText(
+        keyCamera,
         controlMode === 'gamepad'
           ? gamepad.kind === 'playstation'
             ? 'SQUARE'
@@ -727,9 +912,11 @@ if (view) {
             ? 'BUTTON'
             : controlMode === 'remote'
               ? '—'
-              : 'C';
+              : 'C',
+      );
     if (keyFire)
-      keyFire.textContent =
+      bindingText(
+        keyFire,
         controlMode === 'gamepad'
           ? gamepad.kind === 'playstation'
             ? 'CROSS'
@@ -740,14 +927,28 @@ if (view) {
             ? 'FIRE'
             : controlMode === 'remote'
               ? 'PLAY/PAUSE'
-              : 'SPACE';
+              : 'SPACE',
+      );
     if (keyPause)
-      keyPause.textContent =
+      bindingText(
+        keyPause,
         controlMode === 'gamepad'
           ? 'START / BACK'
           : controlMode === 'remote'
             ? 'BACK'
-            : 'ESC';
+            : 'ESC',
+      );
+    if (keySelect)
+      bindingText(
+        keySelect,
+        controlMode === 'gamepad'
+          ? 'A / CROSS'
+          : controlMode === 'remote'
+            ? 'SELECT'
+            : controlMode === 'touch'
+              ? 'TAP'
+              : 'ENTER',
+      );
     if (status && model.status === 'ready')
       status.textContent =
         controlMode === 'touch'
@@ -767,8 +968,10 @@ if (view) {
       'aria-pressed',
       String(keyboard.layout === 'qaop'),
     );
+    renderBindings();
   }
   function setMode(value: ControlMode): void {
+    cancelBinding();
     controlMode = value;
     keyboard.clear();
     touch.clear();
@@ -1391,6 +1594,13 @@ if (view) {
     const focused = document.activeElement;
     const index = visible.findIndex((item) => item === focused);
     if (action === 'select') {
+      if (cursor?.active && cursor.hovered) {
+        const target = cursor.hovered;
+        cursor.hide();
+        target.focus();
+        target.click();
+        return;
+      }
       if (focused === leaderboardInitials && index >= 0) {
         const next = visible[index + 1];
         if (next) {
@@ -1553,6 +1763,7 @@ if (view) {
   });
   function closeControls(): void {
     if (!controlsPanel || controlsPanel.hidden) return;
+    cancelBinding();
     if (audioChanged) saveAudio();
     controlsPanel.hidden = true;
     const paused = !!pausePanel && !pausePanel.hidden;
@@ -1608,17 +1819,39 @@ if (view) {
       model.status === 'complete' ||
       model.showGameOver ||
       !!panelOpen();
-    const gamepadEvents = gamepad.poll(pads, menu);
+    keyboard.menu = menu;
+    const wasBinding = !!binding;
+    if (binding?.mode === 'gamepad') {
+      const inputs = gamepadInputs(pads);
+      for (const input of binding.blocked)
+        if (!inputs.has(input)) binding.blocked.delete(input);
+      const input = [...inputs].find((item) => !binding!.blocked.has(item));
+      if (input) captureBinding(input);
+    }
+    const gamepadEvents = gamepad.poll(pads, menu && !binding);
+    if (gamepad.kind !== lastGamepadKind) {
+      lastGamepadKind = gamepad.kind;
+      applyBindings();
+      renderBindings();
+    }
     if (gamepadStatus && gamepadOptions && !gamepadOptions.hidden)
       gamepadStatus.textContent = gamepad.kind
         ? `${gamepadLabel(gamepad.kind)} connected`
         : 'Connect a controller and press any button.';
-    for (const event of gamepadEvents) {
-      if (event === 'camera') cycleCamera();
-      else if (event === 'back' && model.status === 'playing' && !panelOpen())
-        handleBack();
-      else if (menu) remoteMenu(event);
+    if (!binding && !wasBinding) {
+      for (const event of gamepadEvents) {
+        if (event === 'camera') cycleCamera();
+        else if (event === 'back' && model.status === 'playing' && !panelOpen())
+          handleBack();
+        else if (menu) {
+          if (['up', 'down', 'left', 'right'].includes(event)) cursor?.hide();
+          remoteMenu(event);
+        }
+      }
     }
+    if (menu && gamepad.kind && !binding)
+      cursor?.update(gamepad.pointer.x, gamepad.pointer.y, dt);
+    else cursor?.hide();
     if (padActive && !gamepadWasActive) {
       if (demoActive) userActivity();
       else lastInput = now;

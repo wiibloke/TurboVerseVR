@@ -46,6 +46,10 @@ brakes, A/Cross fires, X/Square changes camera, and Start/Back pauses. Meta Ques
 touch controllers use the thumbstick to steer, left trigger to accelerate, right trigger to brake,
 A/X to fire and B/Y to change camera. The D-pad navigates menus, including level selection and results; A/Cross selects. Escape or Pause opens the menu; its
 Window/Full Screen button toggles browser fullscreen directly.
+In menus, the right stick moves an on-screen mouse pointer; press R3 or A/Cross
+to click. The left stick also moves the pointer in menus. Open Controls and click
+an action, then press a keyboard key, TV remote key, or controller button/stick
+direction to rebind it. Bindings are saved in this browser; Reset Controls restores defaults.
 Controls, keyboard layout, camera preference, graphics, audio volumes and
 steering assistance are remembered in browser cookies.
 
