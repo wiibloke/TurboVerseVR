@@ -35,6 +35,7 @@ main {
 #game {
   --logo-size: clamp(6.12rem, 19.72vw, 10.2rem);
   --logo-top: 0.4rem;
+  --mini-status-top: calc(1rem + min(14.5vw, 7.5rem));
   width: 100%;
   height: 100%;
   position: relative;
@@ -375,7 +376,7 @@ main {
   content: attr(data-space-status);
   position: absolute;
   z-index: 3;
-  top: 5.3rem;
+  top: var(--mini-status-top);
   left: 50%;
   transform: translateX(-50%);
   color: #a9faff;
@@ -392,7 +393,7 @@ main {
   content: attr(data-breaker-status);
   position: absolute;
   z-index: 3;
-  top: 5.3rem;
+  top: var(--mini-status-top);
   left: 50%;
   transform: translateX(-50%);
   color: #fff0a1;
@@ -452,6 +453,7 @@ main {
 @media (max-width: 600px) {
   #game {
     --logo-top: 0.4rem;
+    --mini-status-top: calc(1rem + 19vw);
   }
   .hud-tools {
     gap: 0.25rem;
@@ -1800,6 +1802,7 @@ button:focus-visible {
 }
 #dials {
   --dial: min(14.5vw, 7.5rem);
+  --damage-dial: calc(var(--dial) * 0.98);
   display: none;
   position: absolute;
   z-index: 4;
@@ -1835,15 +1838,12 @@ button:focus-visible {
 }
 #dials .dial-damage,
 #dials .dial-fire {
-  width: calc(var(--dial) * 0.98);
+  width: var(--damage-dial);
 }
 @media (max-width: 600px) {
   #dials {
     --dial: 19vw;
-  }
-  #dials .dial-damage,
-  #dials .dial-fire {
-    width: 16vw;
+    --damage-dial: 16vw;
   }
   #game .hud-stats > .hud-score {
     margin-left: 0;
@@ -1909,10 +1909,7 @@ button:focus-visible {
   display: none;
 }
 
-/* Chase-view dials: speed beside the centred score, damage under the pause button, fire top right */
-#viewport:not([data-camera='2']) #dials {
-  --score-half: clamp(3.6rem, 13vw, 8rem);
-}
+/* Chase-view dials: speed beside damage under the pause button, fire top right */
 #viewport:not([data-camera='2']) #dials .dial-group {
   display: contents;
 }
@@ -1921,7 +1918,7 @@ button:focus-visible {
 }
 #viewport:not([data-camera='2']) #dials .dial-speed {
   top: 0;
-  right: calc(50% + var(--score-half));
+  left: calc(var(--damage-dial) + 0.4rem);
 }
 #viewport:not([data-camera='2']) #dials .dial-damage {
   top: 2.4rem;

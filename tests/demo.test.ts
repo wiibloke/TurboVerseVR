@@ -15,6 +15,7 @@ import {
   cameraRearBlend,
   cameraTransitionBlend,
   cameraViews,
+  availableCameraView,
   cameraViewLabel,
   cameraTopDownFraming,
   cameraWheelFraming,
@@ -67,6 +68,11 @@ test('camera modes cycle from rear views directly to the steering wheel', () => 
   assert.ok(player.y < -0.5);
   assert.ok(rear.y > -1);
   assert.deepEqual(cameraViews(true), [1, 2]);
+  assert.equal(availableCameraView(3), 1);
+  assert.equal(availableCameraView(0, true), 1);
+  assert.equal(availableCameraView(2, true), 2);
+  assert.equal(nextCameraView(3), 2);
+  assert.equal(cameraViewLabel(3), 'Camera view 2 of 3: CLOSE BEHIND');
   assert.equal(nextCameraView(1, true), 2);
   assert.equal(nextCameraView(2, true), 1);
   assert.equal(cameraViewLabel(1, true), 'Camera view 1 of 2: CLOSE BEHIND');
@@ -76,6 +82,15 @@ test('camera modes cycle from rear views directly to the steering wheel', () => 
     1,
   );
   assert.ok(cameraViews(true).includes(randomDemoCamera(() => 0.99, 2, true)));
+  for (const low of [false, true]) {
+    for (const previous of [0, 1, 2, 3] as const) {
+      for (const random of [0, 0.3, 0.6, 0.99]) {
+        const selected = randomDemoCamera(() => random, previous, low);
+        assert.ok(cameraViews(low).includes(selected));
+        assert.notEqual(selected, availableCameraView(previous, low));
+      }
+    }
+  }
   assert.ok(cameraTransitionBlend(0.25) > 0 && cameraTransitionBlend(0.25) < 1);
 });
 

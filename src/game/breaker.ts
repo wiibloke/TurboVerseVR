@@ -85,6 +85,14 @@ export function breakerTravelMotion(progress: number): number {
   return t * t * (3 - 2 * t);
 }
 
+export function breakerChaseFraming(height: number) {
+  return {
+    y: height + CONFIG.tunnelCameraHeight,
+    z: CONFIG.tunnelCameraDistance,
+    lookY: height + 1,
+  };
+}
+
 export function breakerTransition(
   direction: 'entry' | 'return' | undefined,
   progress: number,

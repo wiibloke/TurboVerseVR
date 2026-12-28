@@ -2,7 +2,11 @@ import { CONFIG, LEVELS, cycloneX } from '../config/game.ts';
 import { emptyControls, type Controls, type GameModel } from './model.ts';
 import { SPACE } from './space.ts';
 import { BREAKER } from './breaker.ts';
-import { cameraViews, type CameraView } from '../core/camera.ts';
+import {
+  availableCameraView,
+  cameraViews,
+  type CameraView,
+} from '../core/camera.ts';
 
 export const DEMO_IDLE_SECONDS = 30;
 
@@ -35,11 +39,13 @@ export function randomDemoLevel(random: () => number, previous = 0): number {
 
 export function randomDemoCamera(
   random: () => number,
-  previous: CameraView,
+  previous: number,
   low = false,
 ): CameraView {
   const available = cameraViews(low);
-  const options = available.filter((view) => view !== previous);
+  const options = available.filter(
+    (view) => view !== availableCameraView(previous, low),
+  );
   const choices = options.length ? options : available;
   return (
     choices[

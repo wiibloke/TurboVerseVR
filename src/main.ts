@@ -861,8 +861,6 @@ if (view) {
       if (event.cancelable) event.preventDefault();
       event.stopImmediatePropagation();
     } else event?.stopImmediatePropagation();
-    demoActive = false;
-    model.demo = false;
     exitRace();
   }
 
@@ -884,9 +882,9 @@ if (view) {
   function startDemo(
     level = randomDemoLevel(Math.random, lastDemoLevel),
   ): void {
+    if (!demoActive) demoCameraBefore = gameView.cameraView;
     demoActive = true;
     lastDemoLevel = level;
-    demoCameraBefore = gameView.cameraView;
     lastDemoCamera = randomDemoCamera(
       Math.random,
       lastDemoCamera ?? gameView.cameraView,

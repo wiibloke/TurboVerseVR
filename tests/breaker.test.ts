@@ -19,6 +19,7 @@ import {
   featureKind,
   roadPoint,
   splitSchedule,
+  splitProfile,
 } from '../src/config/game.ts';
 import {
   BREAKER,
@@ -30,6 +31,7 @@ import {
   breakerPaddleHalf,
   breakerTransition,
   breakerTravelMotion,
+  breakerChaseFraming,
 } from '../src/game/breaker.ts';
 import { emptyControls, GameModel } from '../src/game/model.ts';
 import { demoControls, demoShouldShoot } from '../src/game/demo.ts';
@@ -446,6 +448,25 @@ test('entry and return share a continuous reveal and camera handoff', () => {
   game.breakerTravelTime = BREAKER.travelDuration;
   assert.equal(game.breakerTravelDistance, BREAKER.travelDistance * 2);
   assert.equal(roadScrollDistance(800, 800, 560, 0.5), 800.5);
+});
+
+test('hyperspeed always uses a clear chase camera above the visible road', () => {
+  for (const level of [3, 7, 11, 15, 19]) {
+    const game = new GameModel(() => 0.5);
+    game.startLevel(level);
+    const pickup = breakerPickupAt(level)!;
+    game.distance = pickup + CONFIG.playerZ;
+    for (const progress of [0, 0.25, 0.5, 0.75, 1]) {
+      game.breakerTravel = 'entry';
+      game.breakerTravelTime = progress * BREAKER.entryDuration;
+      const world = pickup + game.breakerTravelDistance;
+      const height = splitProfile(world, level, 1, 'real').height;
+      const framing = breakerChaseFraming(height);
+      assert.ok(framing.y - height >= CONFIG.tunnelCameraHeight);
+      assert.ok(framing.z > CONFIG.playerZ + 5);
+      assert.ok(framing.lookY > height);
+    }
+  }
 });
 
 test('bonus hazard and sequence notices do not show meaningless V icons', () => {

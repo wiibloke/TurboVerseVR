@@ -24,15 +24,20 @@ export function cameraViews(low = false): readonly CameraView[] {
   return low ? [1, 2] : [0, 1, 2];
 }
 
-export function nextCameraView(view: CameraView, low = false): CameraView {
+export function availableCameraView(view: number, low = false): CameraView {
+  return cameraViews(low).find((available) => available === view) ?? 1;
+}
+
+export function nextCameraView(view: number, low = false): CameraView {
   const views = cameraViews(low);
-  const index = views.indexOf(view);
+  const index = views.indexOf(availableCameraView(view, low));
   return views[(index + 1) % views.length] ?? views[0]!;
 }
 
-export function cameraViewLabel(view: CameraView, low = false): string {
+export function cameraViewLabel(view: number, low = false): string {
   const views = cameraViews(low);
-  return `Camera view ${Math.max(0, views.indexOf(view)) + 1} of ${views.length}: ${CAMERA_VIEWS[view]}`;
+  const available = availableCameraView(view, low);
+  return `Camera view ${views.indexOf(available) + 1} of ${views.length}: ${CAMERA_VIEWS[available]}`;
 }
 
 export function cameraRearBlend(view: CameraView): number {

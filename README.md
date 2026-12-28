@@ -20,7 +20,8 @@ autopilot demo mode. It drives, fires only at aligned enemies and enters availab
 space bonus zones without failing. Any key, mouse input, touch or controller input returns to the
 main screen and ends the demo. Completing one level also returns to the main
 screen; after another idle interval and intro tune, a different random level
-starts with a different camera angle.
+starts with a different available camera angle; the removed front-bumper view
+is never used.
 
 | Action             | Arrows       | QAOP  |
 | ------------------ | ------------ | ----- |
@@ -104,7 +105,7 @@ are much higher, have no railings, and falling off immediately costs 35 damage
 points; the car falls outward toward the side it leaves. The camera smoothly pans down behind the car before either feature and
 returns afterward, including in demo mode; tunnel cameras stay low until they
 clear the portals, and the top-down camera keeps its distance on narrow screens
-while zooming back out. The front-bumper view keeps its normal framing
+while zooming back out. The steering-wheel view keeps its normal framing
 in tunnels. Flyover and tunnel world changes happen under their portal
 signs; signed junctions outside the feature still honor the selected route.
 The destination landscape and road are visible immediately behind each
@@ -120,6 +121,8 @@ instead of overlapping, so world changes stay stable across all levels.
   The car stays above the road surface through entry, play and return.
   The tunnel roof, lights and stone walls continue through the entry and return
   zoom; the camera stays low until it reaches the arena, then rises smoothly.
+  Hyperspeed uses a clear chase framing above the road, even from the steering
+  wheel, and hides the cockpit until it returns to normal racing.
   On exit it stays above the arena before lowering back into the clear tunnel
   while the road continues forward. Glowing crystals, rock formations and maintenance lights
   surround the underground track.
@@ -254,7 +257,7 @@ instead of overlapping, so world changes stay stable across all levels.
   and glowing road edges add detail; mobile uses adaptive resolution and shadows.
   Graphics settings include **Low** to disable shadows, antialiasing, flag
   animation and decorative effects, reduce scenery and resolution, and limit
-  cameras to close behind and front bumper. **Ultra** is for high-end desktops; Auto keeps native
+  cameras to close behind and steering wheel. **Ultra** is for high-end desktops; Auto keeps native
   desktop resolution and caps modern mobile rendering at 1.5×, with softer
   desktop shadows and 30 Hz shadow updates outside Ultra. Ultra adds
   denser trees and shrubs without changing the road or gameplay.

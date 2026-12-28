@@ -57,7 +57,7 @@ import {
 import { VisualEffects } from '../effects/visuals.ts';
 import { SpaceVisual } from '../effects/space.ts';
 import { BreakerVisual } from '../effects/breaker.ts';
-import { breakerTransition } from '../game/breaker.ts';
+import { breakerChaseFraming, breakerTransition } from '../game/breaker.ts';
 import {
   SPACE,
   spaceCameraBlend,
@@ -85,7 +85,7 @@ import {
   cameraWheelFraming,
   cameraTunnel,
   cameraTunnelExitZ,
-  cameraViews,
+  availableCameraView,
   sunPosition,
 } from './camera.ts';
 import { headlightStrength, levelLighting } from './lighting.ts';
@@ -372,7 +372,9 @@ export class GameView {
     );
   }
 
-  setCameraView(view: CameraView): CameraView {
+  setCameraView(view: number): CameraView {
+    const available = availableCameraView(view, this.lowGraphics);
+    if (available === this.cameraView) return available;
     if (!this.spaceActive) {
       this.cameraFromPosition.copy(this.camera.position);
       this.cameraFromLook
@@ -385,7 +387,7 @@ export class GameView {
       this.cameraFromFov = this.camera.fov;
       this.cameraTransitionTime = 0;
     }
-    this.cameraView = view;
+    this.cameraView = available;
     return this.cameraView;
   }
 
@@ -566,11 +568,12 @@ export class GameView {
   update(model: GameModel, dt: number): void {
     const launch = model.space.active && model.space.phase === 'launch';
     const battle = model.space.active && !launch;
-    this.viewport.dataset.camera = model.breaker.active
-      ? 'breaker'
-      : model.space.active
-        ? 'space'
-        : String(this.cameraView);
+    this.viewport.dataset.camera =
+      model.breaker.active || model.breakerTravel
+        ? 'breaker'
+        : model.space.active
+          ? 'space'
+          : String(this.cameraView);
     this.viewport.style.setProperty(
       '--wheel-angle',
       `${(model.steeringVelocity / CONFIG.steerSpeed) * 65}deg`,
@@ -819,7 +822,7 @@ export class GameView {
       model.levelConfig.bend,
       model.level,
     );
-    const track = model.track;
+    const track = travel ? visualTrack : model.track;
     const breakerWorld = model.breakerArenaWorld;
     const breakerHeight = splitProfile(
       breakerWorld,
@@ -861,7 +864,7 @@ export class GameView {
     );
     this.sun.intensity = tunnel ? 0 : this.lighting.sun;
     const mix = this.cameraMix * this.cameraMix * (3 - 2 * this.cameraMix);
-    const featureBlend = Math.max(model.featureCamera, mix);
+    const featureBlend = travel ? 1 : Math.max(model.featureCamera, mix);
     const framing = cameraFraming(width, height);
     const inTunnel = tunnelCamera.active || feature?.kind === 'tunnel';
     const featureHeight =
@@ -921,7 +924,7 @@ export class GameView {
         this.camera.fov += (baseFov - this.camera.fov) * tunnelCamera.blend;
         this.camera.updateProjectionMatrix();
       }
-    } else if (this.cameraView === 2 && !launch) {
+    } else if (this.cameraView === 2 && !launch && !travel) {
       const wheel = cameraWheelFraming();
       const world = visualDistance - CONFIG.playerZ;
       const position = roadPoint(
@@ -955,6 +958,23 @@ export class GameView {
         model.level,
         this.camera.position.z,
       );
+    if (travel) {
+      const framing = breakerChaseFraming(track.height);
+      const aheadTrack = splitProfile(
+        visualDistance - CONFIG.playerZ + 18,
+        model.level,
+        model.splitBranch,
+        model.environment,
+      );
+      this.camera.position.set(playerCenter, framing.y, framing.z);
+      this.cameraTargetLook.set(
+        ahead.x,
+        breakerChaseFraming(aheadTrack.height).lookY,
+        cameraRearLookZ(1, 1, 1),
+      );
+      this.cameraBasePosition.copy(this.camera.position);
+      this.cameraBaseLook.copy(this.cameraTargetLook);
+    }
     if (model.breaker.active || travel) {
       const scale = Math.max(1, 1.05 / this.camera.aspect);
       this.cameraTargetPosition.set(
@@ -1269,8 +1289,9 @@ export class GameView {
   setQuality(setting: QualitySetting, lowPower: boolean): void {
     this.qualitySetting = setting;
     this.lowPower = lowPower;
-    if (this.lowGraphics && !cameraViews(true).includes(this.cameraView)) {
-      this.cameraView = 1;
+    const available = availableCameraView(this.cameraView, this.lowGraphics);
+    if (available !== this.cameraView) {
+      this.cameraView = available;
       this.cameraMix = 1;
       this.cameraTransitionTime = Infinity;
     }
