@@ -14,6 +14,8 @@ import { trackDirection } from '../config/tracks.ts';
 
 export type CameraView = 0 | 1 | 2;
 
+export const CAMERA_COOKIE = 'turboVerseLiteCamera';
+
 export const CAMERA_VIEWS = [
   'TOP DOWN',
   'CLOSE BEHIND',
@@ -26,6 +28,10 @@ export function cameraViews(low = false): readonly CameraView[] {
 
 export function availableCameraView(view: number, low = false): CameraView {
   return cameraViews(low).find((available) => available === view) ?? 1;
+}
+
+export function readCameraView(value: string | undefined): CameraView {
+  return value === '0' ? 0 : value === '2' ? 2 : 1;
 }
 
 export function nextCameraView(view: number, low = false): CameraView {

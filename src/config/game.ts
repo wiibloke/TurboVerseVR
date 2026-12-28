@@ -15,13 +15,18 @@ export const CONFIG = {
   bridgeDrawDistance: 320,
   roadMarkingDrawDistance: 250,
   playerZ: 8,
+  playerDepthMin: -3,
+  playerDepthMax: 4,
+  playerDepthSpeed: 7,
   playerWidth: 1.75,
   playerLength: 3.5,
   baseSpeed: 25,
   maxSpeed: 43,
   worldPace: 0.65,
   speedStep: 0.5,
-  maxSpeedMultiplier: 5,
+  maxSpeedMultiplier: 8,
+  gearShiftTime: 1.1,
+  gearBrakeTime: 0.65,
   turboMultiplier: 16,
   turboDuration: 3,
   turboRamp: 0.16,
@@ -104,6 +109,7 @@ export const CONFIG = {
   cycloneLead: 85,
   cycloneSpin: 1.1,
   shieldDuration: 5,
+  shieldWarning: 2,
   healthRepair: 50,
   distanceScore: 3,
   accelerationScoreRate: 0.18,
@@ -125,6 +131,30 @@ export const RACE_PACE = CONFIG.baseSpeed * CONFIG.worldPace;
 export const RACE_DISTANCE = RACE_PACE * CONFIG.duration;
 const LEVEL_TIME_SCALE = CONFIG.duration / 90;
 export const SPLIT_TRANSITION = 110;
+export const SPEED_GEARS = [1, 2, 3, 4, 6, 8] as const;
+
+export function speedGear(multiplier: number): number {
+  let gear = 0;
+  for (let index = 1; index < SPEED_GEARS.length; index++)
+    if (multiplier >= SPEED_GEARS[index]!) gear = index;
+  return gear;
+}
+
+export function gearMultiplier(gear: number): number {
+  return SPEED_GEARS[Math.max(0, Math.min(SPEED_GEARS.length - 1, gear))]!;
+}
+
+export function impactGearLoss(damage: number): number {
+  return damage >= 30
+    ? 5
+    : damage >= 15
+      ? 4
+      : damage >= 8
+        ? 3
+        : damage >= 4
+          ? 2
+          : 1;
+}
 
 export type Terrain = 'grass' | 'sand' | 'gravel' | 'snow';
 export type Lighting =

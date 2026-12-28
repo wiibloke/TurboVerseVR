@@ -10,10 +10,20 @@ import { formatRaceClock, formatScore } from './game/time-bonus.ts';
 import {
   DEFAULT_STEER_ASSIST,
   STEER_ASSIST_COOKIE,
+  DEFAULT_ACCELERATION_ASSIST,
+  ACCELERATION_ASSIST_COOKIE,
+  readAccelerationAssist,
   readSteerAssist,
   type SteerAssist,
+  type AccelerationAssist,
 } from './game/assist.ts';
-import { Keyboard, isEscapeKey, keyboardKeys } from './input/keyboard.ts';
+import {
+  Keyboard,
+  KEYBOARD_LAYOUT_COOKIE,
+  isEscapeKey,
+  keyboardKeys,
+  readKeyboardLayout,
+} from './input/keyboard.ts';
 import {
   QUALITY_COOKIE,
   isLowPower,
@@ -40,7 +50,12 @@ import {
   type ControlMode,
 } from './input/touch.ts';
 import { GameView } from './core/view.ts';
-import { cameraViewLabel, type CameraView } from './core/camera.ts';
+import {
+  CAMERA_COOKIE,
+  cameraViewLabel,
+  readCameraView,
+  type CameraView,
+} from './core/camera.ts';
 import { ArcadeAudio } from './audio/arcade.ts';
 import { HomeMusic, HOME_MUSIC_URL } from './audio/home.ts';
 import {
@@ -51,7 +66,7 @@ import {
   volumeLevel,
 } from './audio/settings.ts';
 import { CONFIG, LEVELS, LEVEL_THEMES } from './config/game.ts';
-import { getHazard } from './ui/hazard.ts';
+import { getHazard, miniGameStatus } from './ui/hazard.ts';
 import {
   Leaderboard,
   browserCookieStore,
@@ -61,12 +76,12 @@ import { Notifications } from './ui/notifications.ts';
 import {
   fireProgress,
   speedometer,
+  dialAngle,
   speedProgress,
   turboProgress,
 } from './ui/meters.ts';
 import { renderTouchFire } from './ui/fire-button.ts';
 import { breakerFailureIcon, iconUrl } from './ui/icons.ts';
-import { SPACE } from './game/space.ts';
 import { BREAKER } from './game/breaker.ts';
 import { spaceShipIcon } from './ui/space-icon.ts';
 import { trackNote, trackScene } from './ui/tracks.ts';
@@ -147,6 +162,15 @@ const assistButtons = {
 };
 const steerAssistDescription = document.querySelector(
   '#steer-assist-description',
+);
+const accelerationButtons = {
+  off: document.querySelector<HTMLButtonElement>('#acceleration-off'),
+  low: document.querySelector<HTMLButtonElement>('#acceleration-low'),
+  medium: document.querySelector<HTMLButtonElement>('#acceleration-medium'),
+  high: document.querySelector<HTMLButtonElement>('#acceleration-high'),
+};
+const accelerationDescription = document.querySelector(
+  '#acceleration-assist-description',
 );
 const qualitySelect =
   document.querySelector<HTMLSelectElement>('#quality-select');
@@ -359,6 +383,18 @@ try {
 
 if (view) {
   const gameView = view;
+  const cameraCookies = browserCookieStore(CAMERA_COOKIE);
+  const keyboardCookies = browserCookieStore(KEYBOARD_LAYOUT_COOKIE);
+  function saveSetting(store: typeof cameraCookies, value: string): void {
+    try {
+      if (store.write(value)) return;
+    } catch {
+      // The visible controls message below also covers unavailable cookie storage.
+    }
+    if (controlMessage)
+      controlMessage.textContent =
+        'Setting could not be saved; it applies for this session.';
+  }
   function syncCameraButton(): void {
     if (!touchCamera) return;
     const current = gameView.cameraView;
@@ -371,6 +407,7 @@ if (view) {
     gameView.cycleCameraView();
     renderedReady = false;
     syncCameraButton();
+    if (!demoActive) saveSetting(cameraCookies, String(gameView.cameraView));
   };
   // Touch screens can drop the synthesized click, so act on pointerdown and swallow its follow-up click.
   let cameraPointerHandled = false;
@@ -424,7 +461,45 @@ if (view) {
     });
   }
   renderSteerAssist();
+  const accelerationCookies = browserCookieStore(ACCELERATION_ASSIST_COOKIE);
+  try {
+    model.accelerationAssist = readAccelerationAssist(
+      accelerationCookies.read(),
+    );
+  } catch {
+    model.accelerationAssist = DEFAULT_ACCELERATION_ASSIST;
+  }
+  const accelerationDescriptions: Record<AccelerationAssist, string> = {
+    off: 'Hold accelerate to move. No automatic cruising.',
+    low: 'The car crawls when you release accelerate; hold it to shift gears.',
+    medium: 'Normal cruising and manual gear changes with accelerate.',
+    high: 'Automatically accelerates and shifts through all gears; brake to slow down.',
+  };
+  function renderAccelerationAssist(): void {
+    for (const [value, button] of Object.entries(accelerationButtons))
+      button?.setAttribute(
+        'aria-pressed',
+        String(value === model.accelerationAssist),
+      );
+    if (accelerationDescription)
+      accelerationDescription.textContent =
+        accelerationDescriptions[model.accelerationAssist];
+  }
+  for (const [value, button] of Object.entries(accelerationButtons)) {
+    button?.addEventListener('click', () => {
+      model.accelerationAssist = readAccelerationAssist(value);
+      saveSetting(accelerationCookies, model.accelerationAssist);
+      renderAccelerationAssist();
+    });
+  }
+  renderAccelerationAssist();
   const keyboard = new Keyboard();
+  try {
+    keyboard.layout = readKeyboardLayout(keyboardCookies.read());
+  } catch {
+    controlMessage.textContent =
+      'Keyboard layout could not be read; Arrows applies for this session.';
+  }
   keyboard.onCamera = () => cycleCamera();
   const touch = new TouchControls(touchPad, touchFire);
   const remote = new RemoteControls(remoteMenu);
@@ -725,6 +800,7 @@ if (view) {
     audioChanged = true;
     audio.unlock();
     renderAudio();
+    saveAudio();
     if (channel === 'intro' && model.status === 'ready') homeMusic.enable();
   }
   function saveAudio(channel?: keyof typeof audioVolumes): void {
@@ -773,6 +849,12 @@ if (view) {
   let quality: QualitySetting = initialQuality;
   if (qualitySelect) qualitySelect.value = quality;
   gameView.setQuality(quality, lowPower);
+  try {
+    gameView.setCameraView(readCameraView(cameraCookies.read()));
+  } catch {
+    controlMessage.textContent =
+      'Camera view could not be read; Close Behind applies for this session.';
+  }
   if (game) game.dataset.quality = gameView.lowGraphics ? 'low' : quality;
   syncCameraButton();
   qualitySelect?.addEventListener('change', () => {
@@ -854,8 +936,10 @@ if (view) {
           'click',
           'gamepadconnected',
         ].includes(event.type))
-    )
+    ) {
+      audio.unlock();
       homeMusic.enable();
+    }
     if (!demoActive) return;
     if (event && event.type !== 'pointermove') {
       if (event.cancelable) event.preventDefault();
@@ -1344,11 +1428,13 @@ if (view) {
   keyboardArrows.addEventListener('click', () => {
     keyboard.layout = 'arrows';
     keyboard.clear();
+    saveSetting(keyboardCookies, keyboard.layout);
     renderControls();
   });
   keyboardQaop.addEventListener('click', () => {
     keyboard.layout = 'qaop';
     keyboard.clear();
+    saveSetting(keyboardCookies, keyboard.layout);
     renderControls();
   });
   function tick(now: number): void {
@@ -1364,15 +1450,7 @@ if (view) {
     if (padActive && (!gamepadWasActive || model.status === 'ready'))
       userActivity();
     gamepadWasActive = padActive;
-    if (
-      demoShouldStart(
-        lastInput,
-        now,
-        model.status === 'ready',
-        panelOpen(),
-        homeMusic.finished,
-      )
-    )
+    if (demoShouldStart(lastInput, now, model.status === 'ready', panelOpen()))
       startDemo();
     if (mobileExit) mobileExit.hidden = model.status !== 'playing';
     syncIntroAudio();
@@ -1476,7 +1554,7 @@ if (view) {
         key: `breaker-row:${model.breaker.clearedRows}`,
         kind: 'breaker',
         icon: '',
-        label: `SEQUENCE CLEAR • +${BREAKER.rowScore}`,
+        label: `+${BREAKER.rowScore} BONUS`,
       });
     if (model.events.includes('breaker-miss')) audio.collision();
     if (model.events.includes('breaker-release')) audio.enemyFire('bullet');
@@ -1608,7 +1686,11 @@ if (view) {
     const damageColor = damageDialColor(model.damage);
     setText(cockpitDamage, `${model.damage}%`);
     cockpitDamageArc?.setAttribute('stroke', damageColor);
-    cockpitDamageArc?.setAttribute('stroke-dasharray', `${model.damage} 100`);
+    cockpitDamageArc?.setAttribute('stroke-dasharray', '100 100');
+    viewport?.style.setProperty(
+      '--damage-angle',
+      `${dialAngle(model.damage)}deg`,
+    );
     setText(score, formatScore(model.displayedScore));
     setText(speed, `×${model.speedMultiplier}`);
     const gauge = speedometer(model.effectiveSpeedMultiplier);
@@ -1638,7 +1720,8 @@ if (view) {
     );
     setText(cockpitFire, `×${model.fireMultiplier}`);
     cockpitFireArc?.setAttribute('stroke', fireDialColor(firePct));
-    cockpitFireArc?.setAttribute('stroke-dasharray', `${firePct} 100`);
+    cockpitFireArc?.setAttribute('stroke-dasharray', '100 100');
+    viewport?.style.setProperty('--fire-angle', `${dialAngle(firePct)}deg`);
     if (fireMeter) {
       fireMeter.style.setProperty(
         '--meter',
@@ -1683,6 +1766,10 @@ if (view) {
     previousLocked = model.firePowerLocked;
     previousCollected = model.fireCollected;
     if (shield) shield.hidden = model.shield <= 0;
+    if (game)
+      game.dataset.shieldWarning = String(
+        model.shield > 0 && model.shield <= CONFIG.shieldWarning,
+      );
     setText(shieldTime, `${Math.ceil(model.shield)}s`);
     if (hazard) {
       const warning = getHazard(model);
@@ -1706,42 +1793,9 @@ if (view) {
             !!model.breakerTravel,
         );
         game.dataset.breakerActive = String(model.breaker.active);
-        if (model.breaker.active) {
-          const breaker = model.breaker;
-          const bonus =
-            breaker.bonusTime > 0
-              ? breaker.perfect
-                ? ` • +${BREAKER.rowScore} SEQUENCE • +${breaker.bonus} PERFECT`
-                : ` • +${breaker.bonus} BONUS`
-              : '';
-          game.dataset.breakerStatus = `SEQUENCE ${breaker.sequence + 1}/${BREAKER.carRows} • ${breaker.sequenceName}${bonus}`;
-        } else if (model.breakerTravel)
-          game.dataset.breakerStatus =
-            model.breakerTravel === 'entry'
-              ? 'TUNNEL BREAKER • HYPERSPEED'
-              : model.breakerOutcome === 'won'
-                ? `BONUS CLEAR${model.breaker.perfect ? ` • +${BREAKER.perfectScore} PERFECT` : ''} • HYPERSPEED RETURN`
-                : 'BONUS ENDED • RETURNING';
-        else if (model.breakerPickupAvailable)
-          game.dataset.breakerStatus = `TUNNEL BONUS • ${model.breakerPickup && model.breakerPickup.x < 0 ? 'LEFT' : 'RIGHT'} LANE • COLLECT TURBO`;
-        else game.dataset.breakerStatus = '';
-        if (model.space.active) {
-          const battle = model.space;
-          const mode =
-            battle.phase === 'launch'
-              ? 'SPACE LAUNCH • LEAVING THE TRACK'
-              : battle.phase === 'flight'
-                ? 'SPACE FLIGHT • COLLECT FIRE'
-                : battle.phase === 'return'
-                  ? battle.collision
-                    ? 'SPACE HIT • RETURNING TO THE ROAD'
-                    : 'RETURNING TO THE ROAD'
-                  : 'SPACE BATTLE';
-          game.dataset.spaceStatus =
-            battle.bonusTime > 0 ? `${mode} • +${battle.bonus} BONUS` : mode;
-          if (battle.canShoot && battle.phase === 'battle')
-            game.dataset.spaceStatus += ` • HITS ${battle.hits}/${SPACE.maxHits}`;
-        } else game.dataset.spaceStatus = '';
+        const miniGame = miniGameStatus(model);
+        game.dataset.breakerStatus = miniGame.breaker;
+        game.dataset.spaceStatus = miniGame.space;
       }
     }
     if (model.showGameOver || model.status === 'complete') {
@@ -1838,7 +1892,7 @@ if (view) {
               ? 'PLAY/PAUSE TO RACE • D-PAD TO STEER • BACK TO PAUSE'
               : 'PRESS RACE • 3 MINUTES • ARROWS / QAOP • SPACE TO FIRE'
           : model.breaker.active
-            ? `TUNNEL BREAKER • SEQUENCE ${model.breaker.sequence + 1}/${BREAKER.carRows} • STEER TO COLLECT • ${Math.ceil(model.breaker.remaining)}s`
+            ? `TUNNEL BREAKER • STEER TO COLLECT • ${Math.ceil(model.breaker.remaining)}s`
             : model.status === 'playing'
               ? `${controlMode === 'touch' ? 'JOYSTICK STEER • ↑ GAS • ↓ BRAKE • HOLD FIRE' : controlMode === 'remote' ? 'D-PAD STEER • PLAY/PAUSE FIRE • BACK PAUSE' : keyboard.layout === 'arrows' ? '← → STEER • ↑ GAS • ↓ BRAKE • SPACE FIRE' : 'O / P STEER • Q GAS • A BRAKE • SPACE FIRE'} • ${formatRaceClock(CONFIG.duration - model.realElapsed)}`
               : model.status === 'complete' && model.level < LEVELS.length

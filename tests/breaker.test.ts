@@ -32,11 +32,12 @@ import {
   breakerTransition,
   breakerTravelMotion,
   breakerChaseFraming,
+  breakerPortal,
 } from '../src/game/breaker.ts';
 import { emptyControls, GameModel } from '../src/game/model.ts';
 import { demoControls, demoShouldShoot } from '../src/game/demo.ts';
 import { spaceRamp } from '../src/game/space.ts';
-import { getHazard } from '../src/ui/hazard.ts';
+import { getHazard, miniGameStatus } from '../src/ui/hazard.ts';
 import { breakerFailureIcon, iconUrl } from '../src/ui/icons.ts';
 import {
   pickupArtwork,
@@ -430,10 +431,11 @@ test('entry and return share a continuous reveal and camera handoff', () => {
   });
   assert.deepEqual(breakerTransition('return', 0), { reveal: 1, camera: 1 });
   assert.deepEqual(breakerTransition('return', 1), { reveal: 0, camera: 0 });
-  assert.deepEqual(breakerTransition('entry', 0.6), { reveal: 0, camera: 0 });
-  assert.deepEqual(breakerTransition('entry', 0.75), { reveal: 0, camera: 0 });
+  assert.ok(breakerTransition('entry', 0.6).reveal > 0);
+  assert.equal(breakerTransition('entry', 0.75).camera, 0);
   assert.ok(breakerTransition('entry', 0.9).camera > 0);
-  assert.deepEqual(breakerTransition('return', 0.25), { reveal: 1, camera: 1 });
+  assert.ok(breakerTransition('return', 0.25).reveal < 1);
+  assert.equal(breakerTransition('return', 0.25).camera, 1);
   assert.ok(breakerTransition('return', 0.5).camera < 1);
   assert.deepEqual(breakerTransition('return', 0.75), { reveal: 0, camera: 0 });
   assert.equal(breakerTravelMotion(0.5), 0.5);
@@ -448,6 +450,29 @@ test('entry and return share a continuous reveal and camera handoff', () => {
   game.breakerTravelTime = BREAKER.travelDuration;
   assert.equal(game.breakerTravelDistance, BREAKER.travelDistance * 2);
   assert.equal(roadScrollDistance(800, 800, 560, 0.5), 800.5);
+});
+
+test('a visible morph portal sweeps through the car in both directions', () => {
+  assert.equal(breakerPortal(undefined, 0.5), undefined);
+  assert.equal(breakerPortal('entry', 0), undefined);
+  assert.equal(breakerPortal('entry', 1), undefined);
+  const entry = breakerPortal('entry', 0.3)!;
+  const exit = breakerPortal('return', 0.2)!;
+  assert.ok(entry.opacity > 0 && exit.opacity > 0);
+  assert.ok(entry.z < 0 && exit.z > 0);
+  assert.ok(breakerPortal('entry', 0.7)!.z > entry.z);
+  assert.ok(breakerPortal('return', 0.7)!.z < exit.z);
+  const game = new TunnelBreaker();
+  const visual = new BreakerVisual();
+  visual.update(game, 0, 2, 0, 0, { x: 0, y: 2, z: -20, opacity: 0.8 }, 0.3);
+  const portal = visual.group.getObjectByName('breaker-morph-portal');
+  assert.ok(portal);
+  assert.equal(visual.group.visible, true);
+  assert.equal(portal.visible, true);
+  assert.equal(portal.position.z, -20);
+  assert.ok(portal.getObjectByName('breaker-morph-ring-1'));
+  visual.update(game, 0, 2, 0);
+  assert.equal(visual.group.visible, false);
 });
 
 test('hyperspeed always uses a clear chase camera above the visible road', () => {
@@ -477,6 +502,33 @@ test('bonus hazard and sequence notices do not show meaningless V icons', () => 
   game.breaker.reset();
   game.breakerTravel = 'entry';
   assert.equal(getHazard(game)?.icon, '');
+});
+
+test('mini-game status hides sequence and hit counters but keeps earned bonuses', () => {
+  const game = new GameModel(() => 0.5);
+  game.startLevel(3);
+  game.breaker.start(3);
+  game.breaker.sequence = 2;
+  game.breaker.hits = 2;
+  assert.equal(miniGameStatus(game).breaker, '');
+  assert.equal(getHazard(game)?.detail, 'STEER TO COLLECT');
+  game.breaker.bonus = BREAKER.rowScore;
+  game.breaker.bonusTime = 1;
+  assert.equal(miniGameStatus(game).breaker, '+100 BONUS');
+  game.breaker.perfect = true;
+  game.breaker.bonus = BREAKER.perfectScore;
+  assert.equal(miniGameStatus(game).breaker, '+100 BONUS • +1000 PERFECT');
+  game.breaker.reset();
+  game.space.active = true;
+  game.space.phase = 'battle';
+  game.space.level = 12;
+  game.space.hits = 2;
+  assert.equal(miniGameStatus(game).space, 'SPACE BATTLE');
+  assert.equal(getHazard(game)?.detail, 'DODGE ENEMY FIRE');
+  game.space.bonus = 500;
+  game.space.bonusTime = 1;
+  assert.equal(miniGameStatus(game).space, 'SPACE BATTLE • +500 BONUS');
+  assert.equal(getHazard(game)?.detail, '+500 BONUS');
 });
 
 test('completion resets damage and keeps race distance frozen', () => {

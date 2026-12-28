@@ -4,6 +4,10 @@ import {
   LANDING_SURFACES,
   RACE_DISTANCE,
   RACE_PACE,
+  speedGear,
+  gearMultiplier,
+  impactGearLoss,
+  SPEED_GEARS,
   obstacleSchedule,
   enemyAmmoKind,
   enemyLimit,
@@ -52,9 +56,12 @@ import {
 } from '../config/game.ts';
 import {
   DEFAULT_STEER_ASSIST,
+  DEFAULT_ACCELERATION_ASSIST,
+  accelerationAssistSettings,
   steerAssistCorrection,
   steerAssistDrift,
   type SteerAssist,
+  type AccelerationAssist,
 } from './assist.ts';
 import { timeBonusAnimation, timeBonusSeconds } from './time-bonus.ts';
 import {
@@ -72,6 +79,7 @@ export interface Controls {
   accelerate: boolean;
   brake: boolean;
   shoot: boolean;
+  vertical?: number;
 }
 
 export interface Enemy {
@@ -246,10 +254,15 @@ export class GameModel {
   distance = 0;
   speed: number = CONFIG.baseSpeed;
   playerX = 0;
+  playerDepth = 0;
+  private gearTime = 0;
+  private gearDirection = 0;
+  private offRoadTime = 0;
   steering = 0;
   steeringVelocity = 0;
   assistVelocity = 0;
   steerAssist: SteerAssist = DEFAULT_STEER_ASSIST;
+  accelerationAssist: AccelerationAssist = DEFAULT_ACCELERATION_ASSIST;
   damage = 0;
   bonusScore = 0;
   distancePoints = 0;
@@ -551,6 +564,34 @@ export class GameModel {
       this.splitBranch,
       this.environment,
     );
+  }
+
+  get playerRoadZ(): number {
+    return this.breaker.active || this.breakerTravel || this.space.active
+      ? CONFIG.playerZ
+      : CONFIG.playerZ + this.playerDepth;
+  }
+
+  enemyShotPosition(bullet: {
+    x: number;
+    z: number;
+    branch?: number;
+    kind?: EnemyAmmoKind;
+  }) {
+    const world = this.distance - bullet.z;
+    const branch = bullet.branch ?? this.splitBranch;
+    const track = splitProfile(world, this.level, branch, this.environment);
+    const offset = track.active
+      ? splitRibbonGeometry(world, this.level, branch, track.lanes * 4).offset
+      : 0;
+    const point = roadPoint(
+      world,
+      this.distance - CONFIG.playerZ,
+      this.levelConfig.bend,
+      this.level,
+      bullet.x + offset,
+    );
+    return { ...point, height: track.height };
   }
 
   get roadFeature(): ReturnType<typeof roadFeature> {
@@ -968,6 +1009,10 @@ export class GameModel {
     this.realElapsed = 0;
     this.distance = 0;
     this.speed = CONFIG.baseSpeed;
+    this.playerDepth = 0;
+    this.gearTime = 0;
+    this.gearDirection = 0;
+    this.offRoadTime = 0;
     this.steering = 0;
     this.steeringVelocity = 0;
     this.assistVelocity = 0;
@@ -1273,11 +1318,14 @@ export class GameModel {
       }
       return;
     }
+    const assist = accelerationAssistSettings(this.accelerationAssist);
+    const automatic = assist.gears && !controls.brake;
+    const accelerating = controls.accelerate || automatic;
     const targetSpeed = controls.brake
       ? CONFIG.brakingSpeed
-      : controls.accelerate
+      : accelerating
         ? CONFIG.maxSpeed
-        : CONFIG.coastSpeed;
+        : assist.coast;
     this.speed = approach(
       this.speed,
       targetSpeed,
@@ -1286,7 +1334,7 @@ export class GameModel {
     );
     this.afterburner =
       this.spaceReturn <= 0 &&
-      (this.turboPower > 0.01 || (controls.accelerate && !controls.brake));
+      (this.turboPower > 0.01 || (accelerating && !controls.brake));
     const timeScale =
       this.turboPower > 0
         ? Math.max(0.75, this.jumpTimeScale)
@@ -1308,8 +1356,36 @@ export class GameModel {
     this.elapsed = Math.min(CONFIG.duration, this.elapsed + travel / RACE_PACE);
     const previousDistance = this.distance;
     this.distance += travel;
+    const vertical = controls.vertical;
+    const depthTarget = controls.brake
+      ? 1.5
+      : Math.max(
+          CONFIG.playerDepthMin,
+          -(this.speedMultiplier - 1) * 0.25 - (accelerating ? 0.4 : 0),
+        );
+    this.playerDepth = clamp(
+      vertical === undefined
+        ? approach(this.playerDepth, depthTarget, CONFIG.playerDepthSpeed * dt)
+        : this.playerDepth + vertical * CONFIG.playerDepthSpeed * dt,
+      CONFIG.playerDepthMin,
+      CONFIG.playerDepthMax,
+    );
+    const gearDirection = controls.brake ? -1 : accelerating ? 1 : 0;
+    if (gearDirection !== this.gearDirection) {
+      this.gearDirection = gearDirection;
+      this.gearTime = 0;
+    }
+    if (gearDirection) {
+      this.gearTime += dt;
+      const shift =
+        gearDirection > 0 ? CONFIG.gearShiftTime : CONFIG.gearBrakeTime;
+      if (this.gearTime >= shift) {
+        this.gearTime -= shift;
+        this.shiftGear(gearDirection);
+      }
+    } else this.gearTime = 0;
     if (controls.brake) this.accelerationTime = 0;
-    else if (controls.accelerate) this.accelerationTime += dt;
+    else if (accelerating) this.accelerationTime += dt;
     else this.accelerationTime = Math.max(0, this.accelerationTime - dt * 1.5);
     const scoreRate = controls.brake
       ? CONFIG.brakingScoreRate
@@ -1443,6 +1519,13 @@ export class GameModel {
     if (this.demo && Math.abs(this.playerX) > boundary - 1.8)
       this.playerX = Math.sign(this.playerX) * Math.max(0, boundary - 1.8);
     this.offRoad = Math.abs(this.playerX) > boundary - CONFIG.offRoadMargin;
+    if (this.offRoad && !this.demo) {
+      this.offRoadTime += dt;
+      if (this.offRoadTime >= 0.75) {
+        this.offRoadTime = 0;
+        this.loseGears(1);
+      }
+    } else this.offRoadTime = 0;
     const steering = this.offRoad
       ? CONFIG.offRoadSteering
       : this.landing && !track.active
@@ -1568,7 +1651,7 @@ export class GameModel {
           if (!this.demo) this.speed *= 0.85;
           if (!this.demo && this.shield <= 0) {
             this.damage = Math.min(100, this.damage + 8);
-            this.burst(this.playerX, CONFIG.playerZ, 'collision', 0xff627d);
+            this.burst(this.playerX, this.playerRoadZ, 'collision', 0xff627d);
             if (this.damage >= 100) this.explode();
           }
         }
@@ -1650,8 +1733,8 @@ export class GameModel {
         enemy.fireTimer <= 0 &&
         !this.jump &&
         (enemy.fromBehind
-          ? enemy.z > CONFIG.playerZ + 3 && enemy.z < 22
-          : enemy.z < CONFIG.playerZ - 5 &&
+          ? enemy.z > this.playerRoadZ + 3 && enemy.z < 22
+          : enemy.z < this.playerRoadZ - 5 &&
             enemy.z > -CONFIG.enemyFrontFireRange) &&
         (this.enemyTrack(enemy).blend < 0.5 || this.enemyOnPlayerRoad(enemy))
       ) {
@@ -1664,8 +1747,8 @@ export class GameModel {
         Math.abs(this.enemyLaneDifference(enemy)) <
           this.afterburnerWidth + CONFIG.enemyWidth / 2 &&
         Math.min(previousZ, enemy.z) <=
-          CONFIG.playerZ + this.afterburnerLength + 1.5 &&
-        Math.max(previousZ, enemy.z) >= CONFIG.playerZ + 1.2
+          this.playerRoadZ + this.afterburnerLength + 1.5 &&
+        Math.max(previousZ, enemy.z) >= this.playerRoadZ + 1.2
       ) {
         this.destroyEnemy(enemy);
       }
@@ -1673,8 +1756,9 @@ export class GameModel {
         enemy.active &&
         this.enemyAtPlayerHeight(enemy) &&
         Math.abs(this.enemyLaneDifference(enemy)) < CONFIG.playerWidth + 0.05 &&
-        Math.min(previousZ, enemy.z) <= CONFIG.playerZ + CONFIG.playerLength &&
-        Math.max(previousZ, enemy.z) >= CONFIG.playerZ - CONFIG.playerLength
+        Math.min(previousZ, enemy.z) <=
+          this.playerRoadZ + CONFIG.playerLength &&
+        Math.max(previousZ, enemy.z) >= this.playerRoadZ - CONFIG.playerLength
       ) {
         this.collide(enemy);
       }
@@ -1691,8 +1775,16 @@ export class GameModel {
         bullet.vz = 0;
       } else {
         if (bullet.kind === 'missile') {
+          const position = this.enemyShotPosition(bullet);
+          const player = roadPoint(
+            this.distance - this.playerRoadZ,
+            this.distance - CONFIG.playerZ,
+            this.levelConfig.bend,
+            this.level,
+            this.playerX + this.playerOffset,
+          );
           const target = clamp(
-            (this.playerX - bullet.x) * 0.8,
+            (player.x - position.x) * 0.8,
             -CONFIG.enemyMissileLateralSpeed,
             CONFIG.enemyMissileLateralSpeed,
           );
@@ -1751,7 +1843,7 @@ export class GameModel {
         }
         const position = (x: number, z: number) => {
           if (enemyShot.kind !== 'mine')
-            return projectilePosition({ ...enemyShot, x, z }, center);
+            return this.enemyShotPosition({ ...enemyShot, x, z });
           const world = this.distance - z;
           const branch = enemyShot.branch ?? this.splitBranch;
           const track = splitProfile(
@@ -1891,8 +1983,8 @@ export class GameModel {
         !this.enemyShotAtPlayerHeight(bullet) ||
         Math.abs(this.enemyBulletLaneDifference(bullet)) >=
           (bullet.kind === 'mine' ? 1.3 : 1.05) ||
-        Math.min(previous.z, bullet.z) > CONFIG.playerZ + 1.2 ||
-        Math.max(previous.z, bullet.z) < CONFIG.playerZ - 1.2
+        Math.min(previous.z, bullet.z) > this.playerRoadZ + 1.2 ||
+        Math.max(previous.z, bullet.z) < this.playerRoadZ - 1.2
       )
         continue;
       bullet.active = false;
@@ -1923,15 +2015,15 @@ export class GameModel {
       if (
         this.demo &&
         pickup.breaker &&
-        previousZ <= CONFIG.playerZ + CONFIG.pickupCollectionWindow &&
-        pickup.z >= CONFIG.playerZ - CONFIG.pickupCollectionWindow
+        previousZ <= this.playerRoadZ + CONFIG.pickupCollectionWindow &&
+        pickup.z >= this.playerRoadZ - CONFIG.pickupCollectionWindow
       )
         this.playerX = pickup.x;
       if (
         pickup.active &&
         Math.abs(pickup.x - this.playerX) < 1.8 &&
-        previousZ <= CONFIG.playerZ + CONFIG.pickupCollectionWindow &&
-        pickup.z >= CONFIG.playerZ - CONFIG.pickupCollectionWindow
+        previousZ <= this.playerRoadZ + CONFIG.pickupCollectionWindow &&
+        pickup.z >= this.playerRoadZ - CONFIG.pickupCollectionWindow
       ) {
         pickup.active = false;
         if (
@@ -1948,7 +2040,7 @@ export class GameModel {
         pickup.active &&
         pickup.kind === 'fire' &&
         !pickup.encountered &&
-        pickup.z > CONFIG.playerZ + CONFIG.pickupCollectionWindow
+        pickup.z > this.playerRoadZ + CONFIG.pickupCollectionWindow
       ) {
         pickup.encountered = true;
         this.fireEncountered++;
@@ -2032,8 +2124,8 @@ export class GameModel {
   private fireEnemy(enemy: Enemy): void {
     const bullet = this.enemyBullets.find((item) => !item.active);
     if (!bullet) return;
-    const direction = enemy.z > CONFIG.playerZ ? -1 : 1;
-    const distance = Math.max(6, Math.abs(CONFIG.playerZ - enemy.z));
+    const direction = enemy.z > this.playerRoadZ ? -1 : 1;
+    const distance = Math.max(6, Math.abs(this.playerRoadZ - enemy.z));
     bullet.active = true;
     bullet.kind = enemyAmmoKind(enemy.variant);
     bullet.branch = enemy.branch ?? this.splitBranch;
@@ -2065,11 +2157,14 @@ export class GameModel {
             )
           : 0;
       bullet.vz = direction * speed * CONFIG.worldPace + relative;
-      bullet.vx = clamp(
-        ((this.playerX - enemy.x) / distance) * Math.abs(bullet.vz),
-        -9,
-        9,
-      );
+      bullet.vx =
+        bullet.kind === 'missile'
+          ? 0
+          : clamp(
+              ((this.playerX - enemy.x) / distance) * Math.abs(bullet.vz),
+              -9,
+              9,
+            );
     }
     enemy.fireTimer =
       (CONFIG.enemyFireCooldown / this.levelConfig.enemyFactor +
@@ -2085,6 +2180,7 @@ export class GameModel {
     if (this.shotCooldown > 0 || this.shield > 0) return;
     this.shotCooldown = 0.4;
     this.damage = Math.min(100, this.damage + CONFIG.enemyAmmoDamage[kind]);
+    this.loseGears(impactGearLoss(CONFIG.enemyAmmoDamage[kind]));
     this.burst(
       this.playerX,
       CONFIG.playerZ,
@@ -2112,15 +2208,15 @@ export class GameModel {
         : 0;
       return bullet.x + offset - this.playerX - this.playerOffset;
     }
-    if (!bullet.launch) return bullet.x - this.playerX;
-    const reference = this.distance - CONFIG.playerZ;
-    const center = roadCenter(reference, this.levelConfig.bend, this.level);
-    return (
-      projectilePosition(bullet, center).x -
-      center -
-      this.playerX -
-      this.playerOffset
+    const position = this.enemyShotPosition(bullet);
+    const player = roadPoint(
+      this.distance - bullet.z,
+      this.distance - CONFIG.playerZ,
+      this.levelConfig.bend,
+      this.level,
+      this.playerX + this.playerOffset,
     );
+    return position.x - player.x;
   }
 
   private enemyShotAtPlayerHeight(bullet: EnemyBullet): boolean {
@@ -2132,10 +2228,7 @@ export class GameModel {
       bullet.branch,
       this.environment,
     );
-    const height =
-      bullet.kind === 'mine'
-        ? track.height
-        : (bullet.launch?.height ?? track.height);
+    const height = track.height;
     return Math.abs(height - this.track.height) <= 1.5;
   }
 
@@ -2326,6 +2419,7 @@ export class GameModel {
           (CONFIG.collisionDamage[1] - CONFIG.collisionDamage[0] + 1),
     );
     this.damage = Math.min(100, this.damage + amount);
+    this.loseGears(impactGearLoss(amount));
     this.burst(this.playerX, CONFIG.playerZ, 'collision', 0xff627d);
     this.events.push('collision');
     if (this.damage >= 100) {
@@ -2352,11 +2446,10 @@ export class GameModel {
       this.playerX -= obstacle.side * 0.8;
       this.speed *= 0.8;
       if (this.shield > 0) continue;
-      this.damage = Math.min(
-        100,
-        this.damage +
-          (obstacle.kind === 'hay' ? 12 : obstacle.kind === 'signal' ? 18 : 16),
-      );
+      const impact =
+        obstacle.kind === 'hay' ? 12 : obstacle.kind === 'signal' ? 18 : 16;
+      this.loseGears(impactGearLoss(impact));
+      this.damage = Math.min(100, this.damage + impact);
       this.burst(this.playerX, CONFIG.playerZ, 'collision', 0xffb84d);
       this.events.push('obstacle');
       if (this.damage >= 100) this.explode();
@@ -2387,7 +2480,12 @@ export class GameModel {
       if (world >= this.jump.at + this.jump.length) {
         this.land(this.jump.surface, world, landingLength(this.jump.surface));
         this.jump = undefined;
-      } else if (!controls.accelerate || controls.brake) this.failJump();
+      } else if (
+        (!controls.accelerate &&
+          !accelerationAssistSettings(this.accelerationAssist).gears) ||
+        controls.brake
+      )
+        this.failJump();
       return;
     }
     const jump = this.levelJumps.find(
@@ -2406,7 +2504,8 @@ export class GameModel {
       (this.turboPower < 0.5 &&
         (this.speedMultiplier < jump.required ||
           this.speed < CONFIG.jumpTakeoffSpeed)) ||
-      !controls.accelerate ||
+      (!controls.accelerate &&
+        !accelerationAssistSettings(this.accelerationAssist).gears) ||
       controls.brake
     ) {
       this.failJump(jump);
@@ -2470,13 +2569,7 @@ export class GameModel {
       this.explode();
       return;
     }
-    if (this.speedMultiplier > 1)
-      this.speedMultiplier = Math.max(
-        1,
-        Math.round(this.speedMultiplier / 2 / CONFIG.speedStep) *
-          CONFIG.speedStep,
-      );
-    else this.speed /= 2;
+    this.loseGears(impactGearLoss(20));
     if (!this.firePowerLocked) {
       this.fireMultiplier = Math.max(1, this.fireMultiplier / 2);
       if (this.fireTracked) {
@@ -2529,13 +2622,7 @@ export class GameModel {
       this.explosionTimer = 0;
       return;
     }
-    if (this.speedMultiplier > 1)
-      this.speedMultiplier = Math.max(
-        1,
-        Math.round(this.speedMultiplier / 2 / CONFIG.speedStep) *
-          CONFIG.speedStep,
-      );
-    else this.speed /= 2;
+    this.loseGears(impactGearLoss(CONFIG.flyoverDamage));
     if (!this.firePowerLocked) {
       this.fireMultiplier = Math.max(1, this.fireMultiplier / 2);
       if (this.fireTracked) {
@@ -2590,11 +2677,7 @@ export class GameModel {
       }
       return;
     }
-    if (kind === 'speed')
-      this.speedMultiplier = Math.min(
-        CONFIG.maxSpeedMultiplier,
-        this.speedMultiplier + CONFIG.speedStep,
-      );
+    if (kind === 'speed') this.shiftGear(1);
     if (kind === 'fire' || kind === 'ammo') {
       this.fireCollected++;
       this.fireTracked = true;
@@ -2694,7 +2777,7 @@ export class GameModel {
       if (!bullet) break;
       bullet.active = true;
       bullet.x = this.playerX + offset;
-      bullet.z = CONFIG.playerZ - 2;
+      bullet.z = this.playerRoadZ - 2;
       bullet.vx = offset * 1.8;
       bullet.launch = this.launchProjectile(bullet.x, bullet.z);
     }
@@ -2751,5 +2834,21 @@ export class GameModel {
       height: track.height,
       center: center.x,
     };
+  }
+
+  private shiftGear(direction: number): void {
+    const current = speedGear(this.speedMultiplier);
+    const next = Math.max(
+      0,
+      Math.min(SPEED_GEARS.length - 1, current + direction),
+    );
+    this.speedMultiplier = gearMultiplier(next);
+    this.gearTime = 0;
+  }
+
+  private loseGears(amount: number): void {
+    this.shiftGear(-amount);
+    if (this.speedMultiplier === 1)
+      this.speed = Math.max(CONFIG.brakingSpeed, this.speed * 0.8);
   }
 }

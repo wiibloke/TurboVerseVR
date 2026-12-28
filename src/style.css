@@ -111,14 +111,24 @@ main {
   display: block;
 }
 #cockpit-wheel,
-#cockpit-needle {
+#cockpit-needle,
+.cockpit-dial-needle {
   transform-origin: 0 0;
 }
 #cockpit-wheel {
   transform: rotate(var(--wheel-angle, 0deg));
 }
+#cockpit-dashboard-line {
+  filter: drop-shadow(0 0 3px #1ee5ff) drop-shadow(0 0 7px #008cff);
+}
 #cockpit-needle {
   transform: rotate(var(--speed-angle, -120deg));
+}
+#cockpit-damage-needle {
+  transform: rotate(var(--damage-angle, -120deg));
+}
+#cockpit-fire-needle {
+  transform: rotate(var(--fire-angle, -120deg));
 }
 #viewport::before {
   content: '';
@@ -580,6 +590,14 @@ main {
   border-color: #59dfff;
   color: #d4faff;
   box-shadow: 0 0 18px #59dfff99;
+}
+#game[data-shield-warning='true'] .notice[data-kind='shield'] {
+  animation: shield-warning 0.25s steps(2, end) infinite;
+}
+@keyframes shield-warning {
+  50% {
+    opacity: 0.25;
+  }
 }
 .notice[data-kind='health'] {
   border-color: #77ffb1;
@@ -1750,8 +1768,8 @@ button:focus-visible {
   width: 1.6rem;
   padding: 0.2rem;
 }
-.cockpit-arc-fill {
-  transition: stroke-dasharray 0.2s ease;
+.cockpit-dial-needle {
+  transition: transform 0.2s ease;
 }
 #pause-panel .pause-controls {
   width: 100%;

@@ -1,13 +1,9 @@
-import { CONFIG } from '../config/game.ts';
+import { CONFIG, SPEED_GEARS, speedGear } from '../config/game.ts';
 
 export function speedProgress(multiplier: number, boost = 0): number {
-  const tier = Math.min(CONFIG.maxSpeedMultiplier, Math.max(1, multiplier));
-  const extra = Math.min(1, Math.max(0, boost)) * CONFIG.speedStep;
-  return (
-    ((Math.min(CONFIG.maxSpeedMultiplier, tier + extra) - 1) /
-      (CONFIG.maxSpeedMultiplier - 1)) *
-    100
-  );
+  const gear = speedGear(multiplier);
+  const extra = Math.min(1, Math.max(0, boost));
+  return Math.min(100, ((gear + extra) / (SPEED_GEARS.length - 1)) * 100);
 }
 
 export function fireProgress(
@@ -44,4 +40,9 @@ export function speedometer(multiplier: number): {
 } {
   const speed = Math.min(16, Math.max(0, multiplier));
   return { speed, angle: -120 + (speed / 16) * 240 };
+}
+
+export function dialAngle(value: number, max = 100): number {
+  const progress = Math.min(1, Math.max(0, value / max));
+  return -120 + progress * 240;
 }

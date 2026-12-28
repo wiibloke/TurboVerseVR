@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   CONFIG,
+  SPEED_GEARS,
+  impactGearLoss,
   JUMPS,
   JUNCTIONS,
   LEVELS,
@@ -104,6 +106,7 @@ import { getHazard, WARNING_ICON } from '../src/ui/hazard.ts';
 import {
   fireProgress,
   speedometer,
+  dialAngle,
   speedProgress,
   turboProgress,
 } from '../src/ui/meters.ts';
@@ -129,6 +132,9 @@ import {
 } from '../src/core/quality.ts';
 import {
   DEFAULT_STEER_ASSIST,
+  DEFAULT_ACCELERATION_ASSIST,
+  readAccelerationAssist,
+  accelerationAssistSettings,
   readSteerAssist,
   steerAssistCorrection,
   steerAssistDrift,
@@ -140,7 +146,11 @@ import {
   cameraTracking,
   sunPosition,
 } from '../src/core/camera.ts';
-import { isEscapeKey, keyboardKeys } from '../src/input/keyboard.ts';
+import {
+  isEscapeKey,
+  keyboardKeys,
+  readKeyboardLayout,
+} from '../src/input/keyboard.ts';
 import { detectDevice, preferredControlMode } from '../src/input/device.ts';
 import {
   readRemoteOrientation,
@@ -1531,6 +1541,57 @@ test('split transitions stay continuous and terrain is anchored to each world po
   assert.ok(mainRoadBlend(0.025) > 0 && mainRoadBlend(0.025) < 1);
 });
 
+test('the ground follows the track and only scrolls with race distance', () => {
+  for (const { id: level } of LEVELS) {
+    const road = new Road();
+    road.setTheme(level);
+    for (const distance of [100, 600, 1200]) {
+      road.update(distance, [], 1, [], 0, [], level);
+      const ground = road.group.getObjectByName('real-ground');
+      assert.ok(ground instanceof Mesh);
+      assert.ok(ground.material instanceof MeshStandardMaterial);
+      assert.equal(ground.material.map?.offset.x, 0);
+      const positions = ground.geometry.getAttribute('position');
+      const uv = ground.geometry.getAttribute('uv');
+      ground.updateMatrixWorld();
+      for (let index = 0; index < positions.count; index += 137) {
+        const x = (uv.getX(index) - 0.5) * 500;
+        const y = (uv.getY(index) - 0.5) * 500;
+        const world = distance + 70 + y;
+        const expected = roadPoint(
+          world,
+          distance - CONFIG.playerZ,
+          1,
+          level,
+          x,
+        );
+        const actual = new Vector3(
+          positions.getX(index),
+          positions.getY(index),
+          positions.getZ(index),
+        );
+        ground.localToWorld(actual);
+        assert.ok(Math.abs(actual.x - expected.x) < 0.001);
+        assert.ok(Math.abs(actual.z - expected.z) < 0.001);
+        assert.ok(Math.abs(actual.y - groundHeight(world, level)) < 0.001);
+      }
+    }
+    road.update(1200, [], 1, [], 20, [], level);
+    const ground = road.group.getObjectByName('real-ground');
+    assert.ok(ground instanceof Mesh);
+    assert.ok(ground.material instanceof MeshStandardMaterial);
+    const before = ground.material.map?.offset.y;
+    road.update(1200, [], 1, [], 40, [], level);
+    assert.equal(ground.material.map?.offset.y, before);
+    road.update(1220, [], 1, [], 40, [], level);
+    assert.ok(
+      Math.abs(
+        (ground.material.map?.offset.y ?? 0) - (before ?? 0) - 20 / (500 / 12),
+      ) < 0.001,
+    );
+  }
+});
+
 test('main road strips are clipped at split boundaries instead of overlaying branches', () => {
   const zone = splitSchedule(6)[0]!;
   const entry = zone.at - 110;
@@ -2085,6 +2146,9 @@ test('alternative surfaces stay active through their extended length', () => {
 });
 
 test('Escape is recognized across desktop key variants', () => {
+  assert.equal(readKeyboardLayout('qaop'), 'qaop');
+  assert.equal(readKeyboardLayout('arrows'), 'arrows');
+  assert.equal(readKeyboardLayout('invalid'), 'arrows');
   assert.equal(
     isEscapeKey({ key: 'Escape', code: 'Escape', keyCode: 27 }),
     true,
@@ -2552,7 +2616,7 @@ test('pickup multipliers double, cap, and award points for every pickup', () => 
     assert.equal(game.bonusScore, (index + 1) * CONFIG.pickupScore);
   }
   assert.equal(game.fireMultiplier, 8);
-  assert.equal(game.speedMultiplier, 5);
+  assert.equal(game.speedMultiplier, 8);
   game.step(1 / 60, { ...emptyControls(), shoot: true });
   assert.equal(game.bullets.filter((bullet) => bullet.active).length, 8);
 });
@@ -2917,7 +2981,7 @@ test('sustained acceleration earns points faster and braking earns them slower',
   );
 });
 
-test('off-road steering loses grip and a full crash respawns at the same distance with half power', () => {
+test('off-road steering loses grip and a full crash respawns at the same distance with reduced gears', () => {
   const game = new GameModel(() => 0.5);
   game.start();
   game.enemyTimer = Infinity;
@@ -2937,7 +3001,7 @@ test('off-road steering loses grip and a full crash respawns at the same distanc
   assert.equal(game.crashes, 1);
   assert.equal(game.status, 'playing');
   assert.equal(game.playerX, 0);
-  assert.equal(game.speedMultiplier, 2);
+  assert.equal(game.speedMultiplier, 1);
   assert.equal(game.fireMultiplier, 4);
   assert.ok(game.respawnTimer > 0);
   assert.ok(game.events.includes('crash'));
@@ -3521,6 +3585,54 @@ test('enemy bullets damage the player but can be dodged or blocked by shield', (
   assert.equal(game.damage, CONFIG.enemyAmmoDamage.bullet);
 });
 
+test('player movement is bounded and projectiles follow the road at their current position', () => {
+  const game = new GameModel(() => 0.5);
+  game.startLevel(2);
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  game.turboNext = Infinity;
+  game.step(0.05, { ...emptyControls(), accelerate: true });
+  assert.ok(game.playerDepth < 0);
+  game.playerDepth = 0;
+  game.step(0.05, { ...emptyControls(), brake: true });
+  assert.ok(game.playerDepth > 0);
+  game.playerDepth = CONFIG.playerDepthMax;
+  game.step(0.05, { ...emptyControls(), brake: true });
+  assert.ok(game.playerDepth <= CONFIG.playerDepthMax);
+  assert.ok(game.playerDepth > 1.5);
+  game.playerDepth = CONFIG.playerDepthMin;
+  game.step(0.05, { ...emptyControls(), accelerate: true });
+  assert.ok(game.playerDepth >= CONFIG.playerDepthMin);
+  assert.ok(game.playerDepth < 0);
+  game.playerDepth = 0;
+  game.distance = 600;
+  const shot = game.enemyBullets[0]!;
+  shot.active = true;
+  shot.kind = 'bullet';
+  shot.x = 2;
+  shot.z = -20;
+  shot.vz = 0;
+  const expected = roadPoint(
+    game.distance - shot.z,
+    game.distance - CONFIG.playerZ,
+    game.levelConfig.bend,
+    2,
+    shot.x,
+  );
+  assert.equal(game.enemyShotPosition(shot).x, expected.x);
+  assert.equal(game.enemyShotPosition(shot).z, expected.z);
+  game.distance = 640;
+  const moved = roadPoint(
+    game.distance - shot.z,
+    game.distance - CONFIG.playerZ,
+    game.levelConfig.bend,
+    2,
+    shot.x,
+  );
+  assert.equal(game.enemyShotPosition(shot).x, moved.x);
+  assert.notEqual(game.enemyShotPosition(shot).x, expected.x);
+});
+
 test('player fire removes enemy bullets, missiles and mines without awarding points', () => {
   for (const kind of ['bullet', 'missile', 'mine'] as const) {
     const game = new GameModel(() => 0.5);
@@ -3781,7 +3893,7 @@ test('opponent bullets, missiles and mines deal increasing damage up to eight pe
   assert.equal(CONFIG.enemyAmmoDamage.mine, 8);
 });
 
-test('speed pickups advance in eight half steps from 1 to 5', () => {
+test('speed pickups advance through six gears from 1 to 8', () => {
   const game = new GameModel(() => 0.5);
   game.start();
   game.enemyTimer = Infinity;
@@ -3795,8 +3907,55 @@ test('speed pickups advance in eight half steps from 1 to 5', () => {
     pickup.z = CONFIG.playerZ;
     game.playerX = 0;
     game.step(1 / 60, emptyControls());
-    assert.equal(game.speedMultiplier, Math.min(5, 1 + i * 0.5));
+    assert.equal(
+      game.speedMultiplier,
+      SPEED_GEARS[Math.min(SPEED_GEARS.length - 1, i)],
+    );
   }
+});
+
+test('acceleration assist defaults to medium and high shifts gears automatically', () => {
+  assert.equal(DEFAULT_ACCELERATION_ASSIST, 'medium');
+  assert.equal(readAccelerationAssist(undefined), 'medium');
+  assert.equal(readAccelerationAssist('off'), 'off');
+  assert.equal(readAccelerationAssist('high'), 'high');
+  assert.equal(readAccelerationAssist('invalid'), 'medium');
+  assert.deepEqual(accelerationAssistSettings('off'), {
+    coast: 0,
+    gears: false,
+  });
+  assert.deepEqual(accelerationAssistSettings('low'), {
+    coast: 13,
+    gears: false,
+  });
+  assert.deepEqual(accelerationAssistSettings('medium'), {
+    coast: 25,
+    gears: false,
+  });
+  assert.deepEqual(accelerationAssistSettings('high'), {
+    coast: 43,
+    gears: true,
+  });
+  assert.equal(impactGearLoss(2), 1);
+  assert.equal(impactGearLoss(4), 2);
+  assert.equal(impactGearLoss(8), 3);
+  assert.ok(impactGearLoss(20) > impactGearLoss(8));
+  const game = new GameModel(() => 0.5);
+  game.start();
+  game.enemyTimer = Infinity;
+  game.pickupNext = Infinity;
+  game.turboNext = Infinity;
+  game.accelerationAssist = 'high';
+  for (let index = 0; index < 120; index++) game.step(0.05, emptyControls());
+  assert.equal(game.speedMultiplier, 8);
+  game.step(0.05, { ...emptyControls(), brake: true });
+  assert.equal(game.speedMultiplier, 8);
+  for (let index = 0; index < 13; index++)
+    game.step(0.05, { ...emptyControls(), brake: true });
+  assert.equal(game.speedMultiplier, 6);
+  game.accelerationAssist = 'off';
+  for (let index = 0; index < 80; index++) game.step(0.05, emptyControls());
+  assert.equal(game.speed, 0);
 });
 
 test('speed and fire meters start empty and fill at their upgrade steps', () => {
@@ -3805,20 +3964,25 @@ test('speed and fire meters start empty and fill at their upgrade steps', () => 
   assert.deepEqual(speedometer(8), { speed: 8, angle: 0 });
   assert.deepEqual(speedometer(16), { speed: 16, angle: 120 });
   assert.deepEqual(speedometer(2), { speed: 2, angle: -90 });
-  assert.equal(speedProgress(1.5), 12.5);
-  assert.equal(speedProgress(3), 50);
-  assert.equal(speedProgress(5), 100);
+  assert.equal(speedProgress(1.5), 0);
+  assert.equal(speedProgress(3), 40);
+  assert.equal(speedProgress(8), 100);
   assert.equal(fireProgress(1), 0);
   assert.equal(fireProgress(2), 100 / 3);
   assert.equal(fireProgress(4), 200 / 3);
   assert.equal(fireProgress(8), 100);
+  assert.equal(dialAngle(0), -120);
+  assert.equal(dialAngle(50), 0);
+  assert.equal(dialAngle(100), 120);
+  assert.equal(dialAngle(-10), -120);
+  assert.equal(dialAngle(120), 120);
 });
 
 test('power meters show gradual pickup decay without changing multipliers', () => {
-  assert.equal(speedProgress(1.5, 1), 25);
-  assert.equal(speedProgress(1.5, 0.5), 18.75);
-  assert.equal(speedProgress(1.5, 0), 12.5);
-  assert.equal(speedProgress(5, 1), 100);
+  assert.equal(speedProgress(1.5, 1), 20);
+  assert.equal(speedProgress(1.5, 0.5), 10);
+  assert.equal(speedProgress(1.5, 0), 0);
+  assert.equal(speedProgress(8, 1), 100);
   assert.equal(fireProgress(2, [10]), 100 / 3);
   assert.equal(fireProgress(2, [5]), 100 / 6);
   assert.equal(fireProgress(2, [0]), 0);

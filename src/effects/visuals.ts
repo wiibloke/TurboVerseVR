@@ -1132,7 +1132,7 @@ export class VisualEffects {
           model.playerOffset +
           Math.sin(index * 2.4) * (0.6 + phase * 1.8),
         model.track.height + 0.2 + Math.sin(phase * Math.PI) * 1.1,
-        CONFIG.playerZ + 1.2 + phase * 3,
+        model.playerRoadZ + 1.2 + phase * 3,
       );
       particle.scale.setScalar(0.5 + phase * 0.8);
     }
@@ -1183,7 +1183,7 @@ export class VisualEffects {
                   model.environment,
                 ).height,
               }
-            : projectilePosition(bullet, center);
+            : model.enemyShotPosition(bullet);
         if (mine && bullet.kind === 'mine' && url) {
           setArtwork(mine.material, url);
           mine.position.set(
@@ -1309,16 +1309,30 @@ export class VisualEffects {
     }
     this.shield.visible = model.shield > 0 && model.status === 'playing';
     this.shieldRing.visible = this.shield.visible;
+    const shieldWarning =
+      model.shield > 0 && model.shield <= CONFIG.shieldWarning;
+    const shieldFlash =
+      shieldWarning && Math.floor(model.realElapsed * 8) % 2 === 0;
+    this.shield.material.opacity = shieldWarning
+      ? shieldFlash
+        ? 0.4
+        : 0.08
+      : 0.2;
+    this.shieldRing.material.opacity = shieldWarning
+      ? shieldFlash
+        ? 0.95
+        : 0.15
+      : 0.65;
     this.shieldRing.position.set(
       model.playerX + center + model.playerOffset,
       0.3 + model.track.height,
-      CONFIG.playerZ,
+      model.playerRoadZ,
     );
     this.shieldRing.scale.setScalar(1.8 + Math.sin(model.elapsed * 5) * 0.08);
     this.shield.position.set(
       model.playerX + center + model.playerOffset,
       1.1 + model.track.height,
-      CONFIG.playerZ,
+      model.playerRoadZ,
     );
     this.shield.scale.set(1 + Math.sin(model.elapsed * 5) * 0.04, 0.45, 1.1);
     this.muzzle.visible =
@@ -1326,7 +1340,7 @@ export class VisualEffects {
     this.muzzle.position.set(
       model.playerX + center + model.playerOffset,
       0.8 + model.track.height,
-      CONFIG.playerZ - 2,
+      model.playerRoadZ - 2,
     );
     this.muzzle.scale.setScalar(model.fireMultiplier >= 4 ? 1.3 : 0.8);
     this.afterburnerOuter.visible =
@@ -1354,7 +1368,7 @@ export class VisualEffects {
       this.afterburnerOuter.position.set(
         x,
         0.65 + height,
-        CONFIG.playerZ + 1.8 + length / 2,
+        model.playerRoadZ + 1.8 + length / 2,
       );
       this.afterburnerOuter.scale.set(
         model.afterburnerWidth * 1.4,
@@ -1364,14 +1378,18 @@ export class VisualEffects {
       this.afterburnerInner.position.set(
         x,
         0.65 + height,
-        CONFIG.playerZ + 1.8 + length * 0.34,
+        model.playerRoadZ + 1.8 + length * 0.34,
       );
       this.afterburnerInner.scale.set(
         model.afterburnerWidth * 0.8,
         length * 0.7,
         model.afterburnerWidth * 0.8,
       );
-      this.afterburnerCore.position.set(x, 0.65 + height, CONFIG.playerZ + 1.8);
+      this.afterburnerCore.position.set(
+        x,
+        0.65 + height,
+        model.playerRoadZ + 1.8,
+      );
       this.afterburnerCore.scale.setScalar(
         0.75 + 1.05 * model.turboPower + Math.sin(model.elapsed * 40) * 0.1,
       );

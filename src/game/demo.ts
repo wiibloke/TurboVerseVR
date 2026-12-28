@@ -15,14 +15,8 @@ export function demoShouldStart(
   now: number,
   ready: boolean,
   panelOpen = false,
-  musicFinished = false,
 ): boolean {
-  return (
-    ready &&
-    !panelOpen &&
-    musicFinished &&
-    now - lastInput >= DEMO_IDLE_SECONDS * 1000
-  );
+  return ready && !panelOpen && now - lastInput >= DEMO_IDLE_SECONDS * 1000;
 }
 
 export function randomDemoLevel(random: () => number, previous = 0): number {

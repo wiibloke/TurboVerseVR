@@ -16,6 +16,7 @@ import {
   cameraTransitionBlend,
   cameraViews,
   availableCameraView,
+  readCameraView,
   cameraViewLabel,
   cameraTopDownFraming,
   cameraWheelFraming,
@@ -71,6 +72,10 @@ test('camera modes cycle from rear views directly to the steering wheel', () => 
   assert.equal(availableCameraView(3), 1);
   assert.equal(availableCameraView(0, true), 1);
   assert.equal(availableCameraView(2, true), 2);
+  assert.equal(readCameraView('0'), 0);
+  assert.equal(readCameraView('2'), 2);
+  assert.equal(readCameraView('3'), 1);
+  assert.equal(readCameraView(undefined), 1);
   assert.equal(nextCameraView(3), 2);
   assert.equal(cameraViewLabel(3), 'Camera view 2 of 3: CLOSE BEHIND');
   assert.equal(nextCameraView(1, true), 2);
@@ -188,24 +193,18 @@ test('demo and gameplay cameras clear tunnel portals before zooming out at any s
   assert.equal(cameraTunnelExitZ(exit + 25, 1, 68), 68);
 });
 
-test('demo starts only after thirty idle seconds on the unobstructed main screen', () => {
+test('demo starts after thirty idle seconds without waiting for title music', () => {
   assert.equal(
-    demoShouldStart(
-      1000,
-      1000 + DEMO_IDLE_SECONDS * 1000 - 1,
-      true,
-      false,
-      true,
-    ),
+    demoShouldStart(1000, 1000 + DEMO_IDLE_SECONDS * 1000 - 1, true, false),
     false,
   );
   assert.equal(
-    demoShouldStart(1000, 1000 + DEMO_IDLE_SECONDS * 1000, true, false, true),
+    demoShouldStart(1000, 1000 + DEMO_IDLE_SECONDS * 1000, true, false),
     true,
   );
-  assert.equal(demoShouldStart(1000, 40000, true, false, false), false);
-  assert.equal(demoShouldStart(1000, 40000, false, false, true), false);
-  assert.equal(demoShouldStart(1000, 40000, true, true, true), false);
+  assert.equal(demoShouldStart(1000, 40000, true, false), true);
+  assert.equal(demoShouldStart(1000, 40000, false, false), false);
+  assert.equal(demoShouldStart(1000, 40000, true, true), false);
   assert.equal(
     randomDemoLevel(() => 0, 1),
     2,
@@ -453,6 +452,35 @@ test('stopping home music invalidates a pending autoplay attempt', async () => {
       attempts++;
       return new Promise<void>((_, fail) => {
         reject = fail;
+      });
+
+      test('title music cannot resume after a pending play resolves during a demo', async () => {
+        let resolve: () => void = () => {};
+        const audio = {
+          paused: true,
+          ended: false,
+          muted: false,
+          currentTime: 0,
+          volume: 1,
+          preload: '' as const,
+          play: () =>
+            new Promise<void>((done) => {
+              resolve = () => {
+                audio.paused = false;
+                done();
+              };
+            }),
+          pause: () => {
+            audio.paused = true;
+          },
+        };
+        const music = new HomeMusic(audio);
+        music.play();
+        music.stop();
+        resolve();
+        await new Promise<void>((done) => setImmediate(done));
+        assert.equal(audio.paused, true);
+        assert.equal(audio.currentTime, 0);
       });
     },
     pause: () => {

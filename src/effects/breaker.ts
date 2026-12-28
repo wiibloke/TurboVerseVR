@@ -36,6 +36,26 @@ export function breakerSceneryZ(base: number, scroll: number): number {
 
 export class BreakerVisual {
   readonly group = new Group();
+  private readonly portal = new Group();
+  private readonly portalMaterial = new MeshBasicMaterial({
+    color: 0x66ffe0,
+    transparent: true,
+    opacity: 0,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+    fog: false,
+  });
+  private readonly portalLines = new LineBasicMaterial({
+    color: 0xffc36a,
+    transparent: true,
+    opacity: 0,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+    fog: false,
+  });
+  private readonly portalRings: Mesh[] = [];
   private readonly floor = new Mesh(
     new PlaneGeometry(BREAKER.wall * 2, BREAKER.roadLength),
     new MeshStandardMaterial({
@@ -163,6 +183,34 @@ export class BreakerVisual {
   constructor() {
     this.group.name = 'tunnel-breaker';
     this.group.visible = false;
+    this.portal.name = 'breaker-morph-portal';
+    for (let index = 0; index < 4; index++) {
+      const ring = new Mesh(
+        new TorusGeometry(1, 0.025, 6, 80),
+        this.portalMaterial,
+      );
+      ring.scale.set(10.8 + index * 0.18, 4.4 + index * 0.12, 1);
+      ring.position.set(0, 4.45, index * 3);
+      ring.name = `breaker-morph-ring-${index + 1}`;
+      this.portal.add(ring);
+      this.portalRings.push(ring);
+    }
+    const portalLines = new Float32BufferAttribute(64 * 6, 3);
+    for (let index = 0; index < 64; index++) {
+      const angle = (index / 64) * Math.PI * 2;
+      const x = Math.cos(angle) * 10.8;
+      const y = 4.45 + Math.sin(angle) * 4.4;
+      portalLines.setXYZ(index * 2, x, y, 0);
+      portalLines.setXYZ(index * 2 + 1, x * 1.07, 4.45 + (y - 4.45) * 1.07, 13);
+    }
+    const streaks = new LineSegments(
+      new BufferGeometry().setAttribute('position', portalLines),
+      this.portalLines,
+    );
+    streaks.name = 'breaker-morph-streaks';
+    this.portal.add(streaks);
+    this.portal.visible = false;
+    this.group.add(this.portal);
     this.floor.name = 'breaker-road';
     this.floor.rotation.x = -Math.PI / 2;
     this.floor.position.set(0, 0, BREAKER.roadCenterZ);
@@ -441,10 +489,30 @@ export class BreakerVisual {
     height: number,
     reveal = 1,
     z = 0,
+    portal?: { x: number; y: number; z: number; opacity: number },
+    phase = 0,
   ): void {
-    this.group.visible = model.active || reveal > 0;
+    this.group.visible = model.active || reveal > 0 || !!portal;
     if (!this.group.visible) return;
     this.group.position.set(center, height, z);
+    this.portal.visible = !!portal;
+    if (portal) {
+      this.portal.position.set(
+        portal.x - center,
+        portal.y - height,
+        portal.z - z,
+      );
+      this.portalMaterial.opacity = portal.opacity * 0.95;
+      this.portalLines.opacity = portal.opacity * 0.6;
+      for (const [index, ring] of this.portalRings.entries()) {
+        const pulse = 1 + Math.sin(phase * 13 - index * 0.8) * 0.025;
+        ring.scale.set(
+          (10.8 + index * 0.18) * pulse,
+          (4.4 + index * 0.12) * pulse,
+          1,
+        );
+      }
+    }
     for (const material of [
       this.floor.material,
       this.wallMaterial,
@@ -453,20 +521,27 @@ export class BreakerVisual {
       this.railMaterial,
     ]) {
       material.opacity = reveal;
+      if (material.transparent !== reveal < 1) material.needsUpdate = true;
       material.transparent = reveal < 1;
       material.depthWrite = reveal >= 1;
     }
     for (const child of this.scenery.children) {
       if (
-        child instanceof Mesh &&
+        (child instanceof Mesh || child instanceof InstancedMesh) &&
         (child.material instanceof MeshStandardMaterial ||
           child.material instanceof MeshBasicMaterial)
       ) {
         child.material.opacity = reveal;
+        if (child.material.transparent !== reveal < 1)
+          child.material.needsUpdate = true;
         child.material.transparent = reveal < 1;
         child.material.depthWrite = reveal >= 1;
       }
     }
+    this.floor.visible = reveal > 0;
+    this.ceiling.visible = reveal > 0;
+    this.scenery.visible = reveal > 0;
+    this.lanes.visible = reveal > 0;
     for (const { mesh, kind } of this.sceneryInstances) {
       for (let index = 0; index < mesh.count; index++) {
         const slot =

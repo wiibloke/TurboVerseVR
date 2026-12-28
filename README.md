@@ -14,12 +14,12 @@ Open <http://127.0.0.1:5173/> and press **RACE**. Vite binds to localhost; if
 the port is occupied, use `npm run dev -- --port 5174`. Keep the terminal open
 while playing and press Ctrl+C to stop the server.
 
-After 30 seconds without input on the main screen and once the intro tune has
-finished, a random level starts in
-autopilot demo mode. It drives, fires only at aligned enemies and enters available
+After 30 seconds without input on the main screen, a random level starts in
+autopilot demo mode without waiting for the title music. The demo stops title
+music and uses the racing soundtrack and effects. It drives, fires only at aligned enemies and enters available
 space bonus zones without failing. Any key, mouse input, touch or controller input returns to the
 main screen and ends the demo. Completing one level also returns to the main
-screen; after another idle interval and intro tune, a different random level
+screen; after another idle interval, a different random level
 starts with a different available camera angle; the removed front-bumper view
 is never used.
 
@@ -31,9 +31,18 @@ is never used.
 | Fire (hold)        | Space        | Space |
 | Cycle camera       | C            | C     |
 
+Up accelerates through six gears (1×, 2×, 3×, 4×, 6× and 8×); down brakes.
+The car moves slightly forward as speed builds and back when braking or losing
+speed after an impact. Collisions and enemy fire drop gears according to severity.
+Acceleration assist defaults to Medium. Off requires holding accelerate; Low
+crawls when released; Medium cruises at normal speed; High automatically
+accelerates and shifts all gears while braking remains manual.
+
 Camera views cycle from almost top-down to close behind (default), and
 steering wheel. Camera changes ease smoothly; the steering-wheel view includes
-a live speedometer and a wheel that follows your steering.
+a live speedometer, damage and fire needle dials, and a wheel that follows your steering.
+Controls, keyboard layout, camera preference, graphics, audio volumes and
+steering assistance are remembered in browser cookies.
 
 The main screen attempts to play the supplied 30-second theme immediately. If
 the browser blocks audible autoplay, it starts silently and shows **ENABLE
@@ -123,6 +132,8 @@ instead of overlapping, so world changes stay stable across all levels.
   zoom; the camera stays low until it reaches the arena, then rises smoothly.
   Hyperspeed uses a clear chase framing above the road, even from the steering
   wheel, and hides the cockpit until it returns to normal racing.
+  A glowing portal sweeps past the car as the tunnel and arena visibly morph
+  into one another, in both directions.
   On exit it stays above the arena before lowering back into the clear tunnel
   while the road continues forward. Glowing crystals, rock formations and maintenance lights
   surround the underground track.
@@ -130,8 +141,8 @@ instead of overlapping, so world changes stay stable across all levels.
   front of your car; no firing is needed. Converging circles and moving lights
   draw nearby cars toward its center. Early levels use a wider funnel and slower,
   gentler approaches; later levels narrow the funnel and bring faster, wider,
-  more erratic weaving patterns. Each sequence has its own name and earned
-  bonuses are shown at the top. Cars arrive quickly with short gaps between
+  more erratic weaving patterns. Earned bonuses are shown at the top; sequence
+  names and hit counts are not shown. Cars arrive quickly with short gaps between
   sequences. The entry hyperspeed lasts about twice as long.
   Each collected car awards 10 points, each complete sequence
   awards 100, and collecting all eight sequences without a miss awards 1,000
@@ -158,7 +169,7 @@ instead of overlapping, so world changes stay stable across all levels.
   even if some cars escaped. Bonuses appear in the icon area and in the space HUD.
   Level 4 enemies cannot fire. From level 8 they fire, with faster and more
   accurate tracking each later space level; three enemy shots end the bonus
-  zone. The HUD shows hits taken. The level selector and next-level preview mark the launch point with a small
+  zone. The level selector and next-level preview mark the launch point with a small
   spaceship icon just above the track. The ascent uses fast hyperspace star
   streaks and enlarged fire pickups; the battle HUD stays
   near the top so it does not cover the cars. An overhead **BONUS!** banner
@@ -175,7 +186,7 @@ instead of overlapping, so world changes stay stable across all levels.
   them are not shown; a brief car flash confirms nonfatal hits, and shots use
   their visible path even around corners.
 - The supplied bullet-fan artwork doubles firepower to 2×, 4× and 8×. The
-  lightning bolt increases speed by 0.5× each pickup, up to 5× in eight upgrades. The cyan shield icon grants five seconds of protection from collisions and enemy fire. Shields appear ahead of enemy-pressure waves, where cars spawn and fire more often.
+  lightning bolt advances one gear per pickup, up to 8×. The cyan shield icon grants five seconds of protection from collisions and enemy fire and flashes during its final two seconds. Shields appear ahead of enemy-pressure waves, where cars spawn and fire more often.
   **B** (gold) appears on the outer lane at wide points and awards 150 points.
   Fire boosts last 10 seconds each and drop one tier as they expire. Collect at
   least 80% of encountered fire pickups to lock ×8 while you maintain that rate.
@@ -313,7 +324,8 @@ instead of overlapping, so world changes stay stable across all levels.
   stays clear of the track and split branches.
 - REAL terrain uses grass, sand, gravel or snow textures to match each level.
   The sun stays fixed in world space and moves into or out of view as the road
-  turns.
+  turns. The ground surface follows the track and scrolls only with race
+  distance, so the scenery edges do not drift independently.
 - The road uses detailed aggregate and tire-wear textures with subtle bump
   detail. Real scenery has larger layered trees, rocks, bushes, grass tufts and
   world-anchored terrain; surface patches feather into asphalt and curved bridge

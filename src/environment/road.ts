@@ -2565,16 +2565,24 @@ export class Road {
         this.visiblePatches.push(patch);
     }
     if (this.groundMaterial.map) {
-      this.groundMaterial.map.offset.x =
-        center(playerWorld) / (GROUND_SIZE / 12);
+      this.groundMaterial.map.offset.x = 0;
       this.groundMaterial.map.offset.y = scroll / (GROUND_SIZE / 12);
     }
     if (this.ground.visible) {
       this.ground.position.x = center(playerWorld);
       const groundPositions = this.ground.geometry.getAttribute('position');
+      const groundUV = this.ground.geometry.getAttribute('uv');
       for (let i = 0; i < groundPositions.count; i++) {
-        const world = distance + 70 + groundPositions.getY(i);
-        groundPositions.setZ(i, groundHeight(world, level));
+        const x = (groundUV.getX(i) - 0.5) * GROUND_SIZE;
+        const y = (groundUV.getY(i) - 0.5) * GROUND_SIZE;
+        const world = distance + 70 + y;
+        const location = point(world, x);
+        groundPositions.setXYZ(
+          i,
+          location.x - this.ground.position.x,
+          this.ground.position.z - location.z,
+          groundHeight(world, level),
+        );
       }
       groundPositions.needsUpdate = true;
       this.ground.geometry.computeVertexNormals();

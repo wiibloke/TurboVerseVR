@@ -93,6 +93,20 @@ export function breakerChaseFraming(height: number) {
   };
 }
 
+export function breakerPortal(
+  direction: 'entry' | 'return' | undefined,
+  progress: number,
+): { z: number; opacity: number } | undefined {
+  if (!direction) return undefined;
+  const t = clamp(progress, 0, 1);
+  const entry = direction === 'entry';
+  const motion = breakerTravelMotion((t - (entry ? 0.08 : 0.04)) / 0.85);
+  const opacity =
+    breakerTravelMotion(t / 0.16) * (1 - breakerTravelMotion((t - 0.9) / 0.1));
+  if (opacity <= 0) return undefined;
+  return { z: entry ? -70 + motion * 82 : 12 - motion * 82, opacity };
+}
+
 export function breakerTransition(
   direction: 'entry' | 'return' | undefined,
   progress: number,
@@ -102,11 +116,15 @@ export function breakerTransition(
   if (!direction) return { reveal: 0, camera: 0 };
   const t = clamp(progress, 0, 1);
   if (direction === 'entry') {
-    const blend = breakerTravelMotion((t - 0.75) / 0.25);
-    return { reveal: blend, camera: blend };
+    return {
+      reveal: breakerTravelMotion((t - 0.4) / 0.5),
+      camera: breakerTravelMotion((t - 0.75) / 0.25),
+    };
   }
-  const blend = 1 - breakerTravelMotion((t - 0.25) / 0.5);
-  return { reveal: blend, camera: blend };
+  return {
+    reveal: 1 - breakerTravelMotion((t - 0.1) / 0.5),
+    camera: 1 - breakerTravelMotion((t - 0.25) / 0.5),
+  };
 }
 
 export function breakerDifficulty(level: number) {

@@ -96,6 +96,7 @@ export function remoteKeys(
     left: action('left'),
     right: action('right'),
     shoot: 'PLAY/PAUSE',
+    vertical: '',
   };
 }
 

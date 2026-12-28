@@ -57,7 +57,11 @@ import {
 import { VisualEffects } from '../effects/visuals.ts';
 import { SpaceVisual } from '../effects/space.ts';
 import { BreakerVisual } from '../effects/breaker.ts';
-import { breakerChaseFraming, breakerTransition } from '../game/breaker.ts';
+import {
+  breakerChaseFraming,
+  breakerPortal,
+  breakerTransition,
+} from '../game/breaker.ts';
 import {
   SPACE,
   spaceCameraBlend,
@@ -601,6 +605,7 @@ export class GameView {
       travelProgress,
       model.breaker.active,
     );
+    const portal = breakerPortal(model.breakerTravel, travelProgress);
     const visualDistance = model.breaker.active
       ? model.breakerArenaWorld + CONFIG.playerZ
       : model.distance + model.breakerTravelDistance;
@@ -837,12 +842,35 @@ export class GameView {
       model.level,
     );
     arenaOrigin.z -= CONFIG.playerZ;
+    const portalWorld = portal ? visualDistance - portal.z : 0;
+    const portalPoint = portal
+      ? roadPoint(
+          portalWorld,
+          visualDistance - CONFIG.playerZ,
+          model.levelConfig.bend,
+          model.level,
+        )
+      : undefined;
     this.breaker.update(
       model.breaker,
       arenaOrigin.x,
       breakerHeight,
       breakerMotion.reveal,
       arenaOrigin.z,
+      portal && portalPoint
+        ? {
+            x: portalPoint.x,
+            y: splitProfile(
+              portalWorld,
+              model.level,
+              model.splitBranch,
+              model.environment,
+            ).height,
+            z: portal.z,
+            opacity: portal.opacity,
+          }
+        : undefined,
+      travelProgress,
     );
     const camera = cameraTracking(
       visualDistance - CONFIG.playerZ,
@@ -948,6 +976,8 @@ export class GameView {
         model.environment,
       );
       this.camera.position.set(position.x, track.height + wheel.y, wheel.z);
+      if (!travel && !model.breaker.active && !model.space.active)
+        this.camera.position.z += model.playerDepth * 0.4;
       this.camera.fov = wheel.fov;
       this.camera.updateProjectionMatrix();
       this.cameraTargetLook.set(aim.x, aheadTrack.height + wheel.lookY, aim.z);
@@ -1097,7 +1127,7 @@ export class GameView {
                 ? -0.08 * Math.min(1, model.landing.age / 0.3)
                 : -0.04 * Math.min(1, model.landing.age / 0.3)
               : 0),
-      CONFIG.playerZ - (falling ? progress * 4 : 0),
+      model.playerRoadZ - (falling ? progress * 4 : 0),
     );
     this.player.group.position.x += model.playerOffset;
     this.player.group.position.y +=

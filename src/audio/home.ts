@@ -25,6 +25,7 @@ export class HomeMusic {
   private completed = false;
   private blocked = false;
   private attempt = 0;
+  private stopped = false;
 
   constructor(audio: HomeAudio) {
     this.audio = audio;
@@ -55,12 +56,17 @@ export class HomeMusic {
 
   private start(muted: boolean): void {
     const attempt = ++this.attempt;
+    this.stopped = false;
     this.completed = false;
     this.audio.muted = muted;
     if (this.audio.ended) this.audio.currentTime = 0;
     void this.audio.play().then(
       () => {
         if (attempt === this.attempt) this.blocked = muted;
+        else if (this.stopped) {
+          this.audio.pause();
+          this.audio.currentTime = 0;
+        }
       },
       (error: unknown) => {
         if (attempt !== this.attempt) return;
@@ -76,6 +82,7 @@ export class HomeMusic {
 
   stop(): void {
     this.attempt++;
+    this.stopped = true;
     this.completed = false;
     this.blocked = false;
     this.audio.pause();

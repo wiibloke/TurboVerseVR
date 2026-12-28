@@ -1,6 +1,12 @@
 import { emptyControls, type Controls } from '../game/model.ts';
 import type { Layout } from '../config/game.ts';
 
+export const KEYBOARD_LAYOUT_COOKIE = 'turboVerseLiteKeyboardLayout';
+
+export function readKeyboardLayout(value: string | undefined): Layout {
+  return value === 'qaop' ? 'qaop' : 'arrows';
+}
+
 export function keyboardKeys(layout: Layout): readonly string[] {
   return layout === 'arrows'
     ? ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']

@@ -25,6 +25,9 @@ export function mergeControls(keyboard: Controls, touch: Controls): Controls {
     accelerate: keyboard.accelerate || touch.accelerate,
     brake: keyboard.brake || touch.brake,
     shoot: keyboard.shoot || touch.shoot,
+    ...(keyboard.vertical !== undefined || touch.vertical !== undefined
+      ? { vertical: keyboard.vertical ?? touch.vertical }
+      : {}),
   };
 }
 

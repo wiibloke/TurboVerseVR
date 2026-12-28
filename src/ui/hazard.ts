@@ -1,5 +1,4 @@
 import type { GameModel } from '../game/model.ts';
-import { SPACE } from '../game/space.ts';
 import { BREAKER } from '../game/breaker.ts';
 import {
   CONFIG,
@@ -35,6 +34,45 @@ export interface Hazard {
 
 export const WARNING_ICON = 'M12 3 2 22h20L12 3Z M12 9v6 M12 18v1';
 
+export function miniGameStatus(model: GameModel): {
+  breaker: string;
+  space: string;
+} {
+  let breaker = '';
+  if (model.breaker.active) {
+    const game = model.breaker;
+    if (game.bonusTime > 0)
+      breaker = game.perfect
+        ? `+${BREAKER.rowScore} BONUS • +${game.bonus} PERFECT`
+        : `+${game.bonus} BONUS`;
+  } else if (model.breakerTravel) {
+    breaker =
+      model.breakerTravel === 'entry'
+        ? 'TUNNEL BREAKER • HYPERSPEED'
+        : model.breakerOutcome === 'won'
+          ? `BONUS CLEAR${model.breaker.perfect ? ` • +${BREAKER.perfectScore} PERFECT` : ''} • HYPERSPEED RETURN`
+          : 'BONUS ENDED • RETURNING';
+  } else if (model.breakerPickupAvailable) {
+    breaker = `TUNNEL BONUS • ${model.breakerPickup && model.breakerPickup.x < 0 ? 'LEFT' : 'RIGHT'} LANE • COLLECT TURBO`;
+  }
+  let space = '';
+  if (model.space.active) {
+    const battle = model.space;
+    space =
+      battle.phase === 'launch'
+        ? 'SPACE LAUNCH • LEAVING THE TRACK'
+        : battle.phase === 'flight'
+          ? 'SPACE FLIGHT • COLLECT FIRE'
+          : battle.phase === 'return'
+            ? battle.collision
+              ? 'SPACE HIT • RETURNING TO THE ROAD'
+              : 'RETURNING TO THE ROAD'
+            : 'SPACE BATTLE';
+    if (battle.bonusTime > 0) space += ` • +${battle.bonus} BONUS`;
+  }
+  return { breaker, space };
+}
+
 const icons = {
   jump: 'M3 23h8l5-11 5 11h6 M16 12V3m-4 4 4-4 4 4',
   danger: WARNING_ICON,
@@ -64,8 +102,8 @@ export function getHazard(model: GameModel): Hazard | undefined {
         breaker.phase === 'won'
           ? `CLEAR! • +${breaker.score}${breaker.perfect ? ' • PERFECT' : ''}`
           : breaker.phase === 'lost'
-            ? `BONUS ENDED • ${breaker.reason?.toUpperCase()}`
-            : `SEQUENCE ${breaker.sequence + 1}/${BREAKER.carRows} • ${breaker.sequenceName} • ${breaker.sequenceCollected}/${BREAKER.carColumns} CARS • HITS ${breaker.hits}/${BREAKER.maxHits}${breaker.score ? ` • +${breaker.score}` : ''}`,
+            ? `BONUS ENDED${breaker.reason && breaker.reason !== 'hits' ? ` • ${breaker.reason.toUpperCase()}` : ''}`
+            : `STEER TO COLLECT${breaker.score ? ` • +${breaker.score}` : ''}`,
       icon: icons.breaker,
     };
   }
@@ -109,7 +147,7 @@ export function getHazard(model: GameModel): Hazard | undefined {
                   model.space.fire < 8
                 ? 'ARMORED • FIRE ×8 REQUIRED'
                 : model.space.canShoot && model.space.phase === 'battle'
-                  ? `HITS ${model.space.hits}/${SPACE.maxHits} • DODGE ENEMY FIRE`
+                  ? 'DODGE ENEMY FIRE'
                   : 'LEFT / RIGHT / FIRE',
       icon: icons.space,
     };
