@@ -44,10 +44,10 @@ a live speedometer, damage and fire needle dials, and a wheel that follows your 
 Gamepads are detected automatically: the left stick steers, LB/L1 accelerates, RB/R1
 brakes, A/Cross fires, X/Square changes camera, and Start/Back pauses. Meta Quest
 touch controllers use the thumbstick to steer, left trigger to accelerate, right trigger to brake,
-A/X to fire and B/Y to change camera. The D-pad navigates menus, including level selection and results; A/Cross selects. Escape or Pause opens the menu; its
-Window/Full Screen button toggles browser fullscreen directly.
+A/X to fire and B/Y to change camera. The D-pad navigates menus, including level selection and results; A/Cross selects. Escape or Pause opens the menu; open
+Settings to toggle Window/Full Screen directly.
 In menus, the right stick moves an on-screen mouse pointer; press R3 or A/Cross
-to click. The left stick also moves the pointer in menus. Open Controls and click
+to click. The left stick also moves the pointer in menus. Open Settings and click
 an action, then press a keyboard key, TV remote key, or controller button/stick
 direction to rebind it. Bindings are saved in this browser; Reset Controls restores defaults.
 Controls, keyboard layout, camera preference, graphics, audio volumes and
@@ -72,7 +72,7 @@ completion center the result alone. Scores show how many levels were played in t
 starting from a later unlocked level. The canvas fills the screen on desktop
 and portrait mobile-sized screens. Mobile has a joystick and fire button;
 touch controls are the default, and double-tap zoom is disabled without
-disabling pinch zoom. The steering-wheel Controls icon opens handedness and keyboard settings.
+disabling pinch zoom. The steering-wheel Settings icon opens handedness and keyboard settings.
 The trophy icon at the top right opens the leaderboard.
 Click **RACE** to open a level selector and try any of the twenty levels.
 Level cards summarize terrain and weather; open a card for detailed course features.
@@ -146,8 +146,8 @@ instead of overlapping, so world changes stay stable across all levels.
   A glowing portal sweeps past the car as the tunnel and arena visibly morph
   into one another, in both directions.
   On exit it stays above the arena before lowering back into the clear tunnel
-  while the road continues forward. Glowing crystals, rock formations and maintenance lights
-  surround the underground track.
+  while the road continues forward. Glowing crystals and rock formations
+  surround the underground track; wall details and stone textures scroll with the road.
   Steer to collect eight sequences of ten cars in the glowing funnel in
   front of your car; no firing is needed. Converging circles and moving lights
   draw nearby cars toward its center. Early levels use a wider funnel and slower,
@@ -158,8 +158,8 @@ instead of overlapping, so world changes stay stable across all levels.
   Each collected car awards 10 points, each complete sequence
   awards 100, and collecting all eight sequences without a miss awards 1,000
   extra. The road and surrounding scenery travel at half the previous boost speed.
-  The cavern fills the arena with rocks, stalagmites, stalactites, water pools,
-  crystals and old underground relics.
+  The cavern surrounds the arena with a stone ceiling, hanging stalactites, rocks, stalagmites, water pools,
+  crystals and old underground relics. The road and cavern share one continuous base ground.
   Approaching cars fire back; three hits end the bonus and return through the
   forward hyperspeed tunnel with a spin. Later levels fire sooner and faster.
   Completing the bonus clears damage; if damage is already zero it grants a

@@ -5,7 +5,6 @@ import {
   BufferGeometry,
   Color,
   ConeGeometry,
-  CylinderGeometry,
   DoubleSide,
   Float32BufferAttribute,
   FrontSide,
@@ -19,6 +18,7 @@ import {
   MeshStandardMaterial,
   Object3D,
   PlaneGeometry,
+  PointLight,
   SphereGeometry,
   TorusGeometry,
 } from 'three';
@@ -33,6 +33,115 @@ import { createCar, setCarLighting, type Car } from '../player/car.ts';
 
 export function breakerSceneryZ(base: number, scroll: number): number {
   return ((((base + 100 + scroll) % 180) + 180) % 180) - 100;
+}
+
+export function breakerRoofSceneryZ(base: number, scroll: number): number {
+  return ((((base + 140 + scroll) % 75) + 75) % 75) - 140;
+}
+
+export function breakerWallHeight(x: number, z: number): number {
+  const distance = Math.abs(x);
+  const sections = [
+    [0, -0.15],
+    [40, -0.15],
+    [48, 3],
+    [56, 8],
+    [60, 11],
+  ];
+  for (let index = 1; index < sections.length; index++) {
+    const [fromX, fromY] = sections[index - 1]!;
+    const [toX, toY] = sections[index]!;
+    if (distance <= toX!) {
+      const t = Math.max(0, (distance - fromX!) / (toX! - fromX!));
+      return (
+        fromY! +
+        (toY! - fromY!) * t +
+        (distance > 40 ? Math.sin(z * 0.08 + distance * 0.15) * 0.3 : 0)
+      );
+    }
+  }
+  return 11;
+}
+
+function cavernTerrain(): BufferGeometry {
+  const positions: number[] = [];
+  const uv: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  const cross = [
+    -60, -56, -48, -40, -32, -24, -13, -12, 0, 12, 13, 24, 32, 40, 48, 56, 60,
+  ];
+  const rows = 48;
+  for (let row = 0; row <= rows; row++) {
+    const z = -140 + (row * 178) / rows;
+    for (let column = 0; column < cross.length; column++) {
+      const x = cross[column]!;
+      positions.push(x, breakerWallHeight(x, z), z);
+      uv.push(z / 18, x / 18);
+      const shade =
+        0.72 +
+        Math.sin(z * 0.23 + x * 0.31) * 0.15 +
+        Math.sin(z * 0.53 - x * 0.17) * 0.1;
+      colors.push(shade, shade, shade);
+      if (row < rows && column < cross.length - 1) {
+        const a = row * cross.length + column;
+        const b = a + 1;
+        const c = a + cross.length;
+        indices.push(a, c, b, b, c, c + 1);
+      }
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+export function breakerRoofHeight(x: number, z: number): number {
+  return (
+    10 +
+    Math.min(6, Math.max(0, Math.abs(x) - 12) * 0.14) +
+    Math.sin(z * 0.08 + x * 0.12) * 0.7
+  );
+}
+
+function cavernRoof(
+  minX: number,
+  maxX: number,
+  minZ: number,
+  maxZ: number,
+): BufferGeometry {
+  const columns = 10;
+  const rows = 24;
+  const positions: number[] = [];
+  const uv: number[] = [];
+  const indices: number[] = [];
+  for (let row = 0; row <= rows; row++) {
+    for (let column = 0; column <= columns; column++) {
+      const x = minX + (column / columns) * (maxX - minX);
+      const z = minZ + (row / rows) * (maxZ - minZ);
+      positions.push(x, breakerRoofHeight(x, z), z);
+      uv.push(
+        ((column / columns) * (maxX - minX)) / 15,
+        ((row / rows) * (maxZ - minZ)) / 15,
+      );
+      if (row < rows && column < columns) {
+        const a = row * (columns + 1) + column;
+        const b = a + 1;
+        const c = a + columns + 1;
+        indices.push(a, c, b, b, c, c + 1);
+      }
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 export class BreakerVisual {
@@ -97,6 +206,24 @@ export class BreakerVisual {
   );
   private readonly ceilingLights = new Group();
   private readonly scenery = new Group();
+  private readonly cavernShell = new Group();
+  private readonly shellMaterial = new MeshStandardMaterial({
+    color: 0x607f91,
+    map: surfaceTexture('gravel'),
+    bumpMap: null,
+    bumpScale: 0.15,
+    roughness: 0.95,
+    emissive: 0x102b3b,
+    emissiveIntensity: 0.35,
+    side: DoubleSide,
+    fog: false,
+  });
+  private readonly terrainMaterial = this.shellMaterial.clone();
+  private readonly backMaterial = this.shellMaterial.clone();
+  private readonly wallMaterials = {
+    left: this.wallMaterial.clone(),
+    right: this.wallMaterial.clone(),
+  };
   private readonly sceneryDummy = new Object3D();
   private readonly sceneryInstances: {
     mesh: InstancedMesh;
@@ -258,19 +385,55 @@ export class BreakerVisual {
     }
     this.group.add(this.ceilingLights);
     this.scenery.name = 'breaker-outside-scenery';
-    const ground = new Mesh(
-      new PlaneGeometry(120, BREAKER.roadLength + 40),
-      new MeshStandardMaterial({
-        color: 0x203b49,
-        map: surfaceTexture('gravel'),
-        roughness: 1,
-        fog: false,
-      }),
+    this.cavernShell.name = 'breaker-cavern-shell';
+    this.shellMaterial.bumpMap = this.shellMaterial.map;
+    for (const material of [this.terrainMaterial, this.backMaterial]) {
+      material.map = this.shellMaterial.map?.clone() ?? null;
+      material.bumpMap = material.map;
+    }
+    this.terrainMaterial.vertexColors = true;
+    for (const material of [
+      this.wallMaterials.left,
+      this.wallMaterials.right,
+    ]) {
+      material.map = this.wallMaterial.map?.clone() ?? null;
+      material.bumpMap = material.map;
+    }
+    const roof = new Mesh(cavernRoof(-13, 13, -140, -65), this.shellMaterial);
+    roof.name = 'breaker-cavern-ceiling';
+    this.cavernShell.add(roof);
+    const back = new Mesh(new PlaneGeometry(110, 42, 10, 5), this.backMaterial);
+    back.name = 'breaker-cavern-back-wall';
+    back.position.set(0, 14, -140);
+    this.cavernShell.add(back);
+    const roofLights = new InstancedMesh(
+      new SphereGeometry(0.22, 8, 6),
+      new MeshBasicMaterial({ color: 0xffd27d, toneMapped: false, fog: false }),
+      14,
     );
+    roofLights.name = 'breaker-cavern-ceiling-lights';
+    roofLights.userData.roof = true;
+    let roofLight = 0;
+    for (const side of [-1, 1]) {
+      for (let index = 0; index < 7; index++) {
+        const x = side * 10;
+        const z = -70 - index * 10;
+        this.sceneryDummy.position.set(x, breakerRoofHeight(x, z) - 0.6, z);
+        this.sceneryDummy.rotation.set(0, 0, 0);
+        this.sceneryDummy.scale.setScalar(1);
+        this.sceneryDummy.updateMatrix();
+        this.placeScenery(roofLights, roofLight++, z);
+      }
+    }
+    this.cavernShell.add(roofLights);
+    for (const side of [-1, 1]) {
+      const light = new PointLight(0x70b9e4, 18, 65, 1.4);
+      light.position.set(side * 18, 8, -30);
+      this.cavernShell.add(light);
+    }
+    this.group.add(this.cavernShell);
+    const ground = new Mesh(cavernTerrain(), this.terrainMaterial);
     ground.name = 'breaker-cavern-floor';
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(0, -0.8, BREAKER.roadCenterZ + 10);
-    ground.material.map?.repeat.set(14, 24);
     this.scenery.add(ground);
     const rocks = new InstancedMesh(
       new IcosahedronGeometry(1, 0),
@@ -280,7 +443,7 @@ export class BreakerVisual {
         flatShading: true,
         fog: false,
       }),
-      112,
+      64,
     );
     rocks.name = 'breaker-cavern-rocks';
     const rockColor = new Color();
@@ -297,23 +460,18 @@ export class BreakerVisual {
       48,
     );
     crystals.name = 'breaker-cavern-crystals';
-    const pipes = new InstancedMesh(
-      new CylinderGeometry(0.22, 0.22, 6, 8),
+    const wallDetails = new InstancedMesh(
+      new IcosahedronGeometry(1, 0),
       new MeshStandardMaterial({
-        color: 0x7b8b8a,
-        roughness: 0.55,
-        metalness: 0.65,
+        color: 0x607b87,
+        roughness: 0.95,
+        flatShading: true,
         fog: false,
       }),
       16,
     );
-    pipes.name = 'breaker-cavern-pipes';
-    const lamps = new InstancedMesh(
-      new SphereGeometry(0.22, 8, 6),
-      new MeshBasicMaterial({ color: 0xffc36a, toneMapped: false, fog: false }),
-      16,
-    );
-    lamps.name = 'breaker-cavern-lamps';
+    wallDetails.name = 'breaker-cavern-wall-details';
+    wallDetails.userData.wall = true;
     const stalagmites = new InstancedMesh(
       new ConeGeometry(0.8, 3.5, 7),
       new MeshStandardMaterial({
@@ -336,6 +494,7 @@ export class BreakerVisual {
       48,
     );
     stalactites.name = 'breaker-cavern-stalactites';
+    stalactites.userData.roof = true;
     const pools = new InstancedMesh(
       new CircleGeometry(1, 28),
       this.waterMaterial,
@@ -409,26 +568,26 @@ export class BreakerVisual {
           this.sceneryDummy.updateMatrix();
           this.placeScenery(crystals, crystalIndex++, z + (crystal % 2) * 0.8);
         }
-        const item = side < 0 ? index : index + 8;
-        this.sceneryDummy.position.set(side * 15, 0.7, z - 4);
-        this.sceneryDummy.rotation.set(Math.PI / 2, 0, side * 0.15);
-        this.sceneryDummy.scale.setScalar(1);
-        this.sceneryDummy.updateMatrix();
-        this.placeScenery(pipes, item, z - 4);
-        this.sceneryDummy.position.set(side * 14, 2, z - 4);
-        this.sceneryDummy.rotation.set(0, 0, 0);
-        this.sceneryDummy.updateMatrix();
-        this.placeScenery(lamps, item, z - 4);
       }
     }
     for (const side of [-1, 1]) {
-      for (let index = 0; index < 40; index++) {
-        const z = 20 - index * 4.5;
-        const x = side * (13.5 + (index % 6) * 3.3);
+      for (let index = 0; index < 8; index++) {
+        const slot = (side < 0 ? 0 : 8) + index;
+        const z = 15 - index * 18;
+        const x = side * 48;
+        this.sceneryDummy.position.set(x, breakerWallHeight(x, z) + 0.3, z);
+        this.sceneryDummy.rotation.set(index * 0.25, index * 0.6, side * 0.2);
+        this.sceneryDummy.scale.set(0.8, 1.1, 1.6);
+        this.sceneryDummy.updateMatrix();
+        this.placeScenery(wallDetails, slot, z);
+      }
+      for (let index = 0; index < 16; index++) {
+        const z = 20 - index * 9;
+        const x = side * (15 + (index % 5) * 3.3);
         const rock = rockIndex++;
         this.sceneryDummy.position.set(x, -0.3 + (index % 3) * 0.15, z);
         this.sceneryDummy.rotation.set(index * 0.7, index * 1.3, index * 0.23);
-        const size = 0.7 + (index % 4) * 0.5;
+        const size = 0.6 + (index % 4) * 0.3;
         this.sceneryDummy.scale.set(size * 1.3, size * 0.85, size);
         this.sceneryDummy.updateMatrix();
         rocks.setColorAt(
@@ -443,6 +602,7 @@ export class BreakerVisual {
         const slot = (side < 0 ? 0 : 24) + index;
         const z = 18 - index * 7;
         const x = side * (14 + (index % 5) * 3.4);
+        const stalactiteScale = 0.7 + (index % 4) * 0.3;
         this.sceneryDummy.position.set(x, 0.3 + (index % 3) * 0.3, z);
         this.sceneryDummy.rotation.set(
           ((index % 3) - 1) * 0.18,
@@ -456,10 +616,12 @@ export class BreakerVisual {
         );
         this.sceneryDummy.updateMatrix();
         this.placeScenery(stalagmites, slot, z);
+        const roofX = side * (5 + (index % 3) * 2);
+        const roofZ = -70 - index * 2.8;
         this.sceneryDummy.position.set(
-          x + side * 1.3,
-          7.8 + (index % 3) * 0.6,
-          z - 2,
+          roofX,
+          breakerRoofHeight(roofX, roofZ) - 1.75 * stalactiteScale,
+          roofZ,
         );
         this.sceneryDummy.rotation.set(
           Math.PI + (index % 2) * 0.12,
@@ -468,17 +630,17 @@ export class BreakerVisual {
         );
         this.sceneryDummy.scale.set(
           0.65 + (index % 2) * 0.3,
-          0.7 + (index % 4) * 0.3,
+          stalactiteScale,
           0.7,
         );
         this.sceneryDummy.updateMatrix();
-        this.placeScenery(stalactites, slot, z - 2);
+        this.placeScenery(stalactites, slot, roofZ);
       }
       for (let index = 0; index < 8; index++) {
         const slot = (side < 0 ? 0 : 8) + index;
         const z = 14 - index * 19;
         const x = side * (16 + (index % 3) * 5);
-        this.sceneryDummy.position.set(x, -0.7, z);
+        this.sceneryDummy.position.set(x, -0.08, z);
         this.sceneryDummy.rotation.set(-Math.PI / 2, 0, index * 0.3);
         this.sceneryDummy.scale.set(
           2.3 + (index % 3) * 0.6,
@@ -488,7 +650,7 @@ export class BreakerVisual {
         this.sceneryDummy.updateMatrix();
         this.placeScenery(pools, slot, z);
         for (let ripple = 0; ripple < 2; ripple++) {
-          this.sceneryDummy.position.set(x, -0.65, z);
+          this.sceneryDummy.position.set(x, -0.03, z);
           this.sceneryDummy.rotation.set(-Math.PI / 2, 0, index * 0.3);
           this.sceneryDummy.scale.set(
             1.3 + ripple * 0.7,
@@ -527,8 +689,7 @@ export class BreakerVisual {
     this.scenery.add(
       rocks,
       crystals,
-      pipes,
-      lamps,
+      wallDetails,
       stalagmites,
       stalactites,
       pools,
@@ -540,9 +701,9 @@ export class BreakerVisual {
     for (const side of [-1, 1]) {
       const wall = new Mesh(
         new BoxGeometry(0.7, 8, BREAKER.roadLength),
-        this.wallMaterial,
+        side < 0 ? this.wallMaterials.left : this.wallMaterials.right,
       );
-      wall.name = 'breaker-wall';
+      wall.name = `breaker-wall-${side < 0 ? 'left' : 'right'}`;
       wall.position.set(side * (BREAKER.wall + 0.35), 4, BREAKER.roadCenterZ);
       this.group.add(wall);
       const rail = new Mesh(
@@ -721,14 +882,34 @@ export class BreakerVisual {
     for (const material of [
       this.floor.material,
       this.wallMaterial,
+      this.wallMaterials.left,
+      this.wallMaterials.right,
       this.ceiling.material,
       this.laneMaterial,
       this.railMaterial,
+      this.shellMaterial,
+      this.terrainMaterial,
+      this.backMaterial,
     ]) {
       material.opacity = reveal;
       if (material.transparent !== reveal < 1) material.needsUpdate = true;
       material.transparent = reveal < 1;
       material.depthWrite = reveal >= 1;
+    }
+    this.cavernShell.visible = model.active || reveal >= 0.8;
+    for (const child of this.cavernShell.children) {
+      if (child instanceof Mesh || child instanceof InstancedMesh) {
+        if (
+          child.material instanceof MeshBasicMaterial ||
+          child.material instanceof MeshStandardMaterial
+        ) {
+          child.material.opacity = reveal;
+          if (child.material.transparent !== reveal < 1)
+            child.material.needsUpdate = true;
+          child.material.transparent = reveal < 1;
+          child.material.depthWrite = reveal >= 1;
+        }
+      }
     }
     for (const child of this.scenery.children) {
       if (
@@ -751,27 +932,48 @@ export class BreakerVisual {
       }
     }
     this.floor.visible = reveal > 0;
-    this.ceiling.visible = reveal > 0;
+    this.ceiling.visible = !model.active && reveal > 0 && reveal < 0.8;
+    for (const side of ['left', 'right']) {
+      const wall = this.group.getObjectByName(`breaker-wall-${side}`);
+      if (wall) wall.visible = !model.active && reveal > 0 && reveal < 0.8;
+    }
     this.scenery.visible = reveal > 0;
     this.lanes.visible = reveal > 0;
     for (const { mesh, bases } of this.sceneryInstances) {
       for (let index = 0; index < mesh.count; index++) {
-        const base = bases[index] ?? 0;
+        const base = bases[index];
+        if (base === undefined) continue;
         mesh.getMatrixAt(index, this.sceneryDummy.matrix);
-        this.sceneryDummy.matrix.elements[14] = breakerSceneryZ(
-          base,
-          model.roadScroll,
-        );
+        this.sceneryDummy.matrix.elements[14] = mesh.userData.roof
+          ? breakerRoofSceneryZ(base, model.roadScroll)
+          : breakerSceneryZ(base, model.roadScroll);
+        const z = this.sceneryDummy.matrix.elements[14]!;
+        const x = this.sceneryDummy.matrix.elements[12]!;
+        if (mesh.userData.wall)
+          this.sceneryDummy.matrix.elements[13] = breakerWallHeight(x, z) + 0.3;
+        if (mesh.userData.roof)
+          this.sceneryDummy.matrix.elements[13] = breakerRoofHeight(x, z) - 0.6;
         mesh.setMatrixAt(index, this.sceneryDummy.matrix);
       }
       mesh.instanceMatrix.needsUpdate = true;
     }
-    this.ceilingLights.visible = model.age < 0.6;
+    this.ceilingLights.visible = !model.active && model.age < 0.6;
     this.lanes.position.z = model.roadScroll % BREAKER.roadDashSpacing;
     if (this.floor.material.map)
       this.floor.material.map.offset.y = model.roadScroll / 20;
-    if (this.wallMaterial.map)
-      this.wallMaterial.map.offset.x = model.roadScroll / 20;
+    const ground = this.scenery.getObjectByName('breaker-cavern-floor');
+    if (
+      ground instanceof Mesh &&
+      ground.material instanceof MeshStandardMaterial &&
+      ground.material.map
+    )
+      ground.material.map.offset.x = -model.roadScroll / 20;
+    if (this.wallMaterials.left.map)
+      this.wallMaterials.left.map.offset.x = model.roadScroll / 20;
+    if (this.wallMaterials.right.map)
+      this.wallMaterials.right.map.offset.x = -model.roadScroll / 20;
+    if (this.shellMaterial.map)
+      this.shellMaterial.map.offset.y = -model.roadScroll / 20;
     this.funnel.visible = model.active || reveal >= 0.8;
     this.funnel.position.x = model.paddleX;
     this.funnel.scale.x = model.paddleHalf / BREAKER.paddleHalf;

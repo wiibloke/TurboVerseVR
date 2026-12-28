@@ -1584,6 +1584,21 @@ button:focus-visible {
   font-size: 0.7rem;
   color: #c7e7ff;
 }
+#settings-fullscreen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+#settings-fullscreen svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .binding-options {
   margin: 0.2rem 0;
 }
@@ -1986,4 +2001,12 @@ button:focus-visible {
 #viewport:not([data-camera='2']) #dials .dial-fire {
   top: 0;
   right: 0;
+}
+#game[data-breaker-active='true'] #viewport #dials {
+  left: 0.6rem;
+  right: 0.6rem;
+  top: 0.6rem;
+}
+#game[data-breaker-active='true'] #viewport #dials .dial-damage {
+  top: 1.8rem;
 }

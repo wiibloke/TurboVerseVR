@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  DoubleSide,
   FrontSide,
   InstancedMesh,
   Matrix4,
@@ -49,6 +50,10 @@ import { Road } from '../src/environment/road.ts';
 import { roadScrollDistance } from '../src/environment/road.ts';
 import { trackScene } from '../src/ui/tracks.ts';
 import { BreakerVisual, breakerSceneryZ } from '../src/effects/breaker.ts';
+import {
+  breakerRoofSceneryZ,
+  breakerWallHeight,
+} from '../src/effects/breaker.ts';
 
 test('bonus tunnels occur on 3, 7, 11, 15 and 19 without overlapping space levels', () => {
   for (let level = 1; level <= 20; level++) {
@@ -417,8 +422,42 @@ test('collection visual has a glowing funnel, small cars and fast scenery', () =
     ceiling instanceof Mesh && ceiling.material instanceof MeshStandardMaterial,
   );
   assert.equal(ceiling.material.side, FrontSide);
+  assert.equal(ceiling.visible, false);
   assert.equal(ceiling.position.y, CONFIG.tunnelHeight);
-  assert.equal(rocks.count, 112);
+  const shell = visual.group.getObjectByName('breaker-cavern-shell');
+  assert.ok(shell?.visible);
+  const roof = shell.getObjectByName('breaker-cavern-ceiling');
+  assert.ok(roof instanceof Mesh);
+  assert.equal(roof.material.side, DoubleSide);
+  roof.geometry.computeBoundingBox();
+  assert.equal(roof.geometry.boundingBox?.min.x, -13);
+  assert.equal(roof.geometry.boundingBox?.max.x, 13);
+  assert.ok(shell.getObjectByName('breaker-cavern-back-wall'));
+  assert.ok(
+    scenery.getObjectByName('breaker-cavern-wall-details') instanceof
+      InstancedMesh,
+  );
+  assert.equal(scenery.getObjectByName('breaker-cavern-pipes'), undefined);
+  assert.equal(scenery.getObjectByName('breaker-cavern-lamps'), undefined);
+  assert.equal(shell.getObjectByName('breaker-cavern-wall-left'), undefined);
+  assert.equal(shell.getObjectByName('breaker-cavern-wall-right'), undefined);
+  const wallDetails = scenery.getObjectByName('breaker-cavern-wall-details');
+  assert.ok(wallDetails instanceof InstancedMesh);
+  wallDetails.getMatrixAt(0, matrix);
+  assert.equal(matrix.elements[14], breakerSceneryZ(15, 7));
+  assert.equal(
+    shell.getObjectByName('breaker-cavern-ceiling-rocks'),
+    undefined,
+  );
+  assert.equal(
+    visual.group.getObjectByName('breaker-wall-left')?.visible,
+    false,
+  );
+  assert.equal(
+    visual.group.getObjectByName('breaker-wall-right')?.visible,
+    false,
+  );
+  assert.equal(rocks.count, 64);
   for (const name of [
     'stalagmites',
     'stalactites',
@@ -433,12 +472,26 @@ test('collection visual has a glowing funnel, small cars and fast scenery', () =
   }
   const ground = scenery.getObjectByName('breaker-cavern-floor');
   assert.ok(ground instanceof Mesh);
-  assert.ok(ground.geometry.parameters.width >= 100);
-  assert.ok(ground.geometry.parameters.height >= BREAKER.roadLength + 40);
+  assert.ok(ground.geometry.getAttribute('color'));
+  assert.equal(ground.material.vertexColors, true);
+  ground.geometry.computeBoundingBox();
+  assert.equal(ground.geometry.boundingBox?.min.x, -60);
+  assert.equal(ground.geometry.boundingBox?.max.x, 60);
+  assert.equal(breakerWallHeight(0, 0), -0.15);
+  assert.equal(breakerWallHeight(13, 0), -0.15);
+  assert.equal(breakerWallHeight(40, 0), -0.15);
+  assert.ok(breakerWallHeight(48, 0) > 0);
+  assert.equal(ground.material.map.offset.x, -7 / 20);
   const stalactites = scenery.getObjectByName('breaker-cavern-stalactites');
   assert.ok(stalactites instanceof InstancedMesh);
   stalactites.getMatrixAt(0, matrix);
   assert.ok(matrix.elements[5] < 0);
+  assert.ok(matrix.elements[14] < -65);
+  assert.equal(breakerRoofSceneryZ(-70, 75), -70);
+  game.roadScroll = 100;
+  visual.update(game, 0, 2);
+  stalactites.getMatrixAt(0, matrix);
+  assert.notEqual(matrix.elements[14], 8);
   const stalagmites = scenery.getObjectByName('breaker-cavern-stalagmites');
   assert.ok(stalagmites instanceof InstancedMesh);
   stalagmites.getMatrixAt(0, matrix);

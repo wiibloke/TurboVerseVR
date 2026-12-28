@@ -216,9 +216,9 @@ const modeRemote = document.querySelector<HTMLButtonElement>('#mode-remote');
 const modeGamepad = document.querySelector<HTMLButtonElement>('#mode-gamepad');
 const gamepadOptions = document.querySelector<HTMLElement>('#gamepad-options');
 const gamepadStatus = document.querySelector('#gamepad-status');
-const pauseFullscreen =
-  document.querySelector<HTMLButtonElement>('#pause-fullscreen');
-const pauseMessage = document.querySelector('#pause-message');
+const settingsFullscreen = document.querySelector<HTMLButtonElement>(
+  '#settings-fullscreen',
+);
 const keyboardOptions =
   document.querySelector<HTMLElement>('#keyboard-options');
 const touchOptions = document.querySelector<HTMLElement>('#touch-options');
@@ -1484,13 +1484,13 @@ if (view) {
   function syncFullscreen(): void {
     const active = !!document.fullscreenElement;
     const label = fullscreenLabel(active);
-    const text = pauseFullscreen?.querySelector('span');
+    const text = settingsFullscreen?.querySelector('span');
     if (text) text.textContent = label;
-    pauseFullscreen?.setAttribute(
+    settingsFullscreen?.setAttribute(
       'aria-label',
       active ? 'Switch to window' : 'Switch to full screen',
     );
-    pauseFullscreen?.setAttribute('aria-pressed', String(active));
+    settingsFullscreen?.setAttribute('aria-pressed', String(active));
   }
   let wasFullscreen = !!document.fullscreenElement;
   document.addEventListener('fullscreenchange', () => {
@@ -1505,16 +1505,16 @@ if (view) {
     wasFullscreen = !!document.fullscreenElement;
   });
   let fullscreenBusy = false;
-  pauseFullscreen?.addEventListener('click', () => {
+  settingsFullscreen?.addEventListener('click', () => {
     if (fullscreenBusy) return;
     fullscreenBusy = true;
-    if (pauseFullscreen) pauseFullscreen.disabled = true;
+    if (settingsFullscreen) settingsFullscreen.disabled = true;
     void toggleFullscreen(document, document.documentElement)
       .then(
         () => syncFullscreen(),
         (error: unknown) => {
-          if (pauseMessage)
-            pauseMessage.textContent =
+          if (controlMessage)
+            controlMessage.textContent =
               error instanceof Error
                 ? error.message
                 : 'Fullscreen could not be changed.';
@@ -1522,7 +1522,7 @@ if (view) {
       )
       .finally(() => {
         fullscreenBusy = false;
-        if (pauseFullscreen) pauseFullscreen.disabled = false;
+        if (settingsFullscreen) settingsFullscreen.disabled = false;
         syncFullscreen();
       });
   });
