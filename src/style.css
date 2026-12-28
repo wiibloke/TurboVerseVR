@@ -1027,8 +1027,8 @@ button:focus-visible {
 .touch-pad {
   left: max(0.8rem, env(safe-area-inset-left));
   bottom: calc(max(1rem, env(safe-area-inset-bottom)) + var(--touch-lift, 0px));
-  width: clamp(108px, 20vw, 136px);
-  height: clamp(108px, 20vw, 136px);
+  width: clamp(86px, 16vw, 108px);
+  height: clamp(86px, 16vw, 108px);
   display: grid;
   grid-template: repeat(3, 1fr) / repeat(3, 1fr);
   border: 2px solid #72eaff;
@@ -1072,8 +1072,8 @@ button:focus-visible {
   bottom: calc(
     max(1.5rem, env(safe-area-inset-bottom)) + var(--touch-lift, 0px)
   );
-  width: 76px;
-  height: 76px;
+  width: 62px;
+  height: 62px;
   padding: 0;
   border: 2px solid #72eaff;
   border-radius: 50%;
@@ -1139,10 +1139,10 @@ button:focus-visible {
 #touch-camera {
   right: max(1.2rem, env(safe-area-inset-right));
   bottom: calc(
-    max(1.5rem, env(safe-area-inset-bottom)) + 88px + var(--touch-lift, 0px)
+    max(1.5rem, env(safe-area-inset-bottom)) + 72px + var(--touch-lift, 0px)
   );
-  width: 56px;
-  height: 56px;
+  width: 46px;
+  height: 46px;
   padding: 0;
   border: 2px solid #72eaff;
   border-radius: 50%;
@@ -1768,7 +1768,7 @@ button:focus-visible {
   overflow: visible;
   border: 0;
   background: none;
-  font-size: clamp(0.85rem, 3vw, 2.2rem);
+  font-size: clamp(1.4rem, 6vw, 3rem);
   font-weight: 900;
   letter-spacing: 0.04em;
   color: #0b1830;
@@ -1789,14 +1789,14 @@ button:focus-visible {
   top: 0;
 }
 #dials {
-  --dial: min(17vw, 7.5rem);
+  --dial: min(14.5vw, 7.5rem);
   display: none;
   position: absolute;
   z-index: 4;
   top: 0.4rem;
   left: 0.3rem;
   right: 0.3rem;
-  grid-template-columns: 1fr var(--score-gap, clamp(8.5rem, 33vw, 28rem)) 1fr;
+  grid-template-columns: 1fr var(--score-gap, clamp(8.5rem, 36vw, 28rem)) 1fr;
   align-items: start;
   pointer-events: none;
 }
@@ -1815,7 +1815,7 @@ button:focus-visible {
 }
 #dials .dial-right {
   grid-column: 3;
-  justify-content: flex-start;
+  justify-content: flex-end;
 }
 #dials .dial {
   display: block;
@@ -1826,7 +1826,8 @@ button:focus-visible {
 }
 #dials .dial-damage,
 #dials .dial-fire {
-  width: calc(var(--dial) * 0.86);
+  width: calc(var(--dial) * 0.98);
+  margin-top: 1.4rem;
 }
 #viewport[data-camera='2'] #dials {
   display: block;
@@ -1843,6 +1844,7 @@ button:focus-visible {
 }
 #viewport[data-camera='2'] #dials .dial {
   position: absolute;
+  margin-top: 0;
 }
 #viewport[data-camera='2'] #dials .dial-speed {
   width: 15.75%;
@@ -1858,4 +1860,27 @@ button:focus-visible {
   width: 13.6%;
   left: 60.1%;
   top: 53.2%;
+}
+
+#pause-panel .pause-menu {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+#pause-panel .pause-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.7rem;
+  text-align: left;
+}
+#pause-panel .pause-menu svg {
+  flex: 0 0 1.4rem;
+  width: 1.4rem;
+  height: 1.4rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
