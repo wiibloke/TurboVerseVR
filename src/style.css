@@ -1013,6 +1013,9 @@ button:focus-visible {
 #touch-controls[hidden] {
   display: none;
 }
+#game[data-device='mobile'] #touch-controls {
+  --touch-lift: 4.5rem;
+}
 .touch-pad,
 #touch-fire,
 #touch-camera {
@@ -1023,7 +1026,7 @@ button:focus-visible {
 }
 .touch-pad {
   left: max(0.8rem, env(safe-area-inset-left));
-  bottom: max(1rem, env(safe-area-inset-bottom));
+  bottom: calc(max(1rem, env(safe-area-inset-bottom)) + var(--touch-lift, 0px));
   width: clamp(108px, 20vw, 136px);
   height: clamp(108px, 20vw, 136px);
   display: grid;
@@ -1066,7 +1069,7 @@ button:focus-visible {
 }
 #touch-fire {
   right: max(0.8rem, env(safe-area-inset-right));
-  bottom: max(1.5rem, env(safe-area-inset-bottom));
+  bottom: calc(max(1.5rem, env(safe-area-inset-bottom)) + var(--touch-lift, 0px));
   width: 76px;
   height: 76px;
   padding: 0;
@@ -1133,7 +1136,9 @@ button:focus-visible {
 }
 #touch-camera {
   right: max(1.2rem, env(safe-area-inset-right));
-  bottom: calc(max(1.5rem, env(safe-area-inset-bottom)) + 88px);
+  bottom: calc(
+    max(1.5rem, env(safe-area-inset-bottom)) + 88px + var(--touch-lift, 0px)
+  );
   width: 56px;
   height: 56px;
   padding: 0;
@@ -1709,4 +1714,32 @@ button:focus-visible {
 #leaderboard-message {
   min-height: 1rem;
   color: #ffd54a;
+}
+
+#game[data-playing='true'] .hud-tools {
+  display: none;
+}
+#game[data-camera='2'] .hud-stats > .damage-meter,
+#game[data-camera='2'] .hud-stats > .fire-meter {
+  display: none;
+}
+#game[data-playing='true'] #hud {
+  padding-block: 0.2rem;
+}
+#game[data-playing='true'] .hud-stats,
+#game[data-playing='true'] .hud-stats > span {
+  min-height: 1.6rem;
+}
+#game[data-playing='true'] .hud-exit {
+  min-height: 1.6rem;
+  flex-basis: 1.6rem;
+  width: 1.6rem;
+  padding: 0.2rem;
+}
+.cockpit-arc-fill {
+  transition: stroke-dasharray 0.2s ease;
+}
+#pause-panel .pause-controls {
+  width: 100%;
+  margin-top: 0.5rem;
 }

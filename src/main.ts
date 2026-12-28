@@ -81,6 +81,22 @@ function setText(element: Element | null, text: string): void {
 
 const viewport = document.querySelector<HTMLDivElement>('#viewport');
 const cockpitSpeed = document.querySelector('#cockpit-speed');
+const cockpitDamage = document.querySelector('#cockpit-damage');
+const cockpitDamageArc = document.querySelector('#cockpit-damage-arc');
+const cockpitFire = document.querySelector('#cockpit-fire');
+const cockpitFireArc = document.querySelector('#cockpit-fire-arc');
+
+// Orange until 70% damage, then blends to red at 100%.
+function damageDialColor(damage: number): string {
+  const t = Math.min(1, Math.max(0, (damage - 70) / 30));
+  return `hsl(${Math.round(28 - 28 * t)} 100% ${Math.round(60 - 8 * t)}%)`;
+}
+
+// Blue through violet to magenta as firepower grows.
+function fireDialColor(percent: number): string {
+  const t = Math.min(1, Math.max(0, percent / 100));
+  return `hsl(${Math.round(215 + 105 * t)} 100% 65%)`;
+}
 const game = document.querySelector<HTMLElement>('#game');
 const logo = document.querySelector<HTMLElement>('#game-logo');
 const status = document.querySelector<HTMLParagraphElement>('#status');
@@ -1116,6 +1132,9 @@ if (view) {
   }
   pauseResume.addEventListener('click', resumeRace);
   pauseExit.addEventListener('click', exitRace);
+  document
+    .querySelector<HTMLButtonElement>('#pause-controls')
+    ?.addEventListener('click', () => layout?.click());
   home.addEventListener('click', exitRace);
   mobileExit?.addEventListener('click', handleBack);
   function handleBack(): void {
@@ -1280,8 +1299,10 @@ if (view) {
     if (!controlsPanel || controlsPanel.hidden) return;
     if (audioChanged) saveAudio();
     controlsPanel.hidden = true;
-    remote.active = model.status === 'playing';
-    layout?.focus();
+    const paused = !!pausePanel && !pausePanel.hidden;
+    remote.active = model.status === 'playing' && !paused;
+    if (paused) document.querySelector<HTMLElement>('#pause-controls')?.focus();
+    else layout?.focus();
   }
   controlsClose.addEventListener('click', closeControls);
   let controlsDragStarted = false;
@@ -1389,7 +1410,11 @@ if (view) {
         model.status === 'complete' || model.showGameOver,
       );
     if (logo) logo.hidden = !menuVisible;
-    if (game) game.dataset.menu = String(menuVisible);
+    if (game) {
+      game.dataset.menu = String(menuVisible);
+      game.dataset.playing = String(model.status === 'playing' && !menuVisible);
+      game.dataset.camera = viewport?.dataset.camera ?? '';
+    }
     if (menuVisible !== previousMenu) {
       previousMenu = menuVisible;
       if (menuVisible) requestAnimationFrame(positionMenu);
@@ -1562,6 +1587,10 @@ if (view) {
       damageMeter.style.setProperty('--meter', `${model.damage}%`);
       damageMeter.setAttribute('aria-valuenow', String(model.damage));
     }
+    const damageColor = damageDialColor(model.damage);
+    setText(cockpitDamage, `${model.damage}%`);
+    cockpitDamageArc?.setAttribute('stroke', damageColor);
+    cockpitDamageArc?.setAttribute('stroke-dasharray', `${model.damage} 100`);
     setText(score, formatScore(model.displayedScore));
     setText(speed, `×${model.speedMultiplier}`);
     const gauge = speedometer(model.effectiveSpeedMultiplier);
@@ -1584,6 +1613,14 @@ if (view) {
       speedMeter.setAttribute('aria-valuenow', String(model.speedMultiplier));
     }
     setText(fire, `×${model.fireMultiplier}`);
+    const firePct = fireProgress(
+      model.fireMultiplier,
+      model.fireBoosts,
+      model.firePowerLocked,
+    );
+    setText(cockpitFire, `×${model.fireMultiplier}`);
+    cockpitFireArc?.setAttribute('stroke', fireDialColor(firePct));
+    cockpitFireArc?.setAttribute('stroke-dasharray', `${firePct} 100`);
     if (fireMeter) {
       fireMeter.style.setProperty(
         '--meter',
