@@ -1069,7 +1069,9 @@ button:focus-visible {
 }
 #touch-fire {
   right: max(0.8rem, env(safe-area-inset-right));
-  bottom: calc(max(1.5rem, env(safe-area-inset-bottom)) + var(--touch-lift, 0px));
+  bottom: calc(
+    max(1.5rem, env(safe-area-inset-bottom)) + var(--touch-lift, 0px)
+  );
   width: 76px;
   height: 76px;
   padding: 0;
