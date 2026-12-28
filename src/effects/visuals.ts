@@ -28,6 +28,7 @@ import {
   LEVELS,
   RACE_DISTANCE,
   RACE_PACE,
+  RACE_WORLD_PACE,
   roadCenter,
   roadPoint,
   roadWidth,
@@ -122,6 +123,14 @@ export function enemyFireHeight(kind: EnemyAmmoKind): number {
 
 export function enemyFireGlowHeight(kind: EnemyAmmoKind): number {
   return kind === 'mine' ? 0.35 : 1;
+}
+
+export function enemyMissileRotation(vx: number, vz: number): number {
+  if (vx === 0 && vz === 0) return -Math.PI / 2;
+  const direction = vx !== 0 ? Math.sign(vx) : Math.sign(vz);
+  const tilt =
+    vx === 0 ? 0 : ((vz / (Math.abs(vx) + Math.abs(vz))) * Math.PI) / 6;
+  return -direction * (Math.PI / 2 + tilt);
 }
 
 export function finishBannerText(level: number): string {
@@ -1145,7 +1154,7 @@ export class VisualEffects {
         const location = projectilePosition(bullet, center);
         const heading = Math.atan2(
           bullet.vx,
-          CONFIG.projectileSpeed * CONFIG.worldPace,
+          CONFIG.projectileSpeed * RACE_WORLD_PACE,
         );
         visual.position.set(location.x, 1 + location.height, location.z);
         visual.rotation.y = heading;
@@ -1199,7 +1208,10 @@ export class VisualEffects {
             location.z,
           );
           artwork.scale.setScalar(enemyFireArtworkScale(bullet.kind));
-          artwork.material.rotation = 0;
+          artwork.material.rotation =
+            bullet.kind === 'missile'
+              ? enemyMissileRotation(bullet.vx, bullet.vz)
+              : 0;
         }
         if (mine && bullet.kind === 'mine')
           mine.scale.setScalar(enemyFireArtworkScale('mine'));

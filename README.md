@@ -55,8 +55,9 @@ MUSIC**; the first tap, click or key press unmutes and restarts the theme from
 the beginning. This applies on mobile and desktop.
 
 Use **CONTROLS** in the HUD to switch layouts. Marked junctions switch between real and sci-fi according to
-whether you drive straight or take the signed branch. Each fixed level takes
-180 seconds (three minutes) at normal speed; acceleration and speed pickups cover it faster.
+whether you drive straight or take the signed branch. Each fixed level has a
+180-second (three-minute) target; acceleration and speed pickups cover it faster.
+Track and race traffic move 15% slower overall without changing the speed gauges or mini-game pace.
 At level completion, each second faster than the target awards 10 points; each
 second slower deducts 10. The result counts remaining seconds down and points
 up, and the race timer shows the actual time remaining against the target.

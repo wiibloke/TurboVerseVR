@@ -4,6 +4,7 @@ import {
   LANDING_SURFACES,
   RACE_DISTANCE,
   RACE_PACE,
+  RACE_WORLD_PACE,
   speedGear,
   gearMultiplier,
   impactGearLoss,
@@ -713,12 +714,12 @@ export class GameModel {
 
   get raceSpeed(): number {
     const normal = Math.max(
-      10,
+      10 * CONFIG.raceSpeedScale,
       Math.min(this.speed, CONFIG.baseSpeed) *
         this.speedMultiplier *
-        CONFIG.worldPace,
+        RACE_WORLD_PACE,
     );
-    const peak = CONFIG.baseSpeed * CONFIG.turboMultiplier * CONFIG.worldPace;
+    const peak = CONFIG.baseSpeed * CONFIG.turboMultiplier * RACE_WORLD_PACE;
     return normal + (peak - normal) * this.turboPower;
   }
 
@@ -1352,7 +1353,7 @@ export class GameModel {
     const normalTravel =
       Math.min(this.speed, CONFIG.baseSpeed) *
       this.speedMultiplier *
-      CONFIG.worldPace;
+      RACE_WORLD_PACE;
     const travel =
       (this.turboPower > 0 ? this.raceSpeed : normalTravel) *
       dt *
@@ -1705,7 +1706,7 @@ export class GameModel {
     for (const enemy of this.enemies) {
       if (!enemy.active) continue;
       const previousZ = enemy.z;
-      enemy.z += travel - enemy.speed * dt * timeScale * CONFIG.worldPace;
+      enemy.z += travel - enemy.speed * dt * timeScale * RACE_WORLD_PACE;
       this.enemyRoadPosition(enemy);
       enemy.timer -= dt;
       enemy.fireTimer -= dt;
@@ -1811,8 +1812,8 @@ export class GameModel {
       if (!bullet.active) continue;
       const previousZ = bullet.z;
       const previousX = bullet.x;
-      bullet.z -= CONFIG.projectileSpeed * CONFIG.worldPace * dt;
-      bullet.x += bullet.vx * CONFIG.worldPace * dt;
+      bullet.z -= CONFIG.projectileSpeed * RACE_WORLD_PACE * dt;
+      bullet.x += bullet.vx * RACE_WORLD_PACE * dt;
       if (bullet.z < -85) bullet.active = false;
       const reference = this.distance - CONFIG.playerZ;
       const center = roadCenter(reference, this.levelConfig.bend, this.level);
@@ -1934,7 +1935,7 @@ export class GameModel {
               : 0),
         );
         const previousWorld =
-          world - enemy.speed * dt * timeScale * CONFIG.worldPace;
+          world - enemy.speed * dt * timeScale * RACE_WORLD_PACE;
         const previousTrack = splitProfile(
           previousWorld,
           this.level,
@@ -2156,12 +2157,12 @@ export class GameModel {
         bullet.kind === 'bullet'
           ? clamp(
               (this.speed * this.effectiveSpeedMultiplier - enemy.speed) *
-                CONFIG.worldPace,
-              -speed * CONFIG.worldPace * CONFIG.enemyProjectileRelativeCap,
-              speed * CONFIG.worldPace * CONFIG.enemyProjectileRelativeCap,
+                RACE_WORLD_PACE,
+              -speed * RACE_WORLD_PACE * CONFIG.enemyProjectileRelativeCap,
+              speed * RACE_WORLD_PACE * CONFIG.enemyProjectileRelativeCap,
             )
           : 0;
-      bullet.vz = direction * speed * CONFIG.worldPace + relative;
+      bullet.vz = direction * speed * RACE_WORLD_PACE + relative;
       bullet.vx =
         bullet.kind === 'missile'
           ? 0

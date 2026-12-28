@@ -23,6 +23,7 @@ export const CONFIG = {
   baseSpeed: 25,
   maxSpeed: 43,
   worldPace: 0.65,
+  raceSpeedScale: 0.85,
   speedStep: 0.5,
   maxSpeedMultiplier: 8,
   gearShiftTime: 1.1,
@@ -127,6 +128,8 @@ export const CONFIG = {
   landingTargetDuration: 1.2,
 } as const;
 
+// Keep course timing and mini-game motion independent of race travel speed.
+export const RACE_WORLD_PACE = CONFIG.worldPace * CONFIG.raceSpeedScale;
 export const RACE_PACE = CONFIG.baseSpeed * CONFIG.worldPace;
 export const RACE_DISTANCE = RACE_PACE * CONFIG.duration;
 const LEVEL_TIME_SCALE = CONFIG.duration / 90;
@@ -1735,7 +1738,7 @@ export function turboSchedule(
   const travel =
     CONFIG.baseSpeed *
     CONFIG.turboMultiplier *
-    CONFIG.worldPace *
+    RACE_WORLD_PACE *
     CONFIG.turboDuration;
   const hazards = [
     ...junctionSchedule(level).map((junction) => ({

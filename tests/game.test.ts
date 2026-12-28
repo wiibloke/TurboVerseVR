@@ -10,6 +10,7 @@ import {
   LEVEL_THEMES,
   RACE_DISTANCE,
   RACE_PACE,
+  RACE_WORLD_PACE,
   SPLIT_TRANSITION,
   splitSchedule,
   splitProfile,
@@ -60,6 +61,7 @@ import {
   projectileHitsEnemy,
   projectilePosition,
 } from '../src/game/model.ts';
+import { SPACE } from '../src/game/space.ts';
 import {
   Road,
   hillVisibility,
@@ -171,6 +173,7 @@ import {
   enemyFireGlowScale,
   enemyFireHeight,
   enemyFireGlowHeight,
+  enemyMissileRotation,
   finishBannerText,
   finishBannerSvg,
   celebrationDuration,
@@ -808,7 +811,7 @@ test('each track has one three-second turbo pickup in a safe map corridor', () =
   const travel =
     CONFIG.baseSpeed *
     CONFIG.turboMultiplier *
-    CONFIG.worldPace *
+    RACE_WORLD_PACE *
     CONFIG.turboDuration;
   for (const level of LEVELS) {
     const turbos = turboSchedule(level.id);
@@ -890,7 +893,7 @@ test('turbo ramps to 16x and eases down without replacing speed upgrades', () =>
   for (let i = 0; i < 14; i++) game.step(1 / 60, emptyControls());
   assert.equal(game.turboPower, 1);
   assert.equal(game.effectiveSpeedMultiplier, 16);
-  assert.equal(game.raceSpeed, CONFIG.baseSpeed * 16 * CONFIG.worldPace);
+  assert.equal(game.raceSpeed, CONFIG.baseSpeed * 16 * RACE_WORLD_PACE);
   assert.equal(game.afterburnerLength, CONFIG.turboAfterburnerLength);
   assert.equal(game.afterburnerWidth, CONFIG.turboAfterburnerWidth);
   for (let i = 0; i < 150; i++) {
@@ -921,13 +924,57 @@ test('top normal gear is exactly half boost travel speed at full acceleration', 
   const normal = game.raceSpeed;
   game.turboPower = 1;
   const boost = game.raceSpeed;
-  assert.equal(normal, CONFIG.baseSpeed * 8 * CONFIG.worldPace);
-  assert.equal(boost, CONFIG.baseSpeed * 16 * CONFIG.worldPace);
+  assert.equal(normal, CONFIG.baseSpeed * 8 * RACE_WORLD_PACE);
+  assert.equal(boost, CONFIG.baseSpeed * 16 * RACE_WORLD_PACE);
   assert.equal(boost, normal * 2);
   game.turboPower = 0;
   const before = game.distance;
   game.step(0.05, { ...emptyControls(), accelerate: true });
   assert.equal(game.distance - before, normal * 0.05);
+});
+
+test('race travel is 15 percent slower without changing gears or mini-game pace', () => {
+  assert.equal(CONFIG.raceSpeedScale, 0.85);
+  assert.equal(RACE_WORLD_PACE, CONFIG.worldPace * 0.85);
+  assert.equal(
+    RACE_DISTANCE,
+    CONFIG.baseSpeed * CONFIG.worldPace * CONFIG.duration,
+  );
+  for (const gear of [1, 2, 3, 4, 6, 8]) {
+    const game = new GameModel(() => 0.5);
+    game.start();
+    game.enemyTimer = Infinity;
+    game.pickupNext = Infinity;
+    game.turboNext = Infinity;
+    game.accelerationAssist = 'medium';
+    game.speedMultiplier = gear;
+    const before = game.distance;
+    const elapsed = game.elapsed;
+    game.step(0.05, emptyControls());
+    assert.equal(game.speedMultiplier, gear);
+    assert.ok(
+      Math.abs(
+        game.distance -
+          before -
+          CONFIG.baseSpeed * CONFIG.worldPace * 0.85 * gear * 0.05,
+      ) < 0.0001,
+    );
+    assert.ok(Math.abs(game.elapsed - elapsed - gear * 0.85 * 0.05) < 0.0001);
+    assert.equal(
+      game.raceSpeed,
+      CONFIG.baseSpeed * CONFIG.worldPace * 0.85 * gear,
+    );
+  }
+  const game = new GameModel(() => 0.5);
+  game.start();
+  game.turboPower = 1;
+  assert.equal(game.raceSpeed, CONFIG.baseSpeed * 16 * CONFIG.worldPace * 0.85);
+  assert.equal(game.effectiveSpeedMultiplier, 16);
+  assert.equal(game.breaker.roadSpeed, CONFIG.baseSpeed * CONFIG.worldPace * 7);
+  game.space.start(1, 4);
+  game.space.step(0.05, false, true, false);
+  assert.equal(SPACE.speed, 22);
+  assert.equal(game.space.playerX, SPACE.speed * 0.05);
 });
 
 test('turbo duration uses wall time when simulation frames are capped', () => {
@@ -2872,19 +2919,19 @@ test('damage reaches 100, ends gameplay, and restart resets all state', () => {
   assert.equal(game.bullets.filter((bullet) => bullet.active).length, 0);
 });
 
-test('finishes at 180 seconds, shows a physical line and awards distance points', () => {
+test('the 180-second target takes longer at 1x, shows a physical line and awards distance points', () => {
   const game = new GameModel(() => 0.5);
   game.start();
   game.accelerationAssist = 'medium';
   game.enemyTimer = 1000;
   game.pickupNext = Infinity;
   game.turboNext = Infinity;
-  for (let i = 0; i < (CONFIG.duration - 2) * 60; i++) {
+  for (let i = 0; i < (CONFIG.duration / CONFIG.raceSpeedScale - 2) * 60; i++) {
     game.playerX = 0;
     game.step(1 / 60, emptyControls());
   }
   assert.equal(game.status, 'playing');
-  assert.ok(game.finishZ < -20);
+  assert.ok(game.finishZ < 0);
   game.playerX = 0;
   advance(game, 2.1);
   assert.equal(game.status, 'complete');
@@ -2914,7 +2961,7 @@ test('every track begins with a straight opening before its first corner', () =>
   }
 });
 
-test('fixed level maps take 180 seconds at normal speed and finish faster with acceleration', () => {
+test('fixed level maps retain their 180-second target and finish faster with acceleration', () => {
   const normal = new GameModel(() => 0.5);
   const accelerated = new GameModel(() => 0.5);
   for (const game of [normal, accelerated]) {
@@ -3010,7 +3057,7 @@ test('sustained acceleration earns points faster and braking earns them slower',
   boosted.step(0.05, { ...emptyControls(), accelerate: true });
   assert.ok(
     boosted.distancePoints >
-      CONFIG.baseSpeed * 0.05 * CONFIG.distanceScore * CONFIG.worldPace * 1.8,
+      CONFIG.baseSpeed * 0.05 * CONFIG.distanceScore * RACE_WORLD_PACE * 1.8,
   );
 });
 
@@ -3154,7 +3201,7 @@ test('boost timing and turbo positions vary without dropping required upgrades',
         turbo.at +
           CONFIG.baseSpeed *
             CONFIG.turboMultiplier *
-            CONFIG.worldPace *
+            RACE_WORLD_PACE *
             CONFIG.turboDuration +
           CONFIG.turboMargin <=
           turbo.end,
@@ -3806,9 +3853,9 @@ test('rear enemy fire still approaches at high player speed and front fire stays
   const rearShot = game.enemyBullets.find((shot) => shot.active)!;
   assert.ok(rearShot.vz < 0);
   assert.ok(
-    Math.abs(rearShot.vz) >=
+    Math.abs(rearShot.vz) + 0.00001 >=
       CONFIG.enemyProjectileSpeed *
-        CONFIG.worldPace *
+        RACE_WORLD_PACE *
         (1 - CONFIG.enemyProjectileRelativeCap),
   );
   const front = game.enemies[1]!;
@@ -3827,7 +3874,7 @@ test('rear enemy fire still approaches at high player speed and front fire stays
   assert.ok(
     frontShot.vz <=
       CONFIG.enemyProjectileSpeed *
-        CONFIG.worldPace *
+        RACE_WORLD_PACE *
         (1 + CONFIG.enemyProjectileRelativeCap),
   );
 });
@@ -3844,15 +3891,29 @@ test('guided missiles turn gradually toward the player and stay slower than bull
   missile.x = 0;
   missile.z = -20;
   missile.vx = 0;
-  missile.vz = CONFIG.enemyMissileSpeed * CONFIG.worldPace;
+  missile.vz = CONFIG.enemyMissileSpeed * RACE_WORLD_PACE;
   game.playerX = 5;
   game.step(0.05, emptyControls());
   assert.ok(missile.vx > 0);
   assert.ok(missile.vx <= CONFIG.enemyMissileTurnRate * 0.05);
-  assert.ok(missile.vz < CONFIG.enemyProjectileSpeed * CONFIG.worldPace);
+  assert.ok(missile.vz < CONFIG.enemyProjectileSpeed * RACE_WORLD_PACE);
   game.playerX = -4;
   game.step(0.05, emptyControls());
   assert.ok(missile.vx < CONFIG.enemyMissileTurnRate * 0.05);
+});
+
+test('enemy missile artwork points horizontally and tilts toward lateral travel', () => {
+  const horizontal = Math.PI / 2;
+  assert.equal(enemyMissileRotation(0, 8), -horizontal);
+  assert.equal(enemyMissileRotation(0, -8), horizontal);
+  assert.equal(enemyMissileRotation(8, 0), -horizontal);
+  assert.equal(enemyMissileRotation(-8, 0), horizontal);
+  assert.ok(enemyMissileRotation(8, 8) < -horizontal);
+  assert.ok(enemyMissileRotation(8, 8) > -horizontal - Math.PI / 6);
+  assert.ok(enemyMissileRotation(-8, 8) > horizontal);
+  assert.ok(enemyMissileRotation(-8, 8) < horizontal + Math.PI / 6);
+  assert.ok(enemyMissileRotation(8, -8) > -horizontal);
+  assert.ok(enemyMissileRotation(-8, -8) < horizontal);
 });
 
 test('missile enemies fire early enough to be seen and reach the player', () => {
@@ -3875,7 +3936,7 @@ test('missile enemies fire early enough to be seen and reach the player', () => 
   assert.equal(missile.kind, 'missile');
   assert.equal(game.lastEnemyFire, 'missile');
   assert.ok(
-    CONFIG.enemyMissileLifetime * CONFIG.enemyMissileSpeed * CONFIG.worldPace >
+    CONFIG.enemyMissileLifetime * CONFIG.enemyMissileSpeed * RACE_WORLD_PACE >
       70,
   );
 });
@@ -4336,7 +4397,7 @@ test('warnings have large icon semantics and jump warnings include reaction time
   const game = new GameModel(() => 0.5);
   game.start();
   game.level = 2;
-  setRaceTime(game, LEVELS[1]!.jumps[0]!.time - 3);
+  setRaceTime(game, LEVELS[1]!.jumps[0]!.time - 3 * CONFIG.raceSpeedScale);
   const warning = getHazard(game);
   assert.ok(warning);
   assert.equal(warning.title, 'JUMP AHEAD');
@@ -4594,7 +4655,7 @@ test('world pacing is slower while steering remains responsive', () => {
   game.pickupNext = Infinity;
   advance(game, 1);
   assert.ok(
-    Math.abs(game.distance - CONFIG.baseSpeed * CONFIG.worldPace) < 0.01,
+    Math.abs(game.distance - CONFIG.baseSpeed * RACE_WORLD_PACE) < 0.01,
   );
   assert.equal(CONFIG.steerSpeed, 11);
 });
@@ -4857,7 +4918,10 @@ test('level selector summaries show only terrain and weather and retain locked s
     'grass • rain',
     'grass • heat',
   ];
-  assert.deepEqual(LEVELS.map((level) => trackSummary(level.id)), summaries);
+  assert.deepEqual(
+    LEVELS.map((level) => trackSummary(level.id)),
+    summaries,
+  );
   assert.equal(trackSummary(8, true), 'sand • night storm • LOCKED');
   assert.equal(trackSummary(8, false), 'sand • night storm');
   assert.match(trackNote(8), /4-lane tunnel/);
