@@ -1229,7 +1229,7 @@ button:focus-visible {
 }
 #controls-panel {
   position: absolute;
-  z-index: 9;
+  z-index: 11;
   inset: 0;
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -1620,7 +1620,7 @@ button:focus-visible {
 }
 #leaderboard-panel {
   position: absolute;
-  z-index: 8;
+  z-index: 11;
   inset: 0;
   display: grid;
   place-items: center;
@@ -1913,4 +1913,27 @@ button:focus-visible {
 
 #game:not([data-playing='true']) .hud-stats > .hud-score {
   display: none;
+}
+
+/* Chase-view dials: speed beside the centred score, damage under the pause button, fire top right */
+#viewport:not([data-camera='2']) #dials {
+  --score-half: clamp(3.6rem, 13vw, 8rem);
+}
+#viewport:not([data-camera='2']) #dials .dial-group {
+  display: contents;
+}
+#viewport:not([data-camera='2']) #dials .dial {
+  position: absolute;
+}
+#viewport:not([data-camera='2']) #dials .dial-speed {
+  top: 0;
+  right: calc(50% + var(--score-half));
+}
+#viewport:not([data-camera='2']) #dials .dial-damage {
+  top: 2.4rem;
+  left: 0;
+}
+#viewport:not([data-camera='2']) #dials .dial-fire {
+  top: 0;
+  right: 0;
 }
