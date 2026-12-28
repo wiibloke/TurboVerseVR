@@ -1,4 +1,5 @@
 import type { EnemyAmmoKind } from '../config/game.ts';
+import { RaceMusic } from './tracks.ts';
 import {
   DEFAULT_AUDIO_VOLUMES,
   volumeLevel,
@@ -124,22 +125,41 @@ export class ArcadeAudio {
   private readonly channels: Partial<Record<MusicChannel, GainNode>> = {};
   private noise: AudioBuffer | undefined;
   private volumes: AudioVolumes = { ...DEFAULT_AUDIO_VOLUMES };
-  private nextMusicTime = 0;
-  private musicStep = 0;
   private space = false;
+  private underground = false;
   private reverb: ConvolverNode | undefined;
   private reverbGain: GainNode | undefined;
   private musicDelay: DelayNode | undefined;
+  private echo: DelayNode | undefined;
+  private echoGain: GainNode | undefined;
+  private raceMusic: RaceMusic | undefined;
 
   setSpace(active: boolean): void {
     if (this.space === active) return;
     this.space = active;
+    if (active) this.setUnderground(false);
     if (this.reverbGain && this.context)
       this.reverbGain.gain.setTargetAtTime(
         active ? 0.38 : 0,
         this.context.currentTime,
         0.15,
       );
+  }
+
+  setUnderground(active: boolean): void {
+    if (this.underground === active) return;
+    this.underground = active;
+    if (active) this.setSpace(false);
+    if (this.echoGain && this.context)
+      this.echoGain.gain.setTargetAtTime(
+        active ? 0.28 : 0,
+        this.context.currentTime,
+        0.12,
+      );
+  }
+
+  setLevel(level: number): void {
+    this.raceMusic?.setLevel(level);
   }
 
   setVolumes(volumes: AudioVolumes): void {
@@ -179,6 +199,23 @@ export class ArcadeAudio {
       compressor.release.value = 0.18;
       this.musicGain.connect(compressor).connect(this.context.destination);
       this.effectsGain.connect(this.context.destination);
+      this.raceMusic = new RaceMusic(this.context, this.musicGain);
+      this.echo = this.context.createDelay(1);
+      this.echo.delayTime.value = 0.28;
+      const echoFeedback = this.context.createGain();
+      echoFeedback.gain.value = 0.32;
+      const echoFilter = this.context.createBiquadFilter();
+      echoFilter.type = 'lowpass';
+      echoFilter.frequency.value = 1800;
+      this.echoGain = this.context.createGain();
+      this.echoGain.gain.value = this.underground ? 0.28 : 0;
+      this.echo
+        .connect(echoFilter)
+        .connect(this.echoGain)
+        .connect(this.context.destination);
+      echoFilter.connect(echoFeedback).connect(this.echo);
+      this.musicGain.connect(this.echo);
+      this.effectsGain.connect(this.echo);
       this.musicDelay = this.context.createDelay(0.5);
       this.musicDelay.delayTime.value = 60 / 144 / 2;
       const feedback = this.context.createGain();
@@ -262,119 +299,7 @@ export class ArcadeAudio {
     const now = this.context.currentTime;
     this.engine.frequency.setTargetAtTime(42 + speed * 1.4, now, 0.12);
     this.engineGain.gain.setTargetAtTime(playing ? 0.045 : 0, now, 0.1);
-    if (!playing) {
-      this.nextMusicTime = 0;
-      return;
-    }
-    if (this.nextMusicTime < now) this.nextMusicTime = now + 0.04;
-    while (this.nextMusicTime < now + 0.18) {
-      const step = this.musicStep++;
-      const channels = musicChannels(step);
-      if (channels.lead !== undefined)
-        for (const detune of [-6, 6])
-          this.tone(
-            channels.lead,
-            this.nextMusicTime,
-            0.2,
-            'sawtooth',
-            0.045,
-            'lead',
-            detune,
-          );
-      if (channels.harmony !== undefined)
-        this.tone(
-          channels.harmony,
-          this.nextMusicTime,
-          0.28,
-          'triangle',
-          0.055,
-          'harmony',
-          4,
-        );
-      if (channels.bass !== undefined)
-        for (const detune of [-3, 3])
-          this.tone(
-            channels.bass,
-            this.nextMusicTime,
-            0.25,
-            'sawtooth',
-            0.075,
-            'bass',
-            detune,
-          );
-      if (channels.arp !== undefined)
-        this.tone(
-          channels.arp,
-          this.nextMusicTime,
-          0.11,
-          'square',
-          0.035,
-          'arp',
-        );
-      if (channels.pad)
-        for (const [index, note] of channels.pad.entries())
-          this.tone(
-            note,
-            this.nextMusicTime,
-            0.65,
-            'triangle',
-            0.035,
-            'pad',
-            index % 2 ? 5 : -5,
-          );
-      if (channels.pulse !== undefined)
-        this.tone(
-          channels.pulse,
-          this.nextMusicTime,
-          0.13,
-          'square',
-          0.035,
-          'pulse',
-        );
-      if (channels.sub !== undefined)
-        this.tone(channels.sub, this.nextMusicTime, 0.3, 'sine', 0.16, 'sub');
-      if (channels.fx !== undefined)
-        this.sweep(
-          420,
-          1400,
-          0.14,
-          'sawtooth',
-          0.025,
-          'fx',
-          this.nextMusicTime,
-        );
-      for (const drum of channels.drums) {
-        if (drum === 'kick') this.kick(this.nextMusicTime);
-        if (drum === 'snare') this.snare(this.nextMusicTime);
-        if (drum === 'hat')
-          this.hat(this.nextMusicTime, step % 4 === 0 ? 0.022 : 0.012);
-      }
-      for (const percussion of channels.percussion) {
-        if (percussion === 'clap') {
-          this.noiseBurst(0.08, 0.045, 1800, 'percussion', this.nextMusicTime);
-          this.noiseBurst(
-            0.06,
-            0.035,
-            2100,
-            'percussion',
-            this.nextMusicTime + 0.018,
-          );
-        } else if (percussion === 'shaker')
-          this.noiseBurst(0.035, 0.018, 7200, 'percussion', this.nextMusicTime);
-        else {
-          this.noiseBurst(0.1, 0.02, 5600, 'percussion', this.nextMusicTime);
-          this.tone(
-            90,
-            this.nextMusicTime,
-            0.08,
-            'triangle',
-            0.015,
-            'percussion',
-          );
-        }
-      }
-      this.nextMusicTime += 60 / 144 / 4;
-    }
+    this.raceMusic?.setPlaying(playing);
   }
 
   playerFire(): void {
@@ -484,31 +409,6 @@ export class ArcadeAudio {
     oscillator.stop(now + length + 0.02);
   }
 
-  private kick(at: number): void {
-    const context = this.context;
-    const gain = this.bus('drums');
-    if (!context || !gain) return;
-    const oscillator = context.createOscillator();
-    const envelope = context.createGain();
-    oscillator.frequency.setValueAtTime(125, at);
-    oscillator.frequency.exponentialRampToValueAtTime(42, at + 0.14);
-    envelope.gain.setValueAtTime(0.13, at);
-    envelope.gain.exponentialRampToValueAtTime(0.001, at + 0.18);
-    oscillator.connect(envelope).connect(gain);
-    oscillator.start(at);
-    oscillator.stop(at + 0.2);
-    this.noiseBurst(0.025, 0.025, 1800, 'drums', at);
-  }
-
-  private snare(at: number): void {
-    this.noiseBurst(0.13, 0.07, 1400, 'drums', at);
-    this.tone(48, at, 0.08, 'triangle', 0.045, 'drums');
-  }
-
-  private hat(at: number, volume: number): void {
-    this.noiseBurst(0.045, volume, 6500, 'drums', at);
-  }
-
   private noiseBurst(
     length: number,
     volume: number,
@@ -542,6 +442,7 @@ export class ArcadeAudio {
   }
 
   dispose(): void {
+    this.raceMusic?.dispose();
     if (this.context)
       void this.context
         .close()

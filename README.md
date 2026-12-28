@@ -79,9 +79,10 @@ Open **CONTROLS** for separate In-game music, Intro music and Sound effects volu
 are saved in this browser when changed or when the panel is dismissed. The
 panel scrolls to fit the screen; use **CLOSE** or click outside it to dismiss.
 With a TV remote, use left/right to adjust a slider and up/down to move between
-settings. Racing music is an original ten-layer arcade soundtrack at 144 BPM:
-layered lead and harmony, bass and sub, arpeggio, pads, pulse, drums, percussion
-and risers, with stereo movement, delay and compression.
+settings. Racing uses eight supplied tracks: First (levels 1–5), Middle
+(6–10), Nearing End (11–15), and Final (16–20), alternating each pair.
+They are stereo MP3s at 32 kHz with a 256 kbps maximum, variable bitrate
+to save space. The underground mini-game adds echo; the space mini-game adds reverb.
 Player shots, enemy bullets, guided missiles and landmines have distinct sounds.
 Level completion and Game Over play a short ascending jingle; winning the final
 level adds a longer, livelier jingle and large staggered fireworks.

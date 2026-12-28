@@ -1178,6 +1178,7 @@ if (view) {
     remote.clear();
     remote.active = model.status === 'playing';
     audio.unlock();
+    audio.setLevel(model.level);
     play?.blur();
     if (home) home.hidden = true;
     if (overlay) overlay.hidden = true;
@@ -1724,6 +1725,7 @@ if (view) {
         label: 'BONUS COMPLETE • DAMAGE RESET TO 0%',
       });
     audio.setSpace(model.space.active);
+    audio.setUnderground(model.breaker.active || !!model.breakerTravel);
     if (model.events.includes('pickup') && model.lastPickup) {
       const pickup = model.lastPickup;
       if (pickup.kind !== 'fire') {

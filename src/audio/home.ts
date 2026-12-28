@@ -1,5 +1,5 @@
 export const HOME_MUSIC_URL = new URL(
-  '../../Music/Turbo Accelerator.mp3',
+  '../../Music/Intro/Turbo Accelerator.mp3',
   import.meta.url,
 ).href;
 

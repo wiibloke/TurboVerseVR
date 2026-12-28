@@ -360,7 +360,7 @@ test('demo targets shared tunnel and flyover enemies and avoids narrow wall dama
 });
 
 test('home music uses the supplied track and respects play, stop and volume', () => {
-  assert.match(HOME_MUSIC_URL, /Music\/Turbo%20Accelerator\.mp3$/);
+  assert.match(HOME_MUSIC_URL, /Music\/Intro\/Turbo%20Accelerator\.mp3$/);
   let plays = 0;
   let ended = () => {};
   const audio = {
