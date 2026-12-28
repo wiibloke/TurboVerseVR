@@ -271,7 +271,9 @@ main {
   display: none !important;
 }
 .hud-exit {
-  display: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 2rem;
   width: 2rem;
   min-height: 2rem;
@@ -289,11 +291,6 @@ main {
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-#game[data-device='mobile'] .hud-exit:not([hidden]) {
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 .hud-meter {
   --meter: 0%;

@@ -10,6 +10,52 @@ export function remoteRangeStep(action: RemoteMenuAction): -1 | 1 | undefined {
   return action === 'left' ? -1 : action === 'right' ? 1 : undefined;
 }
 
+export function menuGridIndex(
+  items: readonly { x: number; y: number }[],
+  current: number,
+  action: RemoteMenuAction,
+): number | undefined {
+  const from = items[current];
+  if (!from || action === 'select' || action === 'back') return undefined;
+  const horizontal = action === 'left' || action === 'right';
+  const direction = action === 'left' || action === 'up' ? -1 : 1;
+  let best: { index: number; score: number } | undefined;
+  for (const [index, item] of items.entries()) {
+    if (index === current) continue;
+    const primary =
+      (horizontal ? item.x - from.x : item.y - from.y) * direction;
+    const cross = Math.abs(horizontal ? item.y - from.y : item.x - from.x);
+    if (primary <= 1) continue;
+    const score = primary + cross * 3;
+    if (!best || score < best.score) best = { index, score };
+  }
+  return best?.index;
+}
+
+export function menuInitials(
+  value: string,
+  position: number,
+  action: 'up' | 'down',
+): { value: string; position: number } {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  const characters = Array.from(
+    { length: 3 },
+    (_, index) => value[index] ?? 'A',
+  );
+  const index = Math.max(0, Math.min(2, position));
+  const character = value[index];
+  const current = character ? alphabet.indexOf(character.toUpperCase()) : -1;
+  const next =
+    (current < 0
+      ? action === 'up'
+        ? 0
+        : alphabet.length - 1
+      : current + (action === 'up' ? 1 : -1) + alphabet.length) %
+    alphabet.length;
+  characters[index] = alphabet[next]!;
+  return { value: characters.join(''), position: index };
+}
+
 const directions = {
   ArrowUp: 'up',
   ArrowDown: 'down',

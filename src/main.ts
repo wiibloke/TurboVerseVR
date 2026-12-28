@@ -37,6 +37,8 @@ import {
   readRemoteOrientation,
   remoteKeys,
   remoteRangeStep,
+  menuGridIndex,
+  menuInitials,
   type RemoteMenuAction,
   type RemoteOrientation,
 } from './input/remote.ts';
@@ -155,6 +157,7 @@ const keyLeft = document.querySelector('#key-left');
 const keyRight = document.querySelector('#key-right');
 const keyFire = document.querySelector('#key-fire');
 const keyCamera = document.querySelector('#key-camera');
+const keyPause = document.querySelector('#key-pause');
 const touchCamera = document.querySelector<HTMLButtonElement>('#touch-camera');
 const introAudio = document.querySelector<HTMLButtonElement>('#intro-audio');
 const assistButtons = {
@@ -695,7 +698,9 @@ if (view) {
     const qaop = keyboardKeys('qaop').map((key) => key.slice(3));
     const keys =
       controlMode === 'gamepad'
-        ? ['RIGHT STICK ↑', 'RIGHT STICK ↓', 'RIGHT STICK ←', 'RIGHT STICK →']
+        ? gamepad.kind === 'meta-quest'
+          ? ['LEFT TRIGGER', 'RIGHT TRIGGER', 'STICK ←', 'STICK →']
+          : ['LB / L1', 'RB / R1', 'LEFT STICK ←', 'LEFT STICK →']
         : controlMode === 'remote'
           ? [
               glyph(remoteMap.accelerate),
@@ -736,13 +741,22 @@ if (view) {
             : controlMode === 'remote'
               ? 'PLAY/PAUSE'
               : 'SPACE';
+    if (keyPause)
+      keyPause.textContent =
+        controlMode === 'gamepad'
+          ? 'START / BACK'
+          : controlMode === 'remote'
+            ? 'BACK'
+            : 'ESC';
     if (status && model.status === 'ready')
       status.textContent =
         controlMode === 'touch'
           ? 'PRESS RACE • 3 MINUTES • ON-SCREEN CONTROLS'
           : controlMode === 'remote'
             ? 'PLAY/PAUSE TO RACE • D-PAD TO STEER • BACK TO PAUSE'
-            : 'PRESS RACE • 3 MINUTES • ARROWS / QAOP • SPACE TO FIRE';
+            : controlMode === 'gamepad'
+              ? 'A / CROSS TO RACE • D-PAD TO SELECT • START TO PAUSE'
+              : 'PRESS RACE • 3 MINUTES • ARROWS / QAOP • SPACE TO FIRE';
     handLeft?.setAttribute('aria-pressed', String(handedness === 'left'));
     handRight?.setAttribute('aria-pressed', String(handedness === 'right'));
     keyboardArrows?.setAttribute(
@@ -1319,12 +1333,10 @@ if (view) {
   home.addEventListener('click', exitRace);
   mobileExit?.addEventListener('click', handleBack);
   function handleBack(): void {
-    if (pausePanel && !pausePanel.hidden) {
-      resumeRace();
-      return;
-    }
     if (leaderboardPanel && !leaderboardPanel.hidden) {
       leaderboardPanel.hidden = true;
+      if (pausePanel && !pausePanel.hidden)
+        document.querySelector<HTMLElement>('#pause-scores')?.focus();
       return;
     }
     if (controlsPanel && !controlsPanel.hidden) {
@@ -1338,6 +1350,10 @@ if (view) {
       }
       levelPanel.hidden = true;
       play?.focus({ preventScroll: true });
+      return;
+    }
+    if (pausePanel && !pausePanel.hidden) {
+      resumeRace();
       return;
     }
     if (model.status !== 'playing') return;
@@ -1354,15 +1370,15 @@ if (view) {
       return;
     }
     const panel = [
-      pausePanel,
       leaderboardPanel,
       controlsPanel,
+      pausePanel,
       levelPanel,
     ].find((item) => item && !item.hidden);
     const focusables = panel
       ? [
           ...panel.querySelectorAll<HTMLElement>(
-            'button:not(:disabled), input:not(:disabled), [tabindex="0"]',
+            'button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]',
           ),
         ]
       : [play, home, layout, leaderboardButton, nextLevelPreview].filter(
@@ -1375,9 +1391,35 @@ if (view) {
     const focused = document.activeElement;
     const index = visible.findIndex((item) => item === focused);
     if (action === 'select') {
+      if (focused === leaderboardInitials && index >= 0) {
+        const next = visible[index + 1];
+        if (next) {
+          next.focus();
+          return;
+        }
+      }
       const target = index >= 0 ? visible[index] : visible[0];
       target?.focus();
       target?.click();
+      return;
+    }
+    if (
+      focused === leaderboardInitials &&
+      focused instanceof HTMLInputElement
+    ) {
+      const position = focused.selectionStart ?? 0;
+      if (action === 'left' || action === 'right') {
+        const next = Math.max(
+          0,
+          Math.min(2, position + (action === 'left' ? -1 : 1)),
+        );
+        focused.setSelectionRange(next, next);
+        return;
+      }
+      const edited = menuInitials(focused.value, position, action);
+      focused.value = edited.value;
+      focused.setSelectionRange(edited.position, edited.position);
+      focused.dispatchEvent(new Event('input', { bubbles: true }));
       return;
     }
     if (focused instanceof HTMLInputElement && focused.type === 'range') {
@@ -1396,12 +1438,43 @@ if (view) {
         return;
       }
     }
+    if (
+      focused instanceof HTMLSelectElement &&
+      (action === 'left' || action === 'right')
+    ) {
+      const next = focused.selectedIndex + (action === 'left' ? -1 : 1);
+      if (next >= 0 && next < focused.options.length) {
+        focused.selectedIndex = next;
+        focused.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return;
+    }
+    const grid =
+      panel === levelPanel && focused instanceof HTMLButtonElement
+        ? focused.parentElement === levelOptions
+          ? visible.filter((item) => item.parentElement === levelOptions)
+          : undefined
+        : undefined;
+    const gridIndex = grid?.findIndex((item) => item === focused) ?? -1;
+    const gridTarget =
+      grid && gridIndex >= 0
+        ? menuGridIndex(
+            grid.map((item) => {
+              const rect = item.getBoundingClientRect();
+              return { x: rect.x, y: rect.y };
+            }),
+            gridIndex,
+            action,
+          )
+        : undefined;
     const next =
-      action === 'left' || action === 'up'
-        ? index < 0
-          ? visible.length - 1
-          : (index - 1 + visible.length) % visible.length
-        : (index + 1) % visible.length;
+      gridTarget !== undefined && grid
+        ? visible.indexOf(grid[gridTarget]!)
+        : action === 'left' || action === 'up'
+          ? index < 0
+            ? visible.length - 1
+            : (index - 1 + visible.length) % visible.length
+          : (index + 1) % visible.length;
     const target = visible[next];
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -1530,7 +1603,11 @@ if (view) {
     }
     const pads = navigator.getGamepads?.() ?? [];
     const padActive = gamepadInput(pads);
-    const menu = model.status === 'ready' || !!panelOpen();
+    const menu =
+      model.status === 'ready' ||
+      model.status === 'complete' ||
+      model.showGameOver ||
+      !!panelOpen();
     const gamepadEvents = gamepad.poll(pads, menu);
     if (gamepadStatus && gamepadOptions && !gamepadOptions.hidden)
       gamepadStatus.textContent = gamepad.kind
@@ -2001,11 +2078,13 @@ if (view) {
             ? 'PRESS RACE • 3 MINUTES • ON-SCREEN CONTROLS'
             : controlMode === 'remote'
               ? 'PLAY/PAUSE TO RACE • D-PAD TO STEER • BACK TO PAUSE'
-              : 'PRESS RACE • 3 MINUTES • ARROWS / QAOP • SPACE TO FIRE'
+              : controlMode === 'gamepad'
+                ? 'A / CROSS TO RACE • D-PAD TO SELECT • START TO PAUSE'
+                : 'PRESS RACE • 3 MINUTES • ARROWS / QAOP • SPACE TO FIRE'
           : model.breaker.active
             ? `TUNNEL BREAKER • STEER TO COLLECT • ${Math.ceil(model.breaker.remaining)}s`
             : model.status === 'playing'
-              ? `${controlMode === 'touch' ? 'JOYSTICK STEER • ↑ GAS • ↓ BRAKE • HOLD FIRE' : controlMode === 'remote' ? 'D-PAD STEER • PLAY/PAUSE FIRE • BACK PAUSE' : keyboard.layout === 'arrows' ? '← → STEER • ↑ GAS • ↓ BRAKE • SPACE FIRE' : 'O / P STEER • Q GAS • A BRAKE • SPACE FIRE'} • ${formatRaceClock(CONFIG.duration - model.realElapsed)}`
+              ? `${controlMode === 'touch' ? 'JOYSTICK STEER • ↑ GAS • ↓ BRAKE • HOLD FIRE' : controlMode === 'remote' ? 'D-PAD STEER • PLAY/PAUSE FIRE • BACK PAUSE' : controlMode === 'gamepad' ? (gamepad.kind === 'meta-quest' ? 'STICK STEER • LEFT TRIGGER GAS • RIGHT TRIGGER BRAKE • A / X FIRE' : 'LEFT STICK STEER • LB / L1 GAS • RB / R1 BRAKE • A / CROSS FIRE') : keyboard.layout === 'arrows' ? '← → STEER • ↑ GAS • ↓ BRAKE • SPACE FIRE' : 'O / P STEER • Q GAS • A BRAKE • SPACE FIRE'} • ${formatRaceClock(CONFIG.duration - model.realElapsed)}`
               : model.status === 'complete' && model.level < LEVELS.length
                 ? 'PRESS NEXT LEVEL TO CONTINUE'
                 : 'PRESS RESTART TO RACE AGAIN',

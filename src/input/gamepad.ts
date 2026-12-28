@@ -47,10 +47,12 @@ export class GamepadControls {
   readonly controls = emptyControls();
   kind: GamepadKind | undefined;
   private previous = new Set<string>();
+  private repeats = new Map<string, number>();
 
   poll(
     pads: readonly (Pad | null)[],
     menu: boolean,
+    now = Date.now(),
   ): (RemoteMenuAction | 'camera')[] {
     const active = pads.filter(
       (pad): pad is Pad => !!pad && pad.connected !== false,
@@ -70,15 +72,15 @@ export class GamepadControls {
       const hand = metaHand(pad);
       const main = xr ? 4 : 0;
       const camera = xr ? 5 : 2;
-      const rightX = pad.axes[2] ?? 0;
-      const rightY = pad.axes[3] ?? 0;
-      controls.left ||= rightX < -threshold;
-      controls.right ||= rightX > threshold;
-      if (Math.abs(rightY) > threshold) controls.vertical = rightY;
+      const x = (xr ? (pad.axes[2] ?? pad.axes[0]) : pad.axes[0]) ?? 0;
+      const y = (xr ? (pad.axes[3] ?? pad.axes[1]) : pad.axes[1]) ?? 0;
+      controls.left ||= x < -threshold;
+      controls.right ||= x > threshold;
+      if (Math.abs(y) > threshold) controls.vertical = y;
       controls.accelerate ||= xr
         ? hand !== 'right' && held(pad, 0)
-        : held(pad, 6);
-      controls.brake ||= xr ? hand === 'right' && held(pad, 0) : held(pad, 7);
+        : held(pad, 4);
+      controls.brake ||= xr ? hand === 'right' && held(pad, 0) : held(pad, 5);
       if (xr && !hand) {
         controls.accelerate ||= held(pad, 6);
         controls.brake ||= held(pad, 7);
@@ -89,26 +91,33 @@ export class GamepadControls {
       if (held(pad, 9)) edges.add(`${index}:start`);
       if (held(pad, 8)) edges.add(`${index}:back`);
       if (menu) {
-        const leftX = pad.axes[0] ?? 0;
-        const leftY = pad.axes[1] ?? 0;
-        if (held(pad, 12) || leftY < -threshold) edges.add(`${index}:up`);
-        if (held(pad, 13) || leftY > threshold) edges.add(`${index}:down`);
-        if (held(pad, 14) || leftX < -threshold) edges.add(`${index}:left`);
-        if (held(pad, 15) || leftX > threshold) edges.add(`${index}:right`);
+        if (held(pad, 12) || y < -threshold) edges.add(`${index}:up`);
+        if (held(pad, 13) || y > threshold) edges.add(`${index}:down`);
+        if (held(pad, 14) || x < -threshold) edges.add(`${index}:left`);
+        if (held(pad, 15) || x > threshold) edges.add(`${index}:right`);
       }
     }
     Object.assign(this.controls, controls);
     if (controls.vertical === undefined) delete this.controls.vertical;
     const events: (RemoteMenuAction | 'camera')[] = [];
     for (const key of edges) {
-      if (this.previous.has(key)) continue;
       const action = key.split(':')[1]!;
+      const direction = ['up', 'down', 'left', 'right'].includes(action);
+      if (this.previous.has(key)) {
+        if (menu && direction && now >= (this.repeats.get(key) ?? Infinity)) {
+          events.push(action as RemoteMenuAction);
+          this.repeats.set(key, now + 130);
+        }
+        continue;
+      }
+      if (menu && direction) this.repeats.set(key, now + 350);
       if (action === 'camera') events.push('camera');
       else if (action === 'start' || action === 'back') events.push('back');
       else if (menu && action === 'main') events.push('select');
-      else if (menu && ['up', 'down', 'left', 'right'].includes(action))
-        events.push(action as RemoteMenuAction);
+      else if (menu && direction) events.push(action as RemoteMenuAction);
     }
+    for (const key of this.repeats.keys())
+      if (!edges.has(key)) this.repeats.delete(key);
     this.previous = edges;
     return events;
   }

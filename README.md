@@ -41,10 +41,10 @@ accelerates and shifts all gears while braking remains manual.
 Camera views cycle from almost top-down to close behind (default), and
 steering wheel. Camera changes ease smoothly; the steering-wheel view includes
 a live speedometer, damage and fire needle dials, and a wheel that follows your steering.
-Gamepads are detected automatically: right stick steers, LT/L2 accelerates, RT/R2
-brakes, A/Cross fires, X/Square changes camera, and Start pauses. Meta Quest
-touch controllers use the left trigger to accelerate, right trigger to brake,
-A/X to fire and B/Y to change camera. Escape or Pause opens the menu; its
+Gamepads are detected automatically: the left stick steers, LB/L1 accelerates, RB/R1
+brakes, A/Cross fires, X/Square changes camera, and Start/Back pauses. Meta Quest
+touch controllers use the thumbstick to steer, left trigger to accelerate, right trigger to brake,
+A/X to fire and B/Y to change camera. The D-pad navigates menus, including level selection and results; A/Cross selects. Escape or Pause opens the menu; its
 Window/Full Screen button toggles browser fullscreen directly.
 Controls, keyboard layout, camera preference, graphics, audio volumes and
 steering assistance are remembered in browser cookies.
@@ -74,9 +74,7 @@ Click **RACE** to open a level selector and try any of the twenty levels.
 Level cards summarize terrain and weather; open a card for detailed course features.
 Damage, speed and fire boosts
 carry between completed campaign levels.
-Press **Escape** during a race to pause and choose Resume or Exit Race.
-Mobile has an exit icon immediately left of Damage that opens the same pause
-menu.
+Press **Escape** during a race or select the pause icon at the top left to choose Resume or Exit Race.
 Open **CONTROLS** for separate In-game music, Intro music and Sound effects volume sliders; values
 are saved in this browser when changed or when the panel is dismissed. The
 panel scrolls to fit the screen; use **CLOSE** or click outside it to dismiss.
