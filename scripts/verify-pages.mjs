@@ -21,7 +21,7 @@ async function fetchPage(address) {
 
 const page = await fetchPage(url);
 const html = await page.text();
-if (!html.includes('TURBO VERSE LITE')) {
+if (!html.includes('TURBO VERSE VR')) {
   throw new Error('The deployed page does not contain the game title.');
 }
 const assets = [...html.matchAll(/(?:src|href)="([^"]+)"/g)]

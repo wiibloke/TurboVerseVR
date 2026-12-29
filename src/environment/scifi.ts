@@ -3,6 +3,7 @@ import {
   BoxGeometry,
   CatmullRomCurve3,
   ConeGeometry,
+  Color,
   CylinderGeometry,
   DoubleSide,
   Group,
@@ -23,7 +24,7 @@ import {
   splitRibbonGeometry,
 } from '../config/game.ts';
 import { nebulaTexture } from './textures.ts';
-import { sciFiMesaGeometry, stoneGeometry } from './geometry.ts';
+import { pineGeometry, sciFiMesaGeometry, stoneGeometry } from './geometry.ts';
 
 const cyan = 0x5cecff;
 const violet = 0xb478ff;
@@ -61,9 +62,32 @@ export function sciFiMesaOffset(
 
 export class SciFiLandscape {
   readonly group = new Group();
-  readonly nebula = nebulaTexture();
+  nebula = nebulaTexture();
+  private native = false;
   private readonly islands: Group[] = [];
   private readonly buildings: Group[] = [];
+  private readonly skyline = new InstancedMesh(
+    new BoxGeometry(1, 1, 1),
+    new MeshStandardMaterial({
+      color: 0x243a85,
+      roughness: 0.35,
+      metalness: 0.65,
+      emissive: 0x172b65,
+      emissiveIntensity: 0.4,
+    }),
+    24,
+  );
+  private readonly skylineLights = new InstancedMesh(
+    new BoxGeometry(1, 1, 1),
+    new MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
+    24,
+  );
+  private readonly skylineDummy = new Object3D();
+  private readonly floatingRings = new InstancedMesh(
+    new TorusGeometry(1, 0.025, 6, 32),
+    new MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
+    20,
+  );
   private readonly mesas: {
     group: Group;
     crystals: Group;
@@ -74,8 +98,9 @@ export class SciFiLandscape {
     y: number;
   }[] = [];
   private readonly rockMaterial = new MeshStandardMaterial({
-    color: 0x26334f,
-    roughness: 0.95,
+    color: 0x34445d,
+    roughness: 0.7,
+    metalness: 0.12,
     emissive: 0x102344,
     emissiveIntensity: 0.35,
   });
@@ -92,9 +117,9 @@ export class SciFiLandscape {
     emissiveIntensity: 0.25,
   });
   private readonly buildingMaterial = new MeshStandardMaterial({
-    color: 0x172b55,
-    roughness: 0.35,
-    metalness: 0.35,
+    color: 0x253b60,
+    roughness: 0.28,
+    metalness: 0.65,
     emissive: 0x14264a,
     emissiveIntensity: 0.35,
   });
@@ -105,17 +130,14 @@ export class SciFiLandscape {
         toneMapped: false,
         blending: AdditiveBlending,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.65,
         depthWrite: false,
       }),
   );
   private readonly rock = stoneGeometry();
   private readonly land = new CylinderGeometry(3.1, 2.6, 0.7, 12);
   private readonly trunk = new CylinderGeometry(0.12, 0.2, 1.4, 8);
-  private readonly leaves = [
-    new ConeGeometry(0.8, 1.2, 10),
-    new ConeGeometry(0.6, 1.2, 10),
-  ];
+  private readonly leaves = pineGeometry();
   private readonly tower = new BoxGeometry(2.2, 1, 2.2);
   private readonly crown = new CylinderGeometry(0.7, 1.4, 2.2, 6);
   private readonly fin = new BoxGeometry(0.22, 1, 0.4);
@@ -125,28 +147,48 @@ export class SciFiLandscape {
   );
   private readonly mesaMaterial = new MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.94,
-    metalness: 0.08,
+    roughness: 0.7,
+    metalness: 0.18,
     emissive: 0x0b1830,
     emissiveIntensity: 0.35,
   });
   private readonly mesaRimMaterial = new MeshBasicMaterial({
     color: 0x54eaff,
     transparent: true,
-    opacity: 0.7,
+    opacity: 0.5,
     depthWrite: false,
     toneMapped: false,
     side: DoubleSide,
   });
   private readonly crystalGeometry = new ConeGeometry(0.32, 1, 4);
   private readonly crystalDummy = new Object3D();
-  private readonly crystalMaterial = new MeshBasicMaterial({
-    color: 0x68eaff,
-    toneMapped: false,
+  private readonly crystalMaterial = new MeshStandardMaterial({
+    color: 0x68b8ff,
+    roughness: 0.12,
+    metalness: 0.55,
+    emissive: 0x124d84,
+    emissiveIntensity: 0.65,
   });
   constructor() {
     this.group.name = 'sci-fi-landscape';
     this.group.visible = false;
+    this.skyline.name = 'sci-fi-skyline';
+    this.skylineLights.name = 'sci-fi-skyline-lights';
+    this.floatingRings.name = 'sci-fi-floating-rings';
+    this.skyline.frustumCulled = false;
+    this.skylineLights.frustumCulled = false;
+    this.floatingRings.frustumCulled = false;
+    for (let index = 0; index < this.floatingRings.count; index++)
+      this.floatingRings.setColorAt(
+        index,
+        new Color(index % 3 === 0 ? 0xff45df : 0x65f5ff),
+      );
+    for (let index = 0; index < this.skylineLights.count; index++)
+      this.skylineLights.setColorAt(
+        index,
+        new Color(index % 3 === 0 ? 0xff45df : 0x65f5ff),
+      );
+    this.group.add(this.skyline, this.skylineLights, this.floatingRings);
     for (let index = 0; index < 20; index++) {
       const row = Math.floor(index / 2);
       const side = index % 2 === 0 ? -1 : 1;
@@ -239,7 +281,7 @@ export class SciFiLandscape {
         );
         island.add(trunk);
         for (let crown = 0; crown < 2; crown++) {
-          const leaves = new Mesh(this.leaves[crown]!, this.treeMaterial);
+          const leaves = new Mesh(this.leaves, this.treeMaterial);
           leaves.position.set(
             trunk.position.x,
             3.3 + crown * 0.6,
@@ -293,6 +335,9 @@ export class SciFiLandscape {
   }
 
   setLowGraphics(low: boolean): void {
+    this.skyline.count = low ? 12 : 24;
+    this.skylineLights.count = low ? 12 : 24;
+    this.floatingRings.count = low ? 10 : 20;
     for (const [index, item] of this.mesas.entries()) {
       item.group.visible = !low || index % 4 < 2;
       item.crystals.visible = !low;
@@ -301,6 +346,14 @@ export class SciFiLandscape {
       group.visible = !low || index % 2 === 0;
     for (const [index, group] of this.buildings.entries())
       group.visible = !low || index % 2 === 0;
+  }
+
+  setNative(native: boolean): void {
+    this.native = native;
+    if (native && this.nebula.image.width < 1024) {
+      this.nebula.dispose();
+      this.nebula = nebulaTexture(1024, 512);
+    }
   }
 
   update(
@@ -312,9 +365,47 @@ export class SciFiLandscape {
   ): void {
     if (!this.group.visible) return;
     const reference = distance - CONFIG.playerZ;
-    for (const item of this.mesas) {
-      if (!item.group.visible) continue;
-      const relative = ((((item.at - reference + 30) % 240) + 240) % 240) - 30;
+    for (let index = 0; index < this.skyline.count; index++) {
+      const side = index % 2 === 0 ? -1 : 1;
+      const z = -115 - ((index * 29 + distance * 0.75) % 270);
+      const height = 15 + (index % 5) * 8;
+      const width = 4 + (index % 3) * 1.5;
+      const point = roadPoint(
+        reference - z,
+        reference,
+        bend,
+        level,
+        side * (65 + (index % 4) * 14),
+      );
+      this.skylineDummy.position.set(point.x, height / 2 + 4, point.z);
+      this.skylineDummy.rotation.set(0, point.heading, 0);
+      this.skylineDummy.scale.set(width, height, width * 0.75);
+      this.skylineDummy.updateMatrix();
+      this.skyline.setMatrixAt(index, this.skylineDummy.matrix);
+      this.skylineDummy.position.set(
+        point.x + Math.cos(point.heading) * side * width * 0.28,
+        height / 2 + 4,
+        point.z + width * 0.4,
+      );
+      this.skylineDummy.scale.set(0.16, height * 0.78, 0.16);
+      this.skylineDummy.updateMatrix();
+      this.skylineLights.setMatrixAt(index, this.skylineDummy.matrix);
+    }
+    this.skyline.instanceMatrix.needsUpdate = true;
+    this.skylineLights.instanceMatrix.needsUpdate = true;
+    for (const [index, item] of this.mesas.entries()) {
+      if (!item.group.visible) {
+        if (index < this.floatingRings.count) {
+          this.skylineDummy.scale.setScalar(0);
+          this.skylineDummy.updateMatrix();
+          this.floatingRings.setMatrixAt(index, this.skylineDummy.matrix);
+        }
+        continue;
+      }
+      const period = this.native ? 420 : 240;
+      const at = this.native ? item.at * 1.75 : item.at;
+      const relative =
+        ((((at - reference + 30) % period) + period) % period) - 30;
       const world = reference + relative;
       const offset = sciFiMesaOffset(
         world,
@@ -332,8 +423,21 @@ export class SciFiLandscape {
         item.side * (roadWidth(world) / 2 + offset),
       );
       const track = splitProfile(world, level, branch, 'sci-fi');
-      item.group.position.set(point.x, track.height + item.y, point.z);
+      const lift = this.native ? (item.width >= 17 ? 4 : 1.5) : 0;
+      item.group.position.set(point.x, track.height + item.y + lift, point.z);
       item.group.rotation.y = point.heading;
+      if (index < this.floatingRings.count) {
+        this.skylineDummy.position.set(
+          point.x,
+          track.height + item.y + lift + 0.1,
+          point.z,
+        );
+        this.skylineDummy.rotation.set(Math.PI / 2, 0, point.heading);
+        this.skylineDummy.scale.set(item.width * 1.08, item.width * 0.7, 1);
+        this.skylineDummy.updateMatrix();
+        this.floatingRings.setMatrixAt(index, this.skylineDummy.matrix);
+      }
     }
+    this.floatingRings.instanceMatrix.needsUpdate = true;
   }
 }

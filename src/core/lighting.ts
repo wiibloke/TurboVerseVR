@@ -133,8 +133,10 @@ export function headlightStrength(
 export function levelLighting(
   theme: LevelTheme,
   environment: Environment = 'real',
+  native = false,
 ) {
   const preset = presets[theme.lighting];
+  const distance = native ? 1.8 : 1;
   if (environment === 'sci-fi')
     return {
       ...preset,
@@ -142,12 +144,18 @@ export function levelLighting(
       sun: theme.lighting === 'night' ? 1.65 : 2.8,
       fill: theme.lighting === 'night' ? 0.8 : 1,
       exposure: theme.lighting === 'night' ? 0.95 : 1.05,
-      fogNear: 80,
-      fogFar: 290,
+      fogNear: 80 * distance,
+      fogFar: 290 * distance,
       sunVisible: false,
       clouds: 0,
       headlights: Math.max(0.2, preset.headlights),
       reflection: theme.lighting === 'night' ? 0.7 : 1.15,
     };
-  return preset;
+  return native
+    ? {
+        ...preset,
+        fogNear: preset.fogNear * distance,
+        fogFar: preset.fogFar * distance,
+      }
+    : preset;
 }

@@ -669,10 +669,10 @@ test('supplied pickup and enemy fire icons have real and sci-fi variants', () =>
   assert.match(iconUrl('fire', 'sci-fi') ?? '', /Fire_SciFi\.png$/);
   assert.match(iconUrl('turbo', 'real') ?? '', /Turbo_Real\.png$/);
   assert.match(iconUrl('turbo', 'sci-fi') ?? '', /Turbo_SciFi\.png$/);
-  assert.match(iconUrl('shield', 'real') ?? '', /Shield_Real\.svg$/);
-  assert.match(iconUrl('shield', 'sci-fi') ?? '', /Shield_SciFi\.svg$/);
-  assert.match(iconUrl('health', 'real') ?? '', /Health_Real\.svg$/);
-  assert.match(iconUrl('health', 'sci-fi') ?? '', /Health_SciFi\.svg$/);
+  assert.match(iconUrl('shield', 'real') ?? '', /Shield_Real\.png$/);
+  assert.match(iconUrl('shield', 'sci-fi') ?? '', /Shield_SciFi\.png$/);
+  assert.match(iconUrl('health', 'real') ?? '', /Health_Real\.png$/);
+  assert.match(iconUrl('health', 'sci-fi') ?? '', /Health_SciFi\.png$/);
   assert.match(iconUrl('bullet', 'real') ?? '', /Bullet_Real\.png$/);
   assert.match(iconUrl('bullet', 'sci-fi') ?? '', /Bullet_SciFi\.png$/);
   assert.match(iconUrl('ammo', 'real', 'bullet') ?? '', /Bullet_Real\.png$/);
@@ -1304,6 +1304,8 @@ test('sci-fi scenery uses original floating islands, neon strips and futuristic 
   assert.ok(pixels.some((value, index) => index % 4 === 2 && value > 70));
   assert.ok(landscape.group.getObjectByName('sci-fi-island-1'));
   assert.ok(landscape.group.getObjectByName('sci-fi-building-1'));
+  assert.ok(landscape.group.getObjectByName('sci-fi-skyline'));
+  assert.ok(landscape.group.getObjectByName('sci-fi-floating-rings'));
   const island = landscape.group.getObjectByName('sci-fi-island-1');
   assert.equal(
     island?.children.filter((child) => child.name === 'island-neon-strip')
@@ -1669,6 +1671,41 @@ test('the ground follows the track and only scrolls with race distance', () => {
       ) < 0.001,
     );
   }
+});
+
+test('native ground and scenery extend beyond the classic draw distance', () => {
+  const road = new Road();
+  road.setNative(true);
+  road.setTheme(1);
+  road.update(100, [], 1, [], 0, [], 1);
+  const ground = road.group.getObjectByName('real-ground');
+  assert.ok(ground instanceof Mesh);
+  assert.ok(ground.material instanceof MeshStandardMaterial);
+  assert.equal(ground.position.z, -150);
+  assert.equal(ground.material.map?.repeat.x, 18);
+  const positions = ground.geometry.getAttribute('position');
+  assert.ok(positions.count > 1000);
+  const strips = road.group.children.filter(
+    (object) => object.name === 'road-strip' && object instanceof Mesh,
+  );
+  assert.equal(strips.length, 66);
+  assert.ok(strips.slice(-6).every((strip) => strip.visible));
+  const farDash = road.group.getObjectByName('far-lane-divider-1');
+  assert.ok(farDash instanceof Mesh);
+  const dash = farDash.geometry.getAttribute('position');
+  const depths = Array.from({ length: dash.count }, (_, index) =>
+    dash.getZ(index),
+  );
+  assert.ok(Math.min(...depths) < -450);
+  assert.ok(road.group.getObjectByName('real-roadside-architecture'));
+  assert.ok(road.group.getObjectByName('real-waterfalls'));
+  const near = road.group.children.filter(
+    (object) =>
+      object.name.startsWith('road-scenery-') &&
+      object.visible &&
+      object.position.z > -45,
+  );
+  assert.ok(near.length > 0);
 });
 
 test('main road strips are clipped at split boundaries instead of overlaying branches', () => {

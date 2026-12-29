@@ -45,6 +45,7 @@ export class RaceMusic {
   private offset = 0;
   private startedAt = 0;
   private token = 0;
+  private error = '';
   private readonly context: AudioContext;
   private readonly destination: AudioNode;
 
@@ -61,6 +62,7 @@ export class RaceMusic {
     this.stop();
     this.offset = 0;
     this.buffer = undefined;
+    this.error = '';
     void fetch(url)
       .then((response) => {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -73,9 +75,24 @@ export class RaceMusic {
         if (this.playing) this.start();
       })
       .catch((error: unknown) => {
-        if (token === this.token)
+        if (token === this.token) {
+          this.error = error instanceof Error ? error.message : String(error);
           console.warn('In-game music could not load:', url, error);
+        }
       });
+  }
+
+  diagnostics() {
+    return {
+      url: this.url,
+      decoded: !!this.buffer,
+      duration: this.buffer?.duration ?? 0,
+      sampleRate: this.buffer?.sampleRate ?? 0,
+      channels: this.buffer?.numberOfChannels ?? 0,
+      playing: this.playing,
+      sourceActive: !!this.source,
+      error: this.error,
+    };
   }
 
   setPlaying(playing: boolean): void {

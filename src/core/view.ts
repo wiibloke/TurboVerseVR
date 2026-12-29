@@ -24,6 +24,7 @@ import {
   WebGLRenderer,
   WebGLRenderTarget,
   NoToneMapping,
+  NeutralToneMapping,
   Vector3,
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -93,6 +94,7 @@ import {
   sunPosition,
 } from './camera.ts';
 import { headlightStrength, levelLighting } from './lighting.ts';
+import { arcadePalette } from './arcade.ts';
 import {
   cloudTexture,
   glowTexture,
@@ -102,7 +104,7 @@ import {
 export class GameView {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
-  readonly camera = new PerspectiveCamera(55, 1, 0.1, 360);
+  readonly camera = new PerspectiveCamera(55, 1, 0.1, 650);
   readonly road = new Road();
   readonly sciFi = new SciFiLandscape();
   private previewRoad: Road | undefined;
@@ -124,8 +126,8 @@ export class GameView {
   );
   readonly player = createCar();
   readonly enemies = Array.from({ length: CONFIG.enemyPool }, (_, index) => {
-    const colors = [0x577dff, 0xba60f5, 0xffcf43];
-    return createCar((index % 3) + 1, colors[index % 3] ?? 0x577dff);
+    const colors = [0x244d78, 0x6a315f, 0xb5792d];
+    return createCar((index % 3) + 1, colors[index % 3] ?? 0x244d78);
   });
   environment: Environment = 'real';
   cameraView: CameraView = 1;
@@ -221,6 +223,7 @@ export class GameView {
   private lowPower = false;
   private resolutionScale = 1;
   private shadowElapsed = 0;
+  private nativeShadowInterval = 1 / 30;
   private staticRenderPending = true;
   private spaceActive = false;
   private readonly spaceBackground = new Color(0x050b20);
@@ -254,19 +257,23 @@ export class GameView {
   constructor(
     private readonly viewport: HTMLElement,
     antialias = true,
+    private readonly native = false,
   ) {
     this.renderer = new WebGLRenderer({
       antialias,
       powerPreference: 'high-performance',
     });
+    this.road.setNative(native);
+    this.sciFi.setNative(native);
+    this.effects.setNative(native);
     this.renderer.localClippingEnabled = true;
     this.contextAntialias = !!this.renderer.getContext().getContextAttributes()
       ?.antialias;
     this.reflectionGenerator = new PMREMGenerator(this.renderer);
     this.reflections = this.reflectionGenerator.fromScene(this.room, 0.04);
     this.blitScene.add(this.blit);
-    this.skyCanvas.width = 512;
-    this.skyCanvas.height = 256;
+    this.skyCanvas.width = native ? 1024 : 512;
+    this.skyCanvas.height = native ? 512 : 256;
     this.skyTexture.colorSpace = SRGBColorSpace;
     this.player.group.visible = false;
     this.transitionOverlay.visible = false;
@@ -274,6 +281,12 @@ export class GameView {
     this.worldBackdrop.visible = false;
     this.worldBackdrop.renderOrder = -1;
     this.worldBackdrop.material.clippingPlanes = [this.worldDestination];
+    this.road.group.name = 'road';
+    this.sciFi.group.name = 'sci-fi';
+    this.effects.group.name = 'effects';
+    this.space.group.name = 'space';
+    this.breaker.group.name = 'breaker';
+    this.player.group.name = 'player';
     this.scene.background = new Color(0x173a51);
     this.scene.fog = new Fog(0x173a51, 100, 320);
     this.scene.environment = this.reflections.texture;
@@ -316,7 +329,8 @@ export class GameView {
     this.sun.shadow.normalBias = 0.04;
     this.sun.shadow.bias = -0.0002;
     for (const { light, target } of this.headlights) light.target = target;
-    for (const enemy of this.enemies) {
+    for (const [index, enemy] of this.enemies.entries()) {
+      enemy.group.name = `enemy-${index + 1}`;
       enemy.group.visible = false;
       this.scene.add(enemy.group);
     }
@@ -332,19 +346,28 @@ export class GameView {
       this.renderer.shadowMap.enabled = false;
       this.sun.castShadow = false;
     }
-    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMapping = native
+      ? NeutralToneMapping
+      : ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
+    if (this.native) {
+      this.renderer.xr.enabled = true;
+      this.renderer.xr.setFoveation(0.25);
+      this.renderer.xr.setFramebufferScaleFactor(1.25);
+    }
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
     viewport.append(this.renderer.domElement);
     this.camera.position.set(0, 9.25, 25.75);
     this.camera.lookAt(0, 1, -5);
-    if (typeof ResizeObserver !== 'undefined') {
+    if (this.native) {
+      this.resize();
+    } else if (typeof ResizeObserver !== 'undefined') {
       this.observer = new ResizeObserver(this.resize);
       this.observer.observe(viewport);
     } else {
       window.addEventListener('resize', this.resize);
     }
-    this.resize();
+    if (!this.native) this.resize();
   }
 
   setEnvironment(
@@ -377,7 +400,10 @@ export class GameView {
   }
 
   setCameraView(view: number): CameraView {
-    const available = availableCameraView(view, this.lowGraphics);
+    const available = availableCameraView(
+      view,
+      this.lowGraphics && !this.native,
+    );
     if (available === this.cameraView) return available;
     if (!this.spaceActive) {
       this.cameraFromPosition.copy(this.camera.position);
@@ -400,6 +426,7 @@ export class GameView {
   }
 
   private renderScene(): void {
+    if (this.native) return;
     if (!this.lowGraphics || !this.contextAntialias) {
       this.renderer.render(this.scene, this.camera);
       return;
@@ -425,6 +452,171 @@ export class GameView {
     this.renderer.toneMapping = toneMapping;
     this.blitMaterial.map = this.lowTarget.texture;
     this.renderer.render(this.blitScene, this.blitCamera);
+  }
+
+  renderNative(camera: PerspectiveCamera, target?: WebGLRenderTarget): void {
+    if (!target) {
+      this.renderer.render(this.scene, camera);
+      return;
+    }
+    const xrTarget = this.renderer.getRenderTarget();
+    this.renderer.xr.enabled = false;
+    try {
+      this.renderer.setRenderTarget(target);
+      this.renderer.render(this.scene, this.camera);
+    } finally {
+      this.renderer.setRenderTarget(xrTarget);
+      this.renderer.xr.enabled = true;
+    }
+  }
+
+  get viewportWidth(): number {
+    return this.native ? 1280 : this.viewport.clientWidth;
+  }
+
+  get viewportHeight(): number {
+    return this.native ? 720 : this.viewport.clientHeight;
+  }
+
+  async prewarmLevel(
+    level: number,
+    progress: (value: number) => void,
+  ): Promise<void> {
+    progress(10);
+    this.level = level;
+    this.theme = this.road.setTheme(level);
+    this.applyTheme();
+    const preview = new GameModel();
+    preview.startLevel(level);
+    this.update(preview, 0);
+    const previewRoad = this.preparePreviewRoad();
+    previewRoad.group.visible = false;
+    previewRoad.setTheme(level);
+    this.previewLevel = level;
+    progress(30);
+    await new Promise((resolve) => window.setTimeout(resolve, 16));
+    const environment = this.environment;
+    const hidden = new Set<Object3D>();
+    const reveal = () => {
+      this.scene.traverse((object) => {
+        if (!object.visible) {
+          hidden.add(object);
+          object.visible = true;
+        }
+      });
+    };
+    try {
+      this.setEnvironment('real');
+      previewRoad.setEnvironment('real');
+      previewRoad.update(0, [], 1, [], 0, [], level);
+      clipWorld(this.road.group, this.worldForeground, true);
+      clipWorld(this.sciFi.group, this.worldForeground);
+      worldFog(this.sciFi.group, true);
+      reveal();
+      await this.renderer.compileAsync(this.scene, this.camera);
+      this.setEnvironment('sci-fi');
+      previewRoad.setEnvironment('sci-fi');
+      previewRoad.update(0, [], 1, [], 0, [], level);
+      clipWorld(this.road.group, this.worldForeground, true);
+      clipWorld(this.sciFi.group, this.worldDestination);
+      worldFog(this.sciFi.group, false);
+      reveal();
+      await this.renderer.compileAsync(this.scene, this.camera);
+    } finally {
+      this.setEnvironment(environment);
+      previewRoad.setEnvironment(environment);
+      this.previewEnvironment = environment;
+      clipWorld(this.road.group, undefined, true);
+      clipWorld(this.sciFi.group, undefined);
+      worldFog(this.sciFi.group, true);
+      this.worldClipTarget = undefined;
+      for (const object of hidden) object.visible = false;
+    }
+    progress(65);
+    if (this.native) {
+      const artwork = await this.effects.prewarmArtwork();
+      for (const texture of artwork) this.renderer.initTexture(texture);
+    }
+    const groups = [this.sciFi.group, this.breaker.group, this.space.group];
+    const visibility = groups.map((group) => group.visible);
+    try {
+      for (const group of groups) group.visible = true;
+      await this.renderer.compileAsync(this.scene, this.camera);
+    } finally {
+      groups.forEach((group, index) => {
+        group.visible = visibility[index] ?? false;
+      });
+    }
+    progress(100);
+  }
+
+  nativeDiagnostics(): Record<
+    string,
+    {
+      meshes: number;
+      materials: number;
+      repeated: number;
+      children?: Record<string, number>;
+    }
+  > {
+    const result: Record<
+      string,
+      {
+        meshes: number;
+        materials: number;
+        repeated: number;
+        children?: Record<string, number>;
+      }
+    > = {};
+    for (const child of this.scene.children) {
+      const materials = new Map<string, number>();
+      let meshes = 0;
+      child.traverseVisible((object) => {
+        if (
+          !(object instanceof Mesh) ||
+          !this.camera.layers.test(object.layers)
+        )
+          return;
+        meshes++;
+        const list = Array.isArray(object.material)
+          ? object.material
+          : [object.material];
+        for (const material of list)
+          materials.set(material.uuid, (materials.get(material.uuid) ?? 0) + 1);
+      });
+      const children: Record<string, number> = {};
+      for (const group of child.children) {
+        let count = 0;
+        group.traverseVisible((object) => {
+          if (object instanceof Mesh && this.camera.layers.test(object.layers))
+            count++;
+        });
+        if (count)
+          children[group.name || group.type] =
+            (children[group.name || group.type] ?? 0) + count;
+      }
+      if (meshes)
+        result[child.name || child.type] = {
+          meshes,
+          materials: materials.size,
+          repeated: [...materials.values()]
+            .filter((count) => count > 1)
+            .reduce((total, count) => total + count, 0),
+          children: Object.fromEntries(
+            Object.entries(children)
+              .sort((a, b) => b[1] - a[1])
+              .slice(0, 30),
+          ),
+        };
+    }
+    return result;
+  }
+
+  setNativeResolutionScale(scale: number): void {
+    if (!this.native) return;
+    this.resolutionScale = Math.max(0.8, Math.min(1, scale));
+    this.renderer.xr.setFoveation(0.25 + (1 - this.resolutionScale) * 1.25);
+    this.nativeShadowInterval = this.resolutionScale <= 0.95 ? 1 / 20 : 1 / 30;
   }
 
   private applyCameraTransition(dt: number, look: Vector3): void {
@@ -493,28 +685,17 @@ export class GameView {
       );
       this.worldForeground.copy(planes.foreground);
       this.worldDestination.copy(planes.destination);
-      if (!this.previewRoad) {
-        this.previewRoad = new Road(true);
-        this.previewRoad.group.name = 'destination-road';
-        this.previewRoad.setDetail(
-          this.qualitySetting === 'ultra' ? 'ultra' : 'standard',
-        );
-        this.previewRoad.setLowGraphics(this.lowGraphics);
-        this.previewRoad.setWeatherGraphics(false);
-        clipWorld(this.previewRoad.group, this.worldDestination);
-        worldFog(this.previewRoad.group, false);
-        this.scene.add(this.previewRoad.group);
-      }
+      const previewRoad = this.preparePreviewRoad();
       if (this.previewEnvironment !== boundary.target) {
-        this.previewRoad.setEnvironment(boundary.target);
+        previewRoad.setEnvironment(boundary.target);
         this.previewEnvironment = boundary.target;
       }
       if (this.previewLevel !== model.level) {
-        this.previewRoad.setTheme(model.level);
+        previewRoad.setTheme(model.level);
         this.previewLevel = model.level;
       }
-      this.previewRoad.group.visible = true;
-      this.previewRoad.update(
+      previewRoad.group.visible = true;
+      previewRoad.update(
         distance,
         [],
         model.levelConfig.bend,
@@ -539,7 +720,9 @@ export class GameView {
       );
       this.worldBackdrop.rotation.y = sign.heading;
       this.worldBackdrop.material.color.setHex(
-        boundary.target === 'sci-fi' ? 0x09172e : this.theme.sky,
+        boundary.target === 'sci-fi'
+          ? arcadePalette('sci-fi').fog
+          : arcadePalette('real').sky,
       );
     } else if (this.previewRoad) {
       this.previewRoad.group.visible = false;
@@ -569,19 +752,38 @@ export class GameView {
       (model.environment === 'sci-fi' || boundary?.target === 'sci-fi');
   }
 
+  private preparePreviewRoad(): Road {
+    if (!this.previewRoad) {
+      this.previewRoad = new Road(true);
+      this.previewRoad.group.name = 'destination-road';
+      this.previewRoad.setDetail(
+        this.qualitySetting === 'ultra' ? 'ultra' : 'standard',
+      );
+      this.previewRoad.setLowGraphics(this.lowGraphics);
+      this.previewRoad.setWeatherGraphics(false);
+      this.previewRoad.setNative(this.native);
+      clipWorld(this.previewRoad.group, this.worldDestination);
+      worldFog(this.previewRoad.group, false);
+      this.scene.add(this.previewRoad.group);
+    }
+    return this.previewRoad;
+  }
+
   update(model: GameModel, dt: number): void {
     const launch = model.space.active && model.space.phase === 'launch';
     const battle = model.space.active && !launch;
-    this.viewport.dataset.camera =
-      model.breaker.active || model.breakerTravel
-        ? 'breaker'
-        : model.space.active
-          ? 'space'
-          : String(this.cameraView);
-    this.viewport.style.setProperty(
-      '--wheel-angle',
-      `${(model.steeringVelocity / CONFIG.steerSpeed) * 65}deg`,
-    );
+    if (!this.native) {
+      this.viewport.dataset.camera =
+        model.breaker.active || model.breakerTravel
+          ? 'breaker'
+          : model.space.active
+            ? 'space'
+            : String(this.cameraView);
+      this.viewport.style.setProperty(
+        '--wheel-angle',
+        `${(model.steeringVelocity / CONFIG.steerSpeed) * 65}deg`,
+      );
+    }
     const transitioning =
       model.space.active &&
       model.space.phase === 'flight' &&
@@ -650,8 +852,8 @@ export class GameView {
     this.player.spaceship.visible = model.space.active;
     if (battle) {
       this.cameraTransitionTime = Infinity;
-      const width = this.viewport.clientWidth;
-      const height = this.viewport.clientHeight;
+      const width = this.viewportWidth;
+      const height = this.viewportHeight;
       if (
         width &&
         height &&
@@ -776,8 +978,8 @@ export class GameView {
     const step = Math.min(1, Math.max(0, dt) * 3);
     this.cameraMix += (target - this.cameraMix) * step;
     if (Math.abs(target - this.cameraMix) < 0.002) this.cameraMix = target;
-    const width = this.viewport.clientWidth;
-    const height = this.viewport.clientHeight;
+    const width = this.viewportWidth;
+    const height = this.viewportHeight;
     if (
       width &&
       height &&
@@ -786,7 +988,7 @@ export class GameView {
       this.resize();
     if (dt > 0.035 && dt < 0.15) this.slowFrames++;
     else if (dt < 0.025) this.slowFrames = Math.max(0, this.slowFrames - 1);
-    if (this.slowFrames > 45) {
+    if (!this.native && this.slowFrames > 45) {
       if (!this.shadowsDisabled) {
         this.shadowsDisabled = true;
         this.renderer.shadowMap.enabled = false;
@@ -1062,7 +1264,7 @@ export class GameView {
       !this.renderer.shadowMap.autoUpdate
     ) {
       this.shadowElapsed += Math.max(0, dt);
-      if (this.shadowElapsed >= 1 / 30) {
+      if (this.shadowElapsed >= this.nativeShadowInterval) {
         this.renderer.shadowMap.needsUpdate = true;
         this.shadowElapsed = 0;
       }
@@ -1319,16 +1521,27 @@ export class GameView {
   setQuality(setting: QualitySetting, lowPower: boolean): void {
     this.qualitySetting = setting;
     this.lowPower = lowPower;
-    const available = availableCameraView(this.cameraView, this.lowGraphics);
+    const available = availableCameraView(
+      this.cameraView,
+      this.lowGraphics && !this.native,
+    );
     if (available !== this.cameraView) {
       this.cameraView = available;
       this.cameraMix = 1;
       this.cameraTransitionTime = Infinity;
     }
-    this.road.setDetail(setting === 'ultra' ? 'ultra' : 'standard');
+    this.road.setDetail(
+      setting === 'ultra' || (this.native && setting === 'high')
+        ? 'ultra'
+        : 'standard',
+    );
     this.road.setLowGraphics(this.lowGraphics);
     this.road.setWeatherGraphics(weatherGraphics(setting));
-    this.previewRoad?.setDetail(setting === 'ultra' ? 'ultra' : 'standard');
+    this.previewRoad?.setDetail(
+      setting === 'ultra' || (this.native && setting === 'high')
+        ? 'ultra'
+        : 'standard',
+    );
     this.previewRoad?.setLowGraphics(this.lowGraphics);
     this.sciFi.setLowGraphics(this.lowGraphics);
     this.effects.setLowGraphics(this.lowGraphics);
@@ -1357,7 +1570,9 @@ export class GameView {
   }
 
   private resize = (): void => {
-    const { width, height } = this.viewport.getBoundingClientRect();
+    const { width, height } = this.native
+      ? { width: 1280, height: 720 }
+      : this.viewport.getBoundingClientRect();
     if (!width || !height) return;
     const quality = renderQuality(
       width,
@@ -1376,7 +1591,7 @@ export class GameView {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.sun.shadow.radius = quality.shadowSize >= 2048 ? 2.5 : 1.25;
     this.renderer.shadowMap.autoUpdate =
-      quality.shadows && this.qualitySetting === 'ultra';
+      quality.shadows && this.qualitySetting === 'ultra' && !this.native;
     this.renderer.shadowMap.needsUpdate = true;
     this.shadowElapsed = 0;
     this.reflectionBase = quality.reflectionIntensity;
@@ -1406,25 +1621,27 @@ export class GameView {
   };
 
   private applyTheme(): void {
-    this.lighting = levelLighting(this.theme, this.environment);
-    this.ambient.intensity = this.lighting.ambient;
-    this.sun.intensity = this.lighting.sun;
-    this.fill.intensity = this.lighting.fill;
-    this.renderer.toneMappingExposure = this.lighting.exposure;
+    this.lighting = levelLighting(this.theme, this.environment, this.native);
+    this.ambient.intensity = this.lighting.ambient * (this.native ? 0.82 : 1);
+    this.sun.intensity = this.lighting.sun * (this.native ? 1.2 : 1);
+    this.fill.intensity = this.lighting.fill * (this.native ? 0.85 : 1);
+    this.renderer.toneMappingExposure =
+      this.lighting.exposure * (this.native ? 0.95 : 1);
     this.scene.environmentIntensity =
-      this.reflectionBase * this.lighting.reflection;
+      this.reflectionBase * this.lighting.reflection * (this.native ? 1.1 : 1);
     this.setHeadlightStrength(this.lighting.headlights);
     if (this.environment === 'sci-fi') {
       this.scene.background = this.sciFi.nebula;
+      const palette = arcadePalette('sci-fi');
       this.scene.fog = new Fog(
-        0x080f25,
+        palette.fog,
         this.lighting.fogNear,
         this.lighting.fogFar,
       );
-      this.ambient.color.setHex(0x7d9eff);
-      this.ambient.groundColor.setHex(0x11172e);
-      this.sun.color.setHex(0x72e5ff);
-      this.fill.color.setHex(0xb178ff);
+      this.ambient.color.setHex(0x98a8ff);
+      this.ambient.groundColor.setHex(0x29144d);
+      this.sun.color.setHex(0x74eaff);
+      this.fill.color.setHex(0xff69e4);
       this.sunGlow.visible = false;
       this.sunCore.visible = false;
       this.sciFi.group.visible = true;
@@ -1443,10 +1660,16 @@ export class GameView {
         0,
         this.skyCanvas.height,
       );
-      gradient.addColorStop(0, color(this.theme.sky));
-      gradient.addColorStop(0.48, color(this.theme.sky));
-      gradient.addColorStop(0.74, color(this.theme.horizon));
-      gradient.addColorStop(1, color(this.theme.fog));
+      const palette = arcadePalette('real');
+      const bright =
+        this.theme.lighting !== 'night' && this.theme.lighting !== 'dusk';
+      gradient.addColorStop(0, color(bright ? palette.sky : this.theme.sky));
+      gradient.addColorStop(0.48, color(bright ? palette.sky : this.theme.sky));
+      gradient.addColorStop(
+        0.74,
+        color(bright ? palette.horizon : this.theme.horizon),
+      );
+      gradient.addColorStop(1, color(bright ? palette.fog : this.theme.fog));
       context.fillStyle = gradient;
       context.fillRect(0, 0, this.skyCanvas.width, this.skyCanvas.height);
       for (let i = 0; i < this.lighting.stars; i++) {
@@ -1498,7 +1721,9 @@ export class GameView {
           ? 0x302133
           : 0x42513f,
     );
-    this.sun.color.setHex(this.theme.light);
+    this.sun.color.setHex(
+      this.theme.lighting === 'night' ? this.theme.light : 0xffe7ac,
+    );
     this.fill.color.setHex(this.theme.horizon);
     const sunColor =
       this.theme.lighting === 'sunset' || this.theme.lighting === 'dusk'

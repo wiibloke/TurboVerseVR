@@ -14,12 +14,12 @@ const icons = {
     'sci-fi': new URL('../../icons/Turbo_SciFi.png', import.meta.url).href,
   },
   shield: {
-    real: new URL('../../icons/Shield_Real.svg', import.meta.url).href,
-    'sci-fi': new URL('../../icons/Shield_SciFi.svg', import.meta.url).href,
+    real: new URL('../../icons/Shield_Real.png', import.meta.url).href,
+    'sci-fi': new URL('../../icons/Shield_SciFi.png', import.meta.url).href,
   },
   health: {
-    real: new URL('../../icons/Health_Real.svg', import.meta.url).href,
-    'sci-fi': new URL('../../icons/Health_SciFi.svg', import.meta.url).href,
+    real: new URL('../../icons/Health_Real.png', import.meta.url).href,
+    'sci-fi': new URL('../../icons/Health_SciFi.png', import.meta.url).href,
   },
   bullet: {
     real: new URL('../../icons/Bullet_Real.png', import.meta.url).href,
@@ -34,8 +34,8 @@ const icons = {
     'sci-fi': new URL('../../icons/Landmine_SciFi.png', import.meta.url).href,
   },
   breaker: {
-    real: new URL('../../icons/Breaker_Bonus.svg', import.meta.url).href,
-    'sci-fi': new URL('../../icons/Breaker_Bonus.svg', import.meta.url).href,
+    real: new URL('../../icons/Breaker_Bonus.png', import.meta.url).href,
+    'sci-fi': new URL('../../icons/Breaker_Bonus.png', import.meta.url).href,
   },
 } as const;
 

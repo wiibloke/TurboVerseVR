@@ -1,7 +1,9 @@
 node_modules/
 dist/
+dist-metavr/
 coverage/
 .vite/
+.iwsdk/
 *.local
 .env
 .env.*

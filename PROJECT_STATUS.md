@@ -1,4 +1,4 @@
-# TURBO VERSE LITE project status
+# TURBO VERSE VR project status
 
 ## Playable prototype
 
@@ -22,7 +22,7 @@
   Level completion shows progress and
   cumulative score with a Next Level button; Game Over retries the current
   level. Home returns from Game Over or level completion to the start screen.
-  No VR was added; mobile has a joystick and fire button with saved
+  Native Quest includes Classic Arcade and Immersive VR; mobile has a joystick and fire button with saved
   handedness, plus icon-only Controls and Leaderboard buttons below the top bar.
 - Level 1 has no jumps; level 2 has small ×1 jumps; level 3 uses ×2; level 4
   adds ×4 jumps and gravel; level 5 adds longer jumps and sharper bends; level
@@ -30,9 +30,9 @@
   with denser traffic, sharper bends and distinct track previews.
 - Jump gaps follow the road curvature with gravel-textured rims and physical
   ramps. Warnings are large icon-led panels at the top center.
-- The TURBO VERSE LITE title stays centered in the gameplay area below the
+- The TURBO VERSE VR title stays centered in the gameplay area below the
   score line and above the start/level menu, with stacked TURBO/VERSE words,
-  a bottom-right LITE stamp, and warm metallic/real plus neon sci-fi halves.
+  a bottom-right VR stamp, and warm metallic/real plus neon sci-fi halves.
   The logo is enlarged again with a stronger sci-fi glow; the start/level
   menu sits at the bottom and the car stays hidden until gameplay starts.
 - Difficulty update: sharper drifting bends, short traversable junctions,
@@ -67,7 +67,7 @@
   terrain, trees, road and lighting use darker, more natural colors.
 - The chase camera follows the car and selected branch; it shifts sideways only
   when the car is beneath an overlapping track.
-- The supplied TURBO VERSE LITE logo artwork is used at the top; player and
+- The supplied TURBO VERSE VR logo artwork is used at the top; player and
   enemy cars share a more sculpted supercar body, lights, skirts and diffuser.
   SCI-FI hides the wheel groups on the same player and enemy bodies and adds
   a small reversal-only steering inertia.
@@ -260,13 +260,13 @@
   11.0.23 for security and Node 22.14 compatibility.
 - GitHub Copilot 1.388.0, bundled Copilot Chat 0.79.0, ESLint and Prettier
   extensions are available; TypeScript language support is built in.
-- The existing `origin` is `https://github.com/wiibloke/turboverselite.git`;
+- The existing `origin` is `https://github.com/wiibloke/TurboVerseVR.git`;
   `main` tracks `origin/main`. The repository is public and GitHub Pages is
   enabled with GitHub Actions as the source.
 - The Pages workflow validates formatting, types, lint and tests on every push
   to `main` and pull request targeting `main`. It builds and deploys `main`
   pushes, and verifies the live page and built assets at
-  <https://wiibloke.github.io/turboverselite/>.
+  <https://wiibloke.github.io/TurboVerseVR/>.
 
 ## Smallest next development task
 

@@ -1,7 +1,9 @@
-# TURBO VERSE LITE
+# TURBO VERSE VR
 
 An original top-down 3D arcade combat racer. This is a first playable
-prototype: twenty 180-second levels, with no VR, external services, or paid assets.
+prototype: twenty 180-second levels, with no external services or paid assets.
+Classic Arcade is playable; the native Quest edition also includes an
+Immersive VR mode and spatial menus, HUD and controller input.
 
 ## Play locally
 
@@ -383,6 +385,79 @@ Use `npm run format` to apply formatting. Vite produces production source
 maps. No environment variables are required; `.env.example` documents Vite's
 public `VITE_` convention.
 
+### Native Meta Quest 3 install
+
+The Quest edition is a native Android/OpenXR APK, not a browser wrapper. It
+uses Three.js and Meta's experimental `@iwer/native` runtime. The runtime is
+alpha, not production-ready; a physical Quest 3/3S is recommended for final
+testing. No Android Studio, Java, Unity, or native Android SDK is needed to
+build the debug APK. `adb` (Android platform-tools) is needed to install it.
+
+```bash
+npm install
+npm run native:doctor
+npm run build:native
+npm run native:install
+npm run native:run
+```
+
+The signed sideload build is `dist-metavr/TurboVerseVR.apk`. Enable Developer
+Mode and USB debugging on the Quest, connect it to the computer, and approve
+USB debugging on the headset. `npm run quest:devices` lists connected devices.
+The app launches in VR; choose **CLASSIC ARCADE** for the virtual arcade screen
+or **IMMERSIVE VR** for the 3D chase/cockpit camera. The two modes share the
+campaign, progress, combat and mini-games. The native build prefers 120 Hz and
+falls back to the highest supported lower rate. It requests 125% of the runtime's
+recommended XR framebuffer resolution, uses low dynamic foveation, and adapts
+foveation under sustained load. Immersive scenery and road geometry extend to
+roughly 500 world units, with a 650-unit camera far plane. Each level displays
+preparation progress while both REAL and SCI-FI shaders and pickup/enemy artwork
+are compiled and cached before racing. Menus stay anchored in place until
+recentered.
+
+The bold arcade visual direction uses bright blue real-world skies, richer
+forests and mountains, roadside buildings and waterfalls; SCI-FI uses purple and
+electric blue skies, floating structures, a distant skyline and cyan/magenta
+track lighting. Both worlds share a neon score badge, circular damage shield,
+digital speed and illuminated fire indicator. Architecture, skyline and
+waterfalls use instancing and efficient materials; boost effects reuse the
+existing pooled geometry rather than adding particle systems.
+
+Controller controls: left stick steers and navigates menus; left trigger
+accelerates; right trigger brakes; A/X fires or selects; right/left B/Y cycles
+the immersive camera while racing and goes back in menus; the menu button
+pauses/resumes. Use the thumbstick directions to navigate menus and A/X to
+select; motion pointing is disabled. Chase and Classic views show spatial
+speed/damage/fire dials; the cockpit view also shows a 3D steering wheel.
+Progress is
+stored on the headset, along with leaderboard scores and Quest settings. The
+spatial Settings menu has two pages: dominant hand, comfort vignette, controller
+vibration, acceleration/steering assistance and chase/cockpit camera; then
+separate music/effects volumes, Quest graphics, recenter view, reset settings and
+72/90/120 Hz refresh targets when supported by the headset.
+Dominant left swaps steering/gas to the right controller and brake to the left;
+A/X still fires. The comfort vignette activates during fast or space travel in
+Immersive mode. This debug build is for sideloading, not Store release; release
+signing needs a separate keystore and passwords supplied through environment
+variables, never committed to the project.
+
+For a desktop Quest 3 emulator and compatibility trace:
+
+```bash
+npx playwright install chromium
+npm run dev:native
+npm run native:compat
+```
+
+`dev:native` opens at `https://localhost:5180/`; it is for development only,
+not a browser version of the native app. `dev:quest` remains available for the
+regular browser app and uses the same port, so stop one before starting the
+other. `npm run dev` still runs Classic Arcade on HTTP port 5173. The native
+build excludes emulator injection and has no external network dependency.
+The compatibility checker also scans the shared Classic Arcade source and can
+warn about its separate HTML audio and browser-only audio nodes; the native
+entry uses a separate supported Web Audio path and does not call those APIs.
+
 - `src/config/game.ts`: gameplay parameters and scoring.
 - `src/game/model.ts`: frame-rate-independent gameplay and pooled state.
 - `src/player/`, `src/environment/`, `src/effects/`, `src/audio/`: original
@@ -406,7 +481,7 @@ This is a static game and can be hosted on GitHub Pages without a backend.
 The Vite base is relative, so assets work under a repository URL such as
 `https://<username>.github.io/<repository>/`.
 
-The existing repository is `wiibloke/turboverselite`. Every push to `main`
+The repository is `wiibloke/TurboVerseVR`. Every push to `main`
 runs formatting, TypeScript, ESLint and tests, builds `dist/`, and publishes
 to GitHub Pages. Pull requests targeting `main` run the same checks and build
 without publishing. The workflow can also be started manually from **Actions**.
@@ -414,13 +489,13 @@ After deployment it verifies the live HTML and its built assets.
 
 GitHub Pages is enabled for the public repository with **GitHub Actions** as
 the source. The game is published at
-<https://wiibloke.github.io/turboverselite/>. GitHub Pages is public; private
+<https://wiibloke.github.io/TurboVerseVR/>. GitHub Pages is public; private
 repositories require a plan that supports Pages.
 
 To rerun the live check manually:
 
 ```bash
-PAGE_URL=https://wiibloke.github.io/turboverselite/ npm run verify:pages
+PAGE_URL=https://wiibloke.github.io/TurboVerseVR/ npm run verify:pages
 ```
 
 Chrome, Edge, Firefox and Safari with WebGL 2 are the browser targets. The

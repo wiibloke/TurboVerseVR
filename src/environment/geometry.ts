@@ -1,11 +1,10 @@
 import {
   BufferGeometry,
   Color,
-  ConeGeometry,
   Float32BufferAttribute,
-  IcosahedronGeometry,
   SphereGeometry,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 function organicNoise(x: number, y: number, z: number): number {
   return (
@@ -14,52 +13,82 @@ function organicNoise(x: number, y: number, z: number): number {
   );
 }
 
-export function pineGeometry(): ConeGeometry {
-  const geometry = new ConeGeometry(1, 1.5, 14, 8);
-  const positions = geometry.getAttribute('position');
-  for (let i = 0; i < positions.count; i++) {
-    const x = positions.getX(i);
-    const y = positions.getY(i);
-    const z = positions.getZ(i);
-    const angle = Math.atan2(z, x);
-    const tier = Math.max(0, (0.75 - y) / 1.5);
-    const bough = Math.sin(tier * Math.PI * 6 - 0.7);
-    const jagged = Math.sin(angle * 7 + tier * 4) * 0.11;
-    const variation = 1 + bough * 0.17 * (1 - tier * 0.6) + jagged;
-    positions.setXYZ(
-      i,
-      x * variation,
-      y + (tier > 0.08 ? organicNoise(x, y, z) * 0.045 : 0),
-      z * variation,
-    );
-  }
-  geometry.computeVertexNormals();
-  return geometry;
+function clusterGeometry(
+  clusters: readonly {
+    x: number;
+    y: number;
+    z: number;
+    sx: number;
+    sy: number;
+    sz: number;
+  }[],
+): BufferGeometry {
+  const parts = clusters.map((cluster, index) => {
+    const geometry = new SphereGeometry(1, 7, 5);
+    const positions = geometry.getAttribute('position');
+    for (let vertex = 0; vertex < positions.count; vertex++) {
+      const x = positions.getX(vertex);
+      const y = positions.getY(vertex);
+      const z = positions.getZ(vertex);
+      const variation = 1 + organicNoise(x + index, y, z - index) * 0.12;
+      positions.setXYZ(vertex, x * variation, y * variation, z * variation);
+    }
+    geometry.scale(cluster.sx, cluster.sy, cluster.sz);
+    geometry.translate(cluster.x, cluster.y, cluster.z);
+    geometry.computeVertexNormals();
+    return geometry;
+  });
+  const merged = mergeGeometries(parts, false);
+  for (const part of parts) part.dispose();
+  return merged ?? new SphereGeometry(0.65, 8, 6);
 }
 
-export function shrubGeometry(): SphereGeometry {
-  const geometry = new SphereGeometry(0.65, 10, 8);
-  const positions = geometry.getAttribute('position');
-  for (let i = 0; i < positions.count; i++) {
-    const x = positions.getX(i);
-    const y = positions.getY(i);
-    const z = positions.getZ(i);
-    const variation = 1 + organicNoise(x, y, z) * 0.14;
-    positions.setXYZ(i, x * variation, y * variation, z * variation);
+export function pineGeometry(): BufferGeometry {
+  const clusters: {
+    x: number;
+    y: number;
+    z: number;
+    sx: number;
+    sy: number;
+    sz: number;
+  }[] = [];
+  for (let tier = 0; tier < 3; tier++) {
+    const radius = 0.6 - tier * 0.18;
+    for (let branch = 0; branch < 3; branch++) {
+      const angle = (branch * Math.PI * 2) / 3 + tier * 0.8;
+      clusters.push({
+        x: Math.cos(angle) * radius * 0.6,
+        y: -0.42 + tier * 0.38,
+        z: Math.sin(angle) * radius * 0.6,
+        sx: radius * 0.72,
+        sy: 0.25 - tier * 0.035,
+        sz: radius * 0.72,
+      });
+    }
   }
-  geometry.computeVertexNormals();
-  return geometry;
+  clusters.push({ x: 0, y: 0.48, z: 0, sx: 0.22, sy: 0.35, sz: 0.22 });
+  return clusterGeometry(clusters);
 }
 
-export function stoneGeometry(): IcosahedronGeometry {
-  const geometry = new IcosahedronGeometry(1, 1);
+export function shrubGeometry(): BufferGeometry {
+  return clusterGeometry([
+    { x: -0.22, y: 0.02, z: 0.05, sx: 0.38, sy: 0.3, sz: 0.35 },
+    { x: 0.22, y: 0.05, z: -0.08, sx: 0.36, sy: 0.34, sz: 0.32 },
+    { x: 0, y: 0.2, z: 0, sx: 0.34, sy: 0.28, sz: 0.32 },
+    { x: -0.08, y: -0.05, z: -0.24, sx: 0.3, sy: 0.22, sz: 0.3 },
+    { x: 0.08, y: -0.08, z: 0.22, sx: 0.32, sy: 0.24, sz: 0.3 },
+  ]);
+}
+
+export function stoneGeometry(): BufferGeometry {
+  const geometry = new SphereGeometry(1, 10, 8);
   const positions = geometry.getAttribute('position');
   for (let i = 0; i < positions.count; i++) {
     const x = positions.getX(i);
     const y = positions.getY(i);
     const z = positions.getZ(i);
-    const variation = 1 + organicNoise(x, y, z) * 0.13;
-    positions.setXYZ(i, x * variation, y * variation * 0.9, z * variation);
+    const variation = 1 + organicNoise(x, y, z) * 0.18;
+    positions.setXYZ(i, x * variation, y * variation * 0.78, z * variation);
   }
   geometry.computeVertexNormals();
   return geometry;
@@ -69,7 +98,7 @@ export function sciFiMesaGeometry(seed: number): {
   body: BufferGeometry;
   rim: BufferGeometry;
 } {
-  const segments = 10;
+  const segments = 16;
   const outline = (index: number, scale = 1) => {
     const angle = (index / segments) * Math.PI * 2;
     const variation = 0.92 + Math.sin(index * 7.3 + seed * 2.1) * 0.08;

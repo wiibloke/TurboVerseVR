@@ -1,0 +1,25 @@
+{
+  "version": "iwsdk.project.v1",
+  "scene": "./public/scenes/native.iwsdk.scene.json",
+  "world": {
+    "xr": {
+      "mode": "vr",
+      "offer": "always"
+    }
+  },
+  "dev": {
+    "emulator": {
+      "device": "metaQuest3",
+      "activation": "localhost",
+      "injectOnBuild": false
+    }
+  },
+  "native": {
+    "packageId": "com.wiibloke.turboversevr",
+    "appName": "TurboVerse VR",
+    "version": "0.1.0",
+    "versionCode": 1,
+    "frameRate": 120,
+    "foveation": { "level": "low", "dynamic": true }
+  }
+}

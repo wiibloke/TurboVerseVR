@@ -43,12 +43,12 @@ type Section = { z: number; width: number; bottom: number; top: number };
 
 const geometries = {
   box: new BoxGeometry(1, 1, 1),
-  wheel: new CylinderGeometry(0.43, 0.43, 0.34, 20),
-  hub: new CylinderGeometry(0.22, 0.22, 0.08, 16),
-  brake: new CylinderGeometry(0.25, 0.25, 0.025, 20),
-  rim: new TorusGeometry(0.31, 0.065, 8, 24),
+  wheel: new CylinderGeometry(0.43, 0.43, 0.34, 28),
+  hub: new CylinderGeometry(0.22, 0.22, 0.08, 20),
+  brake: new CylinderGeometry(0.25, 0.25, 0.025, 24),
+  rim: new TorusGeometry(0.31, 0.065, 10, 32),
   spoke: new BoxGeometry(0.055, 0.32, 0.055),
-  cap: new SphereGeometry(0.1, 10, 8),
+  cap: new SphereGeometry(0.1, 12, 8),
   lamp: new SphereGeometry(1, 12, 8),
   glow: new PlaneGeometry(1, 1),
   contactShadow: new PlaneGeometry(3.3, 5.4),
@@ -95,27 +95,25 @@ function box(
 
 function loft(sections: Section[]): BufferGeometry {
   const vertices: number[] = [];
+  const uvs: number[] = [];
   const indices: number[] = [];
-  for (const section of sections) {
+  const sides = 20;
+  for (const [ring, section] of sections.entries()) {
     const { z, width, bottom, top } = section;
-    const bevel = Math.min(0.16, (top - bottom) * 0.35);
-    const points = [
-      [-width * 0.78, bottom],
-      [width * 0.78, bottom],
-      [width * 0.94, bottom + bevel * 0.35],
-      [width, bottom + bevel],
-      [width, top - bevel],
-      [width * 0.94, top - bevel * 0.35],
-      [width * 0.78, top],
-      [-width * 0.78, top],
-      [-width * 0.94, top - bevel * 0.35],
-      [-width, top - bevel],
-      [-width, bottom + bevel],
-      [-width * 0.94, bottom + bevel * 0.35],
-    ];
-    for (const [x, y] of points) vertices.push(x ?? 0, y ?? 0, z);
+    const points = Array.from({ length: 20 }, (_, index) => {
+      const angle = (index / 20) * Math.PI * 2;
+      const cosine = Math.cos(angle);
+      const sine = Math.sin(angle);
+      return [
+        Math.sign(cosine) * Math.abs(cosine) ** 0.7 * width,
+        bottom + ((sine + 1) / 2) * (top - bottom),
+      ] as const;
+    });
+    for (const [index, [x, y]] of points.entries()) {
+      vertices.push(x ?? 0, y ?? 0, z);
+      uvs.push(index / (sides - 1), ring / Math.max(1, sections.length - 1));
+    }
   }
-  const sides = 12;
   for (let ring = 0; ring < sections.length - 1; ring++) {
     for (let point = 0; point < sides; point++) {
       const next = (point + 1) % sides;
@@ -132,6 +130,7 @@ function loft(sections: Section[]): BufferGeometry {
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;
@@ -149,13 +148,14 @@ function addMesh(
   return mesh;
 }
 
-function mergeStaticParts(parent: Group): void {
+function mergeStaticParts(parent: Group, all = false): void {
   const batches = new Map<MeshStandardMaterial, Mesh[]>();
   for (const child of parent.children) {
     if (
       child instanceof Mesh &&
       !child.name &&
-      (child.geometry === geometries.box ||
+      (all ||
+        child.geometry === geometries.box ||
         child.geometry === geometries.spoke) &&
       child.material instanceof MeshStandardMaterial
     ) {
@@ -229,25 +229,26 @@ export function createCar(
   group.add(headlights);
   const body = new MeshPhysicalMaterial({
     color,
-    roughness: 0.24,
-    metalness: 0.65,
+    roughness: 0.18,
+    metalness: 0.75,
     clearcoat: 1,
-    clearcoatRoughness: 0.14,
-    envMapIntensity: 1.2,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.4,
   });
   const dark = material(0x111a29, 0, 0.7);
   const rubber = material(0x10131b, 0, 0.95);
   const glass = new MeshPhysicalMaterial({
     color: 0x102b42,
-    roughness: 0.08,
+    roughness: 0.06,
     metalness: 0.55,
     clearcoat: 1,
     clearcoatRoughness: 0.06,
     envMapIntensity: 1.35,
     emissive: 0x0a2038,
-    emissiveIntensity: 0.3,
+    emissiveIntensity: 0.15,
   });
-  const trim = material(0xc8d8e3, 0, 0.25);
+  const trim = material(0xa8bccb, 0, 0.22);
+  trim.metalness = 0.6;
   const brake = material(0x71838e, 0, 0.4);
   brake.metalness = 0.65;
   const lamp = material(0xf0ffff, 0x8aefff, 0.18);
@@ -289,7 +290,7 @@ export function createCar(
     color: variant === 0 ? 0x53e6ff : 0xff405f,
     map: glowMap,
     transparent: true,
-    opacity: variant === 0 ? (vector ? 0.14 : 0.22) : 0.28,
+    opacity: variant === 0 ? (vector ? 0.1 : 0.14) : 0.18,
     depthWrite: false,
   });
   const contactShadow = new Mesh(
@@ -535,7 +536,7 @@ export function createCar(
       wheel.add(cap);
       if (!vector)
         box(wheel, rear, side * 1.22, 0.48, z + 0.18, 0.08, 0.18, 0.12);
-      mergeStaticParts(wheel);
+      mergeStaticParts(wheel, true);
     }
   }
   if (vector) {
@@ -588,7 +589,7 @@ export function createCar(
     box(spaceship, spaceNeon, side * 0.72, 0.75, 1.69, 0.22, 0.22, 0.1);
   }
   box(spaceship, spaceNeon, 0, 1.05, -1.3, 0.22, 0.18, 0.65);
-  mergeStaticParts(group);
+  mergeStaticParts(group, true);
   return {
     group,
     body,

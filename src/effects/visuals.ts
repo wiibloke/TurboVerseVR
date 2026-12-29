@@ -44,6 +44,7 @@ import { projectilePosition, type GameModel } from '../game/model.ts';
 import { enemyFireArtworkUrl, iconUrl } from '../ui/icons.ts';
 import { glowTexture, pickupGlowTexture } from '../environment/textures.ts';
 import { WorldTransition } from './world-transition.ts';
+import { arcadePalette } from '../core/arcade.ts';
 
 const pickupColors: Record<PickupKind, number> = {
   speed: 0x58f5a1,
@@ -214,6 +215,8 @@ export function fireworkBurst(index: number, age: number) {
 
 const artworkTextures = new Map<string, Texture>();
 const artworkLoader = new TextureLoader();
+const nativeArtwork =
+  import.meta.env?.MODE === 'metavr' || import.meta.env?.MODE === 'native-dev';
 
 function artworkTexture(url: string): Texture {
   let texture = artworkTextures.get(url);
@@ -254,6 +257,56 @@ function artworkReady(texture: Texture | null): boolean {
     typeof image.naturalWidth === 'number' &&
     image.naturalWidth > 0
   );
+}
+
+function waitForArtwork(texture: Texture): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const image = texture.image as
+      | {
+          complete?: boolean;
+          naturalWidth?: number;
+          addEventListener?: (type: string, callback: () => void) => void;
+          removeEventListener?: (type: string, callback: () => void) => void;
+        }
+      | undefined;
+    if (!image || (image.complete && (image.naturalWidth ?? 1) > 0)) {
+      resolve();
+      return;
+    }
+    if (image.complete) {
+      reject(new Error('Pickup artwork could not load.'));
+      return;
+    }
+    if (!image.addEventListener) {
+      const started = performance.now();
+      const poll = () => {
+        if (image.complete) {
+          if ((image.naturalWidth ?? 1) > 0) resolve();
+          else reject(new Error('Pickup artwork could not load.'));
+        } else if (performance.now() - started > 5000) {
+          reject(new Error('Pickup artwork timed out.'));
+        } else setTimeout(poll, 30);
+      };
+      setTimeout(poll, 30);
+      return;
+    }
+    const cleanup = () => {
+      image.removeEventListener?.('load', loaded);
+      image.removeEventListener?.('error', failed);
+      clearTimeout(timer);
+    };
+    const loaded = () => {
+      cleanup();
+      resolve();
+    };
+    const failed = () => {
+      cleanup();
+      reject(new Error('Pickup artwork could not load.'));
+    };
+    const timer = setTimeout(failed, 5000);
+    image.addEventListener('load', loaded);
+    image.addEventListener('error', failed);
+  });
 }
 
 function pickupFallbackTexture(
@@ -381,7 +434,10 @@ export class VisualEffects {
     aura: Sprite;
     groundRing: Mesh;
     breakerBeacon: Group;
+    frame: Mesh;
+    core: Mesh<OctahedronGeometry, MeshStandardMaterial>;
   }[] = [];
+  private native = false;
   private readonly sparks: Mesh[] = [];
   private readonly smoke: Mesh[] = [];
   private readonly explosionFlash = new Mesh(
@@ -426,23 +482,52 @@ export class VisualEffects {
   private readonly confetti: Mesh[] = [];
   private readonly fireworks: Mesh[] = [];
   private readonly fireworkRings: Mesh[] = [];
-  private readonly pickupMaterials: Record<PickupKind, MeshBasicMaterial> = {
-    speed: new MeshBasicMaterial({
+  private readonly pickupMaterials: Record<PickupKind, MeshStandardMaterial> = {
+    speed: new MeshStandardMaterial({
       color: pickupColors.speed,
-      toneMapped: false,
+      roughness: 0.28,
+      metalness: 0.4,
+      emissive: pickupColors.speed,
+      emissiveIntensity: 0.15,
     }),
-    fire: new MeshBasicMaterial({
+    fire: new MeshStandardMaterial({
       color: pickupColors.fire,
-      toneMapped: false,
+      roughness: 0.28,
+      metalness: 0.4,
+      emissive: pickupColors.fire,
+      emissiveIntensity: 0.15,
     }),
-    shield: new MeshBasicMaterial({ color: pickupColors.shield }),
-    health: new MeshBasicMaterial({ color: pickupColors.health }),
-    bonus: new MeshBasicMaterial({ color: pickupColors.bonus }),
-    ammo: new MeshBasicMaterial({ color: pickupColors.ammo }),
-    turbo: new MeshBasicMaterial({ color: pickupColors.turbo }),
-    breaker: new MeshBasicMaterial({
+    shield: new MeshStandardMaterial({
+      color: pickupColors.shield,
+      roughness: 0.28,
+      metalness: 0.4,
+    }),
+    health: new MeshStandardMaterial({
+      color: pickupColors.health,
+      roughness: 0.28,
+      metalness: 0.4,
+    }),
+    bonus: new MeshStandardMaterial({
+      color: pickupColors.bonus,
+      roughness: 0.28,
+      metalness: 0.4,
+    }),
+    ammo: new MeshStandardMaterial({
+      color: pickupColors.ammo,
+      roughness: 0.28,
+      metalness: 0.4,
+    }),
+    turbo: new MeshStandardMaterial({
+      color: pickupColors.turbo,
+      roughness: 0.28,
+      metalness: 0.4,
+    }),
+    breaker: new MeshStandardMaterial({
       color: pickupColors.breaker,
-      toneMapped: false,
+      roughness: 0.28,
+      metalness: 0.4,
+      emissive: pickupColors.breaker,
+      emissiveIntensity: 0.15,
     }),
   };
   private readonly labels: Record<PickupKind, MeshBasicMaterial> = {
@@ -519,9 +604,12 @@ export class VisualEffects {
     1.2,
     6,
   );
-  private readonly enemyBulletMaterial = new MeshBasicMaterial({
-    color: 0xffd27d,
-    toneMapped: false,
+  private readonly enemyBulletMaterial = new MeshStandardMaterial({
+    color: 0xffad68,
+    roughness: 0.2,
+    metalness: 0.75,
+    emissive: 0xff612f,
+    emissiveIntensity: 0.6,
   });
   private readonly enemyFinMaterial = new MeshStandardMaterial({
     color: 0x425668,
@@ -559,6 +647,13 @@ export class VisualEffects {
   private readonly ringGeometry = new TorusGeometry(0.9, 0.1, 6, 20);
   private readonly haloGeometry = new TorusGeometry(1.13, 0.025, 6, 24);
   private readonly pickupGroundGeometry = new TorusGeometry(1.1, 0.055, 6, 32);
+  private readonly pickupFrameGeometry = new TorusGeometry(1.2, 0.045, 8, 32);
+  private readonly pickupFrameMaterial = new MeshStandardMaterial({
+    color: 0x3d566a,
+    roughness: 0.24,
+    metalness: 0.8,
+  });
+  private readonly pickupCoreGeometry = new OctahedronGeometry(0.32, 1);
   private readonly pickupGlowMap = pickupGlowTexture();
   private readonly pickupFallbacks = {
     shield: pickupFallbackTexture('shield'),
@@ -882,6 +977,25 @@ export class VisualEffects {
       artwork.scale.setScalar(pickupIconScale('speed'));
       artwork.visible = false;
       artwork.renderOrder = 2;
+      const frame = new Mesh(
+        this.pickupFrameGeometry,
+        this.pickupFrameMaterial,
+      );
+      frame.name = 'pickup-frame';
+      frame.visible = false;
+      const core = new Mesh(
+        this.pickupCoreGeometry,
+        new MeshStandardMaterial({
+          color: 0x6bc9ff,
+          roughness: 0.18,
+          metalness: 0.6,
+          emissive: 0x6bc9ff,
+          emissiveIntensity: 0.45,
+        }),
+      );
+      core.name = 'pickup-core';
+      core.visible = false;
+      core.position.z = 0.1;
       const aura = new Sprite(this.pickupAuraMaterial);
       aura.name = 'pickup-aura';
       aura.renderOrder = 1;
@@ -972,6 +1086,8 @@ export class VisualEffects {
         aura,
         groundRing,
         breakerBeacon,
+        frame,
+        core,
       );
       group.visible = false;
       this.group.add(group);
@@ -990,6 +1106,8 @@ export class VisualEffects {
         aura,
         groundRing,
         breakerBeacon,
+        frame,
+        core,
       });
       const bubble = new Mesh(
         this.bubbleGeometry,
@@ -1143,10 +1261,11 @@ export class VisualEffects {
       const normal = finishSignTexture('FINISH!');
       if (normal) this.finishBanner.material.map = normal;
       finishSignTexture('CONGRATULATIONS');
-      for (const text of ['FINISH!', 'CONGRATULATIONS'])
-        artworkTexture(
-          `data:image/svg+xml;charset=utf-8,${encodeURIComponent(finishBannerSvg(text))}`,
-        );
+      if (!nativeArtwork)
+        for (const text of ['FINISH!', 'CONGRATULATIONS'])
+          artworkTexture(
+            `data:image/svg+xml;charset=utf-8,${encodeURIComponent(finishBannerSvg(text))}`,
+          );
     }
     this.finish.visible = false;
     this.finish.name = 'finish-line';
@@ -1188,7 +1307,54 @@ export class VisualEffects {
     this.breakerGroundMaterial.dispose();
   }
 
+  setNative(native: boolean): void {
+    this.native = native;
+    if (native) {
+      this.pickupAuraMaterial.opacity = 0.42;
+      this.pickupGroundMaterial.opacity = 0.45;
+      this.enemyGlowMaterial.opacity = 0.35;
+      this.enemyProjectileGlowMaterial.opacity = 0.3;
+      this.enemyFlameMaterial.opacity = 0.65;
+      this.enemyTrailMaterial.opacity = 0.2;
+    }
+  }
+
+  async prewarmArtwork(): Promise<Texture[]> {
+    const urls = new Set<string>();
+    for (const environment of ['real', 'sci-fi'] as const) {
+      for (const kind of [
+        'speed',
+        'fire',
+        'turbo',
+        'shield',
+        'health',
+        'breaker',
+      ] as const) {
+        const url = iconUrl(kind, environment);
+        if (url) urls.add(url);
+      }
+      for (const kind of ['bullet', 'missile', 'mine'] as const)
+        urls.add(enemyFireArtworkUrl(kind, environment));
+    }
+    const textures = [...urls].map(artworkTexture);
+    await Promise.all(textures.map(waitForArtwork));
+    return textures;
+  }
+
   update(model: GameModel, dt: number, cameraView = 1): void {
+    const palette = arcadePalette(model.environment);
+    this.pickupAuraMaterial.color.setHex(palette.pickup);
+    this.pickupGroundMaterial.color.setHex(palette.pickup);
+    this.pickupFrameMaterial.color.setHex(
+      model.environment === 'sci-fi' ? palette.edge : palette.pickup,
+    );
+    this.afterburnerOuter.material.color.setHex(
+      model.environment === 'sci-fi' ? palette.opposite : palette.pickup,
+    );
+    this.afterburnerInner.material.color.setHex(
+      model.environment === 'sci-fi' ? palette.edge : 0x72efff,
+    );
+    this.afterburnerCore.material.color.setHex(0xffffff);
     const center = roadCenter(
       model.distance - CONFIG.playerZ,
       model.levelConfig.bend,
@@ -1325,7 +1491,8 @@ export class VisualEffects {
               : this.enemyProjectileGlowMaterial;
           glow.scale.setScalar(
             enemyFireGlowScale(bullet.kind) *
-              (cameraView === 2 && bullet.kind !== 'mine' ? 0.8 : 1),
+              (cameraView === 2 && bullet.kind !== 'mine' ? 0.8 : 1) *
+              (this.native ? 0.7 : 1),
           );
         }
       }
@@ -1361,10 +1528,28 @@ export class VisualEffects {
         const texture = url ? artworkTexture(url) : null;
         visual.artwork.visible = !!url || !!fallback;
         visual.artwork.scale.setScalar(
-          pickup.breaker && model.track.lanes < 4
+          (pickup.breaker && model.track.lanes < 4
             ? 5.5
-            : pickupIconScale(pickup.kind, pickup.breaker),
+            : pickupIconScale(pickup.kind, pickup.breaker)) *
+            (this.native ? (pickup.breaker ? 0.8 : 0.72) : 1),
         );
+        visual.frame.visible = this.native && !!url && !pickup.breaker;
+        visual.core.visible = visual.frame.visible;
+        if (visual.core.visible) {
+          const color =
+            model.environment === 'real' &&
+            (pickup.kind === 'speed' ||
+              pickup.kind === 'turbo' ||
+              pickup.kind === 'bonus')
+              ? palette.pickup
+              : model.environment === 'sci-fi' && pickup.kind === 'fire'
+                ? palette.opposite
+                : pickupColors[pickup.kind];
+          visual.core.material.color.setHex(color);
+          visual.core.material.emissive.setHex(color);
+          visual.core.rotation.y = model.elapsed * 0.7 + index;
+          visual.frame.rotation.y = model.elapsed * 0.2 + index;
+        }
         if (texture && artworkReady(texture)) {
           setArtwork(visual.artwork.material, url);
         } else if (fallback) {
@@ -1383,7 +1568,8 @@ export class VisualEffects {
             : this.pickupAuraMaterial;
         visual.aura.scale.setScalar(
           pickupGlowScale(pickup.kind, pickup.breaker) *
-            (1 + Math.sin(model.elapsed * 3 + index) * 0.04),
+            (1 + Math.sin(model.elapsed * 3 + index) * 0.04) *
+            (this.native ? 0.7 : 1),
         );
         visual.groundRing.visible = goodGlow;
         visual.groundRing.material =
@@ -1478,24 +1664,25 @@ export class VisualEffects {
             )
           : center) +
         model.playerOffset;
-      const length = model.afterburnerLength * flicker;
+      const length =
+        model.afterburnerLength * flicker * (this.native ? 1.15 : 1);
       const height = model.breakerTravel
         ? model.breakerTravelHeight
         : model.track.height;
       this.afterburnerOuter.position.set(
-        x,
+        x - (this.native ? 0.7 : 0),
         0.65 + height,
-        model.playerRoadZ + 1.8 + length / 2,
+        model.playerRoadZ + 2.4 + length / 2,
       );
       this.afterburnerOuter.scale.set(
-        model.afterburnerWidth * 1.4,
+        model.afterburnerWidth * (this.native ? 0.95 : 1.4),
         length,
         model.afterburnerWidth,
       );
       this.afterburnerInner.position.set(
-        x,
+        x + (this.native ? 0.7 : 0),
         0.65 + height,
-        model.playerRoadZ + 1.8 + length * 0.34,
+        model.playerRoadZ + 2.4 + length * 0.34,
       );
       this.afterburnerInner.scale.set(
         model.afterburnerWidth * 0.8,
@@ -1657,13 +1844,20 @@ export class VisualEffects {
         this.finishText = text;
         this.finishBanner.userData.text = text;
         this.finishLineLabel.userData.text = text;
-        const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(finishBannerSvg(text))}`;
         const sign = finishSignTexture(text);
         if (sign) {
           this.finishBanner.material.map = sign;
           this.finishBanner.material.needsUpdate = true;
         }
-        setArtwork(this.finishLineLabel.material, url);
+        if (nativeArtwork) {
+          if (sign) {
+            this.finishLineLabel.material.map = sign;
+            this.finishLineLabel.material.needsUpdate = true;
+          }
+        } else {
+          const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(finishBannerSvg(text))}`;
+          setArtwork(this.finishLineLabel.material, url);
+        }
       }
       const z = model.finishZ;
       const width = roadWidth(model.distance - z);

@@ -50,6 +50,8 @@ export function surfaceTexture(surface: Surface): DataTexture {
         surface === 'asphalt' ? 3 : surface === 'ground' ? 7 : 11,
       );
       const broad = Math.sin(x * 0.13 + Math.sin(y * 0.09)) * 0.5 + 0.5;
+      const macro = noise(x / 32, y / 32, 43);
+      const fine = noise(x / 3, y / 3, 71);
       let shade = 190 + grain * 48;
       if (surface === 'asphalt') {
         const wear =
@@ -62,21 +64,24 @@ export function surfaceTexture(surface: Surface): DataTexture {
           Math.abs(Math.sin(x * 0.07 + y * 0.04 + Math.sin(y * 0.16) * 2)) <
             0.025;
         shade =
-          165 +
-          grain * 40 +
-          broad * 7 +
+          145 +
+          grain * 55 +
+          broad * 8 +
+          macro * 18 +
+          fine * 8 +
           wear * 3 +
           tire * 3 -
-          (crack ? 18 : 0) +
-          (grain > 0.95 ? 9 : grain < 0.07 ? -12 : 0);
+          (crack ? 28 : 0) +
+          (grain > 0.95 ? 11 : grain < 0.07 ? -16 : 0);
       }
-      if (surface === 'ground') shade = 140 + grain * 35 + broad * 15;
+      if (surface === 'ground')
+        shade = 125 + grain * 42 + broad * 15 + macro * 24;
       if (surface === 'grass') {
         const clump = noise(x / 20, y / 20, 17);
         const blade = random(Math.floor(x / 3), Math.floor(y / 3), 19);
         const tuft = Math.max(0, noise(x / 7, y / 5, 29) - 0.45);
         shade =
-          138 + grain * 26 + broad * 9 + clump * 28 + blade * 8 + tuft * 42;
+          125 + grain * 32 + broad * 9 + clump * 35 + blade * 10 + tuft * 52;
       }
       if (surface === 'gravel') {
         const cellX = Math.floor(x / 8);
@@ -87,10 +92,11 @@ export function surfaceTexture(surface: Surface): DataTexture {
         const radius = 1.3 + pebble * 2.1;
         const edge = Math.hypot(dx, dy);
         shade =
-          145 +
-          grain * 36 +
-          (edge < radius ? 24 : 0) -
-          (Math.abs(edge - radius) < 0.65 ? 18 : 0);
+          125 +
+          grain * 44 +
+          macro * 18 +
+          (edge < radius ? 32 : 0) -
+          (Math.abs(edge - radius) < 0.65 ? 24 : 0);
       }
       if (surface === 'sci-fi')
         shade =
@@ -102,21 +108,21 @@ export function surfaceTexture(surface: Surface): DataTexture {
         const wave = Math.sin(y * 0.36 + Math.sin(x * 0.1) * 2);
         const ripple = Math.sin(y * 0.73 + Math.sin(x * 0.17) * 1.4);
         shade =
-          170 +
-          grain * 17 +
-          wave * 22 +
-          ripple * 6 +
-          Math.max(0, wave) ** 8 * 22;
+          155 +
+          grain * 20 +
+          wave * 28 +
+          ripple * 9 +
+          Math.max(0, wave) ** 8 * 30;
       }
       if (surface === 'sand')
         shade =
-          180 +
-          grain * 27 +
-          Math.sin(y * 0.24 + x * 0.07 + Math.sin(x * 0.04) * 2) * 12 +
-          Math.sin(y * 0.05 + x * 0.016) * 9;
+          170 +
+          grain * 32 +
+          Math.sin(y * 0.24 + x * 0.07 + Math.sin(x * 0.04) * 2) * 16 +
+          Math.sin(y * 0.05 + x * 0.016) * 12;
       if (surface === 'snow') {
         const patch = noise(x / 18, y / 18, 41);
-        shade = 190 + grain * 14 + patch * 28 + broad * 10;
+        shade = 180 + grain * 20 + patch * 35 + broad * 12;
       }
       const tint = surface === 'grass' ? 3 : surface === 'sand' ? 2 : 0;
       data[index] = shade + tint + (surface === 'asphalt' ? 6 : 0);
@@ -131,7 +137,7 @@ export function surfaceTexture(surface: Surface): DataTexture {
   texture.wrapT = RepeatWrapping;
   texture.magFilter = LinearFilter;
   texture.minFilter = LinearMipmapLinearFilter;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   texture.generateMipmaps = true;
   texture.needsUpdate = true;
   return texture;
@@ -238,7 +244,7 @@ export function foliageTexture(): DataTexture {
       const grain = random(x, y, 97);
       const patch = noise(x / 8, y / 8, 83);
       const leaf = noise(x / 2, y / 3, 67);
-      const value = 170 + patch * 40 + leaf * 27 - (grain < 0.15 ? 28 : 0);
+      const value = 145 + patch * 55 + leaf * 35 - (grain < 0.15 ? 38 : 0);
       const index = (y * size + x) * 4;
       data[index] = value - 3;
       data[index + 1] = value;
@@ -469,9 +475,7 @@ export function cloudTexture(): DataTexture {
   return texture;
 }
 
-export function nebulaTexture(): DataTexture {
-  const width = 512;
-  const height = 256;
+export function nebulaTexture(width = 512, height = 256): DataTexture {
   const data = new Uint8Array(width * height * 4);
   const noise = (x: number, y: number) => {
     const ix = Math.floor(x);
@@ -514,17 +518,41 @@ export function nebulaTexture(): DataTexture {
       const i = (y * width + x) * 4;
       data[i] = Math.min(
         255,
-        8 + bright * 115 + violet * bright * 95 + star * 180 - dark * 8,
+        20 + bright * 155 + violet * bright * 125 + star * 180 - dark * 8,
       );
       data[i + 1] = Math.min(
         255,
-        11 + bright * 100 + cyan * 110 + star * 210 - dark * 8,
+        15 + bright * 105 + cyan * 150 + star * 210 - dark * 8,
       );
       data[i + 2] = Math.min(
         255,
-        28 + bright * 190 + cyan * 140 + star * 230 - dark * 16,
+        65 + bright * 190 + cyan * 175 + star * 230 - dark * 16,
       );
       data[i + 3] = 255;
+    }
+  }
+  const texture = new DataTexture(data, width, height, RGBAFormat);
+  texture.colorSpace = SRGBColorSpace;
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function waterfallTexture(): DataTexture {
+  const width = 64;
+  const height = 128;
+  const data = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const edge = Math.max(0, 1 - Math.abs((x / (width - 1) - 0.5) * 2));
+      const streak = noise(x / 3, y / 18, 31) * 0.65 + random(x, y, 43) * 0.35;
+      const index = (y * width + x) * 4;
+      data[index] = 125 + streak * 95;
+      data[index + 1] = 205 + streak * 50;
+      data[index + 2] = 255;
+      data[index + 3] = Math.round(edge ** 0.55 * (0.48 + streak * 0.52) * 235);
     }
   }
   const texture = new DataTexture(data, width, height, RGBAFormat);

@@ -30,7 +30,7 @@ import {
 } from '../game/space.ts';
 import { iconUrl } from '../ui/icons.ts';
 import { pickupGlowTexture } from '../environment/textures.ts';
-import { spaceBonusBanner, spaceShipIcon } from '../ui/space-icon.ts';
+import { spaceBonusBanner } from '../ui/space-icon.ts';
 
 function icon(kind: 'turbo' | 'fire'): Sprite {
   const url = iconUrl(kind, 'sci-fi');
@@ -133,7 +133,9 @@ export class SpaceVisual {
   );
   private readonly missedShip = new Sprite(
     new SpriteMaterial({
-      map: new TextureLoader().load(spaceShipIcon(true)),
+      map: new TextureLoader().load(
+        new URL('../../icons/Space_Ship.png', import.meta.url).href,
+      ),
       transparent: true,
       depthWrite: false,
       toneMapped: false,

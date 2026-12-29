@@ -57,6 +57,7 @@ import {
 } from '../config/game.ts';
 import { spaceRamp, spaceRampHeight } from '../game/space.ts';
 import { WeatherVisual } from './weather.ts';
+import { arcadePalette } from '../core/arcade.ts';
 import {
   edgeBloomTexture,
   glowTexture,
@@ -67,6 +68,7 @@ import {
   markingTexture,
   foliageTexture,
   tunnelStoneTexture,
+  waterfallTexture,
 } from './textures.ts';
 import {
   grassGeometry,
@@ -82,6 +84,7 @@ interface Strip {
 }
 
 const GROUND_SIZE = 500;
+const NATIVE_GROUND_SIZE = 800;
 const PATCH_KINDS = ['gravel', 'snow', 'water', 'sand'] as const;
 
 function mergeSceneryParts(parent: Group, exclude?: Mesh): void {
@@ -303,6 +306,76 @@ function setRoadPatch(mesh: Mesh, patch: RoadPatch): void {
   }
   range.needsUpdate = true;
   kind.needsUpdate = true;
+}
+
+function clearRoadPatch(mesh: Mesh): void {
+  const range = mesh.geometry.getAttribute('roadPatch');
+  const kind = mesh.geometry.getAttribute('roadKind');
+  if (!range || !kind) return;
+  for (let index = 0; index < range.count; index++) {
+    range.setXYZW(index, 1, 0, 0, 0);
+    kind.setX(index, 0);
+  }
+  range.needsUpdate = true;
+  kind.needsUpdate = true;
+}
+
+function batchStrips(
+  strips: readonly Strip[],
+  material: MeshStandardMaterial,
+  name: string,
+): Mesh | undefined {
+  const geometry = mergeGeometries(
+    strips.map((strip) => strip.mesh.geometry),
+    false,
+  );
+  if (!geometry) return undefined;
+  const mesh = new Mesh(geometry, material);
+  mesh.name = name;
+  mesh.frustumCulled = false;
+  mesh.receiveShadow = name !== 'road-edges';
+  return mesh;
+}
+
+function updateStripBatch(
+  batch: Mesh | undefined,
+  strips: readonly Strip[],
+): void {
+  if (!batch) return;
+  const target = batch.geometry;
+  let offset = 0;
+  for (const strip of strips) {
+    const source = strip.mesh.geometry;
+    const count = source.getAttribute('position').count;
+    for (const name of [
+      'position',
+      'uv',
+      'roadWorld',
+      'roadPatch',
+      'roadKind',
+    ]) {
+      const from = source.getAttribute(name);
+      const to = target.getAttribute(name);
+      if (!from || !to) continue;
+      for (let index = 0; index < count; index++) {
+        for (let component = 0; component < from.itemSize; component++) {
+          const value =
+            name === 'position' && !strip.mesh.visible
+              ? 0
+              : (from.array[index * from.itemSize + component] ?? 0);
+          to.array[(offset + index) * from.itemSize + component] =
+            name === 'position' && component === 0 && strip.mesh.visible
+              ? value + strip.mesh.position.x
+              : value;
+        }
+      }
+    }
+    offset += count;
+  }
+  for (const name of ['position', 'uv', 'roadWorld', 'roadPatch', 'roadKind']) {
+    const attribute = target.getAttribute(name);
+    if (attribute) attribute.needsUpdate = true;
+  }
 }
 
 function updateRibbon(
@@ -725,8 +798,8 @@ function worldSign(target: Environment): Mesh {
 }
 
 function terrainHill(): BufferGeometry {
-  const rings = 12;
-  const segments = 48;
+  const rings = 16;
+  const segments = 56;
   const vertices = [0, 0.85, 0];
   const uv = [0.5, 0.5];
   const indices: number[] = [];
@@ -835,6 +908,10 @@ export class Road {
   private readonly strips: Strip[] = [];
   private readonly edges: Strip[] = [];
   private readonly verges: Strip[] = [];
+  private readonly stripBatch: Mesh | undefined;
+  private readonly vergeBatch: Mesh | undefined;
+  private readonly edgeBatch: Mesh | undefined;
+  private native = false;
   private readonly dashes: { marker: Object3D; z: number }[] = [];
   private readonly dashInstances: InstancedMesh;
   private readonly dashDummy = new Object3D();
@@ -907,9 +984,9 @@ export class Road {
   });
   private readonly asphalt = new MeshStandardMaterial({
     color: 0x485563,
-    roughness: 0.88,
+    roughness: 0.82,
     metalness: 0.04,
-    bumpScale: 0.075,
+    bumpScale: 0.12,
     polygonOffset: true,
     polygonOffsetFactor: -1,
   });
@@ -919,9 +996,9 @@ export class Road {
   ].map((color) => new Color().setHex(color));
   private readonly splitAsphalt = new MeshStandardMaterial({
     color: 0x485563,
-    roughness: 0.88,
+    roughness: 0.82,
     metalness: 0.04,
-    bumpScale: 0.075,
+    bumpScale: 0.12,
     polygonOffset: true,
     polygonOffsetFactor: -1,
   });
@@ -952,6 +1029,38 @@ export class Road {
     map: this.markingMap,
   });
   private readonly box = new BoxGeometry(1, 1, 1);
+  private readonly architecture = new Group();
+  private readonly houses = new InstancedMesh(
+    this.box,
+    new MeshStandardMaterial({ color: 0x9b6843, roughness: 0.8 }),
+    8,
+  );
+  private readonly roofs = new InstancedMesh(
+    new ConeGeometry(1, 0.8, 4),
+    new MeshStandardMaterial({ color: 0xa83d32, roughness: 0.65 }),
+    8,
+  );
+  private readonly windows = new InstancedMesh(
+    this.box,
+    new MeshStandardMaterial({
+      color: 0xffd569,
+      emissive: 0xffa32f,
+      emissiveIntensity: 0.8,
+      roughness: 0.3,
+    }),
+    8,
+  );
+  private readonly waterfalls = new InstancedMesh(
+    new PlaneGeometry(1, 1),
+    new MeshBasicMaterial({
+      map: waterfallTexture(),
+      transparent: true,
+      depthWrite: false,
+      side: DoubleSide,
+      toneMapped: false,
+    }),
+    4,
+  );
   private readonly edgeGlows: { mesh: Mesh; side: number }[] = [];
   private readonly edgeBlooms: { mesh: Mesh; side: number }[] = [];
   private readonly edgeGlowMaterial = new MeshBasicMaterial({
@@ -1006,8 +1115,11 @@ export class Road {
   });
   private readonly rockMaterial = new MeshStandardMaterial({
     color: 0x7e8a87,
-    roughness: 0.95,
-    flatShading: true,
+    roughness: 0.88,
+    flatShading: false,
+    map: this.gravelMap,
+    bumpMap: this.gravelMap,
+    bumpScale: 0.12,
   });
   private readonly nearGreen = [0x204b36, 0x173c2a].map(
     (color) =>
@@ -1039,8 +1151,8 @@ export class Road {
   });
   private readonly riverMaterial = new MeshStandardMaterial({
     color: 0x79cde7,
-    roughness: 0.22,
-    metalness: 0.15,
+    roughness: 0.14,
+    metalness: 0.25,
     emissive: 0x123d52,
   });
   private readonly beachMaterial = new MeshStandardMaterial({
@@ -1381,6 +1493,15 @@ export class Road {
       mesh.frustumCulled = false;
       this.group.add(mesh);
     }
+    this.architecture.name = 'real-roadside-architecture';
+    this.houses.name = 'roadside-houses';
+    this.roofs.name = 'roadside-roofs';
+    this.windows.name = 'roadside-windows';
+    this.waterfalls.name = 'real-waterfalls';
+    this.architecture.add(this.houses, this.roofs, this.windows);
+    for (const mesh of [this.houses, this.roofs, this.windows, this.waterfalls])
+      mesh.frustumCulled = false;
+    this.group.add(this.architecture, this.waterfalls);
     for (let index = 0; index < this.extraTrees.instanceMatrix.count; index++)
       this.extraTrees.setColorAt(
         index,
@@ -1530,12 +1651,18 @@ export class Road {
     this.ground.receiveShadow = true;
     this.group.add(this.ground);
     for (const side of [-1, 1]) {
-      const mesh = new Mesh(ribbon(120), this.edgeGlowMaterial);
+      const mesh = new Mesh(
+        ribbon(120),
+        side < 0 ? this.edgeGlowMaterial : this.edgeGlowMaterial.clone(),
+      );
       mesh.frustumCulled = false;
       mesh.name = 'road-edge-glow';
       this.group.add(mesh);
       this.edgeGlows.push({ mesh, side });
-      const bloom = new Mesh(ribbon(120), this.edgeBloomMaterial);
+      const bloom = new Mesh(
+        ribbon(120),
+        side < 0 ? this.edgeBloomMaterial : this.edgeBloomMaterial.clone(),
+      );
       bloom.frustumCulled = false;
       bloom.visible = false;
       bloom.name = 'road-edge-bloom';
@@ -1551,6 +1678,10 @@ export class Road {
       ...Array.from({ length: 44 }, (_, i) => ({
         z: -157.5 + i * 5,
         depth: 5,
+      })),
+      ...Array.from({ length: 6 }, (_, i) => ({
+        z: -335 - i * 30,
+        depth: 30,
       })),
     ];
     for (const { z, depth } of stripRanges) {
@@ -1571,6 +1702,7 @@ export class Road {
       const strip = new Mesh(geometry, this.asphalt);
       strip.receiveShadow = true;
       strip.frustumCulled = false;
+      strip.layers.set(31);
       this.group.add(strip);
       strip.name = 'road-strip';
       this.strips.push({ mesh: strip, z, depth });
@@ -1579,6 +1711,7 @@ export class Road {
         verge.receiveShadow = true;
         verge.frustumCulled = false;
         verge.name = 'road-verge';
+        verge.layers.set(31);
         this.group.add(verge);
         this.verges.push({
           mesh: verge,
@@ -1588,6 +1721,7 @@ export class Road {
         const edge = new Mesh(ribbon(segments), this.white);
         edge.frustumCulled = false;
         edge.name = 'road-edge';
+        edge.layers.set(31);
         this.group.add(edge);
         this.edges.push({
           mesh: edge,
@@ -1596,6 +1730,16 @@ export class Road {
         });
       }
     }
+    this.stripBatch = batchStrips(
+      this.strips,
+      this.roadMaterial,
+      'road-strips',
+    );
+    this.vergeBatch = batchStrips(this.verges, this.verge, 'road-verges');
+    this.edgeBatch = batchStrips(this.edges, this.white, 'road-edges');
+    if (this.stripBatch) this.group.add(this.stripBatch);
+    if (this.vergeBatch) this.group.add(this.vergeBatch);
+    if (this.edgeBatch) this.group.add(this.edgeBatch);
     for (let i = 0; i < 6; i++) {
       const group = new Group();
       group.name = `split-road-${i + 1}`;
@@ -2148,19 +2292,43 @@ export class Road {
     this.applyTheme();
   }
 
+  setNative(native: boolean): void {
+    if (this.native !== native) {
+      const size = native ? NATIVE_GROUND_SIZE : GROUND_SIZE;
+      this.ground.geometry.dispose();
+      this.ground.geometry = new PlaneGeometry(size, size, 40, 40);
+      this.ground.position.z = native ? -150 : -70;
+      this.groundMaterial.map?.repeat.set(native ? 18 : 12, native ? 18 : 12);
+    }
+    this.native = native;
+    if (native && this.environment === 'real') {
+      this.asphalt.color.setHex(0x88949b);
+      this.roadMaterial.color.copy(this.asphalt.color);
+    }
+    this.applyTheme();
+  }
+
   setEnvironment(environment: Environment): void {
     this.environment = environment;
     const sciFi = environment === 'sci-fi';
-    this.groundMaterial.color.setHex(sciFi ? 0x172e50 : 0x263f2b);
-    this.asphalt.color.setHex(sciFi ? 0x344b73 : 0x62696c);
-    this.asphalt.roughness = sciFi ? 0.34 : 0.88;
+    this.groundMaterial.color.setHex(sciFi ? 0x172e50 : 0x387b3c);
+    this.asphalt.color.setHex(
+      sciFi
+        ? this.native
+          ? 0x304b93
+          : 0x283b79
+        : this.native
+          ? 0x88949b
+          : 0x62696c,
+    );
+    this.asphalt.roughness = sciFi ? 0.34 : 0.82;
     this.asphalt.metalness = sciFi ? 0.3 : 0.04;
     this.asphalt.map = sciFi ? this.sciFiMap : this.asphaltMap;
     this.asphalt.bumpMap = this.asphalt.map;
-    this.asphalt.bumpScale = sciFi ? 0.03 : 0.075;
+    this.asphalt.bumpScale = sciFi ? 0.03 : 0.12;
     this.asphalt.emissive.setHex(sciFi ? 0xffffff : 0);
     this.asphalt.emissiveMap = sciFi ? this.sciFiEmission : null;
-    this.asphalt.emissiveIntensity = sciFi ? 0.72 : 0;
+    this.asphalt.emissiveIntensity = sciFi ? 1.15 : 0;
     this.asphalt.needsUpdate = true;
     this.roadMaterial.color.copy(this.asphalt.color);
     this.roadMaterial.roughness = this.asphalt.roughness;
@@ -2203,8 +2371,22 @@ export class Road {
     this.lane.emissive.setHex(sciFi ? 0x642eb8 : 0);
     this.farLaneMaterial.emissive.copy(this.lane.emissive);
     this.gapMaterial.color.setHex(0x9b805c);
-    this.edgeGlowMaterial.color.setHex(sciFi ? 0x62eaff : 0xffd27d);
-    this.edgeGlowMaterial.opacity = sciFi ? 0.5 : 0.3;
+    const palette = arcadePalette(environment);
+    for (const glow of this.edgeGlows) {
+      if (glow.mesh.material instanceof MeshBasicMaterial)
+        glow.mesh.material.color.setHex(
+          glow.side < 0 ? palette.edge : palette.opposite,
+        );
+    }
+    for (const bloom of this.edgeBlooms) {
+      if (bloom.mesh.material instanceof MeshBasicMaterial) {
+        bloom.mesh.material.color.setHex(
+          bloom.side < 0 ? palette.edge : palette.opposite,
+        );
+        bloom.mesh.material.opacity = sciFi ? 0.6 : 0.35;
+      }
+    }
+    this.edgeGlowMaterial.opacity = sciFi ? 0.7 : 0.35;
     for (const bloom of this.edgeBlooms)
       bloom.mesh.visible = sciFi && !this.lowGraphics;
     for (const item of this.scenery) {
@@ -2215,6 +2397,10 @@ export class Road {
     this.sceneryShadows.visible = !sciFi && !this.lowGraphics;
     this.gravelMesh.visible = !sciFi && !this.lowGraphics;
     this.ground.visible = !sciFi;
+    this.architecture.visible = !sciFi && !this.lowGraphics && !this.preview;
+    this.waterfalls.visible =
+      !sciFi && !this.lowGraphics && this.theme.river && !this.preview;
+    this.obstacleGlowMaterial.color.setHex(sciFi ? 0xff38d8 : 0xffd54a);
     this.extraTrees.visible = !sciFi;
     this.extraTrunks.visible = !sciFi;
     this.extraBranches.visible = !sciFi;
@@ -2274,6 +2460,10 @@ export class Road {
     this.sceneryShadows.visible = !low && this.environment === 'real';
     this.gravelMesh.visible = !low && this.environment === 'real';
     this.hills.visible = !low && this.environment === 'real';
+    this.architecture.visible =
+      !low && this.environment === 'real' && !this.preview;
+    this.waterfalls.visible =
+      !low && this.environment === 'real' && this.theme.river && !this.preview;
     this.ultraShrubs.visible =
       !low && this.detail === 'ultra' && this.environment === 'real';
     for (const item of this.scenery)
@@ -2352,15 +2542,42 @@ export class Road {
     this.groundMaterial.bumpMap = terrain.ground;
     this.hillMaterial.map = terrain.hill;
     this.hillMaterial.bumpMap = terrain.hill;
-    this.groundMaterial.color.setHex(this.theme.ground).multiplyScalar(0.9);
-    this.hillMaterial.color.setHex(this.theme.hill).multiplyScalar(0.8);
+    this.groundMaterial.color
+      .setHex(
+        this.native
+          ? this.theme.terrain === 'snow'
+            ? 0x8eb7c4
+            : this.theme.terrain === 'grass'
+              ? 0x3f8f45
+              : this.theme.terrain === 'sand'
+                ? 0xc98b45
+                : 0x6b914f
+          : this.theme.ground,
+      )
+      .multiplyScalar(this.native ? 1.1 : 0.95);
+    this.hillMaterial.color
+      .setHex(
+        this.native && this.theme.terrain === 'snow'
+          ? 0x8cb6cf
+          : this.theme.hill,
+      )
+      .multiplyScalar(this.native ? 1.2 : 0.9);
     this.tunnelHillMaterial.map = terrain.ground;
     this.tunnelHillMaterial.bumpMap = terrain.ground;
     this.tunnelHillMaterial.color.setHex(this.theme.ground).multiplyScalar(0.9);
     this.tunnelHillMaterial.needsUpdate = true;
-    this.treeMaterial.color.setHex(this.theme.tree).multiplyScalar(0.75);
-    this.nearGreen[0]!.color.setHex(this.theme.tree).multiplyScalar(0.7);
-    this.nearGreen[1]!.color.setHex(this.theme.tree).multiplyScalar(0.55);
+    const tree =
+      this.native &&
+      (this.theme.terrain === 'snow' || this.theme.terrain === 'grass')
+        ? 0x2d8e53
+        : this.theme.tree;
+    this.treeMaterial.color
+      .setHex(tree)
+      .multiplyScalar(this.native ? 1.25 : 0.85);
+    this.nearGreen[0]!.color.setHex(tree).multiplyScalar(this.native ? 1 : 0.7);
+    this.nearGreen[1]!.color.setHex(tree).multiplyScalar(
+      this.native ? 0.85 : 0.55,
+    );
     this.bushMaterial.color.setHex(
       this.theme.terrain === 'snow'
         ? 0x6b9594
@@ -2375,10 +2592,19 @@ export class Road {
       !this.lowGraphics &&
       this.environment === 'real' &&
       this.theme.terrain === 'grass';
-    this.riverMaterial.color.setHex(this.theme.water).multiplyScalar(0.75);
-    this.beachMaterial.color.setHex(this.theme.sand).multiplyScalar(0.85);
+    this.riverMaterial.color
+      .setHex(this.theme.water)
+      .multiplyScalar(this.native ? 1.2 : 0.85);
+    this.beachMaterial.color
+      .setHex(this.theme.sand)
+      .multiplyScalar(this.native ? 1 : 0.85);
     this.river.visible = this.environment === 'real' && this.theme.river;
     this.beach.visible = this.environment === 'real' && this.theme.river;
+    this.waterfalls.visible =
+      this.environment === 'real' &&
+      this.theme.river &&
+      !this.lowGraphics &&
+      !this.preview;
     this.weather.setWeather(
       this.theme.weather,
       this.environment,
@@ -2566,16 +2792,20 @@ export class Road {
     }
     if (this.groundMaterial.map) {
       this.groundMaterial.map.offset.x = 0;
-      this.groundMaterial.map.offset.y = scroll / (GROUND_SIZE / 12);
+      this.groundMaterial.map.offset.y =
+        scroll /
+        ((this.native ? NATIVE_GROUND_SIZE : GROUND_SIZE) /
+          (this.native ? 18 : 12));
     }
     if (this.ground.visible) {
       this.ground.position.x = center(playerWorld);
       const groundPositions = this.ground.geometry.getAttribute('position');
       const groundUV = this.ground.geometry.getAttribute('uv');
+      const size = this.native ? NATIVE_GROUND_SIZE : GROUND_SIZE;
       for (let i = 0; i < groundPositions.count; i++) {
-        const x = (groundUV.getX(i) - 0.5) * GROUND_SIZE;
-        const y = (groundUV.getY(i) - 0.5) * GROUND_SIZE;
-        const world = distance + 70 + y;
+        const x = (groundUV.getX(i) - 0.5) * size;
+        const y = (groundUV.getY(i) - 0.5) * size;
+        const world = distance + (this.native ? 150 : 70) + y;
         const location = point(world, x);
         groundPositions.setXYZ(
           i,
@@ -2640,7 +2870,9 @@ export class Road {
     ) {
       const side = index % 2 === 0 ? -1 : 1;
       const z =
-        ((index * 3.75 + scroll + (index >= 48 ? 1.875 : 0)) % 180) - 150;
+        this.native && index >= 48
+          ? -180 - (((index - 48) * 11.25 + scroll) % 300)
+          : ((index * 3.75 + scroll + (index >= 48 ? 1.875 : 0)) % 180) - 150;
       const world = distance - z;
       const offset =
         sceneryOffset(world, level, side, 0) -
@@ -2650,7 +2882,11 @@ export class Road {
       const clear = roadsideClear(world, side, level, obstacles, jumps);
       const location = point(world, side * (roadWidth(world) / 2 + offset));
       const x = location.x;
-      const scale = clear ? (0.95 + (index % 4) * 0.15) * visibilityFade(z) : 0;
+      const fade =
+        this.native && z < -150
+          ? Math.min(1, (z + 500) / 35)
+          : visibilityFade(z);
+      const scale = clear ? (0.95 + (index % 4) * 0.15) * fade : 0;
       this.gravelDummy.position.set(
         x,
         0.9 * scale + groundAt(world),
@@ -2746,13 +2982,16 @@ export class Road {
     }
     for (let index = 0; this.hills.visible && index < 12; index++) {
       const side = index % 2 === 0 ? -1 : 1;
-      const z = ((index * 29 + scroll) % 200) - 150;
+      const z =
+        this.native && index >= 6
+          ? -180 - (((index - 6) * 45 + scroll) % 300)
+          : ((index * 29 + scroll) % 200) - 150;
       const world = distance - z;
       const location = point(
         world,
         side *
           (roadWidth(world) / 2 +
-            48 +
+            (this.native ? 28 : 48) +
             (index % 3) * 6 +
             splitClearance(world, level) +
             shoreProfile(world, level).water * 8),
@@ -2764,15 +3003,79 @@ export class Road {
         location.z,
       );
       this.gravelDummy.scale.set(
-        (10 + (index % 3) * 2) * fade,
-        (5 + (index % 4) + 4 * splitProfile(world, level, 1).blend) * fade,
-        (12 + (index % 3) * 3) * fade,
+        (13 + (index % 3) * 2) * fade,
+        (12 + (index % 4) * 2 + 4 * splitProfile(world, level, 1).blend) * fade,
+        (15 + (index % 3) * 3) * fade,
       );
       this.gravelDummy.rotation.set(0, index, 0);
       this.gravelDummy.updateMatrix();
       this.hills.setMatrixAt(index, this.gravelDummy.matrix);
     }
     if (this.hills.visible) this.hills.instanceMatrix.needsUpdate = true;
+    if (this.architecture.visible) {
+      for (let index = 0; index < this.houses.count; index++) {
+        const side = index % 2 === 0 ? -1 : 1;
+        const z = -35 - ((index * 43 + scroll) % (this.native ? 360 : 220));
+        const world = distance - z;
+        const location = point(
+          world,
+          side * (roadWidth(world) / 2 + 15 + (index % 3) * 4),
+        );
+        const clear = roadsideClear(world, side, level, obstacles, jumps);
+        const scale = clear ? 1 : 0;
+        this.gravelDummy.position.set(
+          location.x,
+          groundAt(world) + 1.2,
+          location.z,
+        );
+        this.gravelDummy.rotation.set(0, location.heading + side * 0.25, 0);
+        this.gravelDummy.scale.set(3 * scale, 2.4 * scale, 2.8 * scale);
+        this.gravelDummy.updateMatrix();
+        this.houses.setMatrixAt(index, this.gravelDummy.matrix);
+        this.gravelDummy.position.y = groundAt(world) + 2.8;
+        this.gravelDummy.rotation.y += Math.PI / 4;
+        this.gravelDummy.scale.set(2.3 * scale, 2 * scale, 2.3 * scale);
+        this.gravelDummy.updateMatrix();
+        this.roofs.setMatrixAt(index, this.gravelDummy.matrix);
+        this.gravelDummy.position.set(
+          location.x,
+          groundAt(world) + 1.4,
+          location.z + 1.45,
+        );
+        this.gravelDummy.rotation.y = location.heading;
+        this.gravelDummy.scale.set(0.65 * scale, 0.75 * scale, 0.1 * scale);
+        this.gravelDummy.updateMatrix();
+        this.windows.setMatrixAt(index, this.gravelDummy.matrix);
+      }
+      this.houses.instanceMatrix.needsUpdate = true;
+      this.roofs.instanceMatrix.needsUpdate = true;
+      this.windows.instanceMatrix.needsUpdate = true;
+    }
+    if (this.waterfalls.visible) {
+      for (let index = 0; index < this.waterfalls.count; index++) {
+        const side = index % 2 === 0 ? -1 : 1;
+        const z = -95 - ((index * 67 + scroll) % 260);
+        const world = distance - z;
+        const location = point(
+          world,
+          side * (roadWidth(world) / 2 + 35 + (index % 2) * 12),
+        );
+        this.gravelDummy.position.set(
+          location.x,
+          groundAt(world) + 6,
+          location.z,
+        );
+        this.gravelDummy.rotation.set(0, location.heading + side * 0.3, 0);
+        this.gravelDummy.scale.set(
+          4 + (index % 2) * 2,
+          12 + (index % 2) * 4,
+          1,
+        );
+        this.gravelDummy.updateMatrix();
+        this.waterfalls.setMatrixAt(index, this.gravelDummy.matrix);
+      }
+      this.waterfalls.instanceMatrix.needsUpdate = true;
+    }
     this.weather.update(
       time,
       center(playerWorld),
@@ -2786,8 +3089,9 @@ export class Road {
     if (this.preview) this.weather.group.visible = false;
     for (const glow of this.edgeGlows) {
       const blend = splitProfile(playerWorld, level, 1).blend;
-      this.edgeGlowMaterial.opacity =
-        (this.environment === 'sci-fi' ? 0.5 : 0.3) * (1 - blend);
+      if (glow.mesh.material instanceof MeshBasicMaterial)
+        glow.mesh.material.opacity =
+          (this.environment === 'sci-fi' ? 0.7 : 0.35) * (1 - blend);
       glow.mesh.position.set(center(distance - 28), 0, depth(distance - 28));
       updateRibbon(
         glow.mesh,
@@ -3099,6 +3403,10 @@ export class Road {
     }
     this.updateSplitDashes(playerWorld, level, bend, scroll - distance);
     for (const strip of this.strips) {
+      if (strip.z < -315 && !this.native) {
+        strip.mesh.visible = false;
+        continue;
+      }
       const segment = roadSurfaceSegment(
         distance - strip.z,
         strip.depth ?? 5,
@@ -3117,6 +3425,7 @@ export class Road {
       );
       strip.mesh.material = patch ? this.roadMaterial : this.asphalt;
       if (patch) setRoadPatch(strip.mesh, patch);
+      else clearRoadPatch(strip.mesh);
       strip.mesh.position.set(location.x, 0, 0);
       strip.mesh.rotation.y = 0;
       updateRoadRibbon(
@@ -3133,6 +3442,10 @@ export class Road {
       );
     }
     for (const [index, strip] of this.verges.entries()) {
+      if (strip.z < -315 && !this.native) {
+        strip.mesh.visible = false;
+        continue;
+      }
       const side = index % 2 === 0 ? -1 : 1;
       const z = Math.round(strip.z * 10) / 10;
       const segment = roadSurfaceSegment(
@@ -3167,6 +3480,10 @@ export class Road {
       strip.mesh.visible = strip.mesh.visible && junction?.side !== side;
     }
     for (const [index, strip] of this.edges.entries()) {
+      if (strip.z < -315 && !this.native) {
+        strip.mesh.visible = false;
+        continue;
+      }
       const side = index % 2 === 0 ? -1 : 1;
       const z = Math.round(strip.z * 10) / 10;
       const segment = roadSurfaceSegment(
@@ -3200,6 +3517,9 @@ export class Road {
       const junction = junctionAt(world, level);
       strip.mesh.visible = strip.mesh.visible && junction?.side !== side;
     }
+    updateStripBatch(this.stripBatch, this.strips);
+    updateStripBatch(this.vergeBatch, this.verges);
+    updateStripBatch(this.edgeBatch, this.edges);
     for (let index = 0; index < this.dashes.length; index++) {
       const strip = this.dashes[index]!;
       const lane = (index % 3) - 1;
@@ -3239,7 +3559,7 @@ export class Road {
     for (const [index, dash] of this.farDashes.entries()) {
       const lane = index - 1;
       const start = distance + CONFIG.roadMarkingDrawDistance + 5;
-      const end = distance + 320;
+      const end = distance + (this.native ? 500 : 320);
       const origin = point(start);
       dash.position.set(origin.x, 0, 0);
       updateRoadRibbon(
@@ -3264,7 +3584,12 @@ export class Road {
     }
     for (let index = 0; index < this.scenery.length; index++) {
       const item = this.scenery[index]!;
-      const z = ((item.z + scroll) % 180) - 150;
+      const z =
+        this.native && index >= 28
+          ? -180 - (((item.z - 77) * 6 + scroll + 270) % 270)
+          : this.native
+            ? ((item.z * 1.8 + scroll) % 180) - 130
+            : ((item.z + scroll) % 180) - 150;
       const world = distance - z;
       const location = point(
         world,
@@ -3286,7 +3611,11 @@ export class Road {
           : item.variant === 1
             ? 1.25
             : 1.15;
-      item.mesh.scale.setScalar(size * visibilityFade(z));
+      const fade =
+        this.native && z < -150
+          ? Math.min(1, (z + 500) / 35)
+          : visibilityFade(z);
+      item.mesh.scale.setScalar(size * fade);
       item.mesh.userData.world = world;
       item.mesh.userData.side = item.side;
       item.mesh.userData.kind =
