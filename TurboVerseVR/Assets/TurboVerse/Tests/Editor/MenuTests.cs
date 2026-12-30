@@ -170,9 +170,13 @@ public sealed class MenuTests
             Assert.That(audio.IntroLength,Is.InRange(28f,30f));
             audio.MuteIntro();Assert.IsTrue(audio.IntroMuted);audio.EnableIntro();Assert.IsFalse(audio.IntroMuted);
             audio.MuteIntro();audio.EffectsVolume=.5f;audio.ApplyVolumes();Assert.AreEqual(0,source.volume);Assert.AreEqual(.5f,effects.volume);
+            audio.IntroVolume=.25f;audio.MusicVolume=.5f;audio.ApplyVolumes();
+            Assert.AreEqual(0,source.volume);Assert.AreEqual(.5f,effects.volume);
             audio.EnableIntro();
+            Assert.AreEqual(.25f,source.volume);
             audio.PlayRace(4);
             Assert.AreEqual("First Tracks-2",source.clip.name);Assert.IsTrue(source.loop);
+            Assert.AreEqual(.5f,source.volume);Assert.AreEqual(.5f,effects.volume);
             audio.PlayIntro();Assert.AreEqual("Turbo Accelerator",source.clip.name);Assert.IsFalse(source.loop);
             for(var level=1;level<=20;level++)
             {
@@ -181,6 +185,75 @@ public sealed class MenuTests
                 Assert.AreEqual(group+" Tracks"+(level%2==0?"-2":""),source.clip.name);
                 Assert.AreEqual(string.Empty,audio.LastError);
             }
+        }
+        finally{Object.DestroyImmediate(go);}
+    }
+    [TestCase(2,"Funnel")]
+    [TestCase(3,"Puzzle")]
+    [TestCase(4,"Shoot em up")]
+    public void MiniGameMusicCrossfadesAndResumesTheRaceTrack(int level,string track)
+    {
+        var go=new GameObject("Mini music");
+        try
+        {
+            var audio=go.AddComponent<ArcadeAudio>();audio.Build();audio.PlayRace(level);
+            audio.MusicVolume=.6f;audio.ApplyVolumes();
+            var sources=go.GetComponents<AudioSource>();var main=sources[0];var bonus=sources[2];
+            var raceTrack=main.clip.name;main.time=2;
+            audio.EnterBonus(TrackSchedule.Get(level).Entry);
+            Assert.AreEqual(track,audio.CurrentTrack);Assert.AreEqual(track,bonus.clip.name);
+            Assert.IsTrue(bonus.loop);Assert.AreEqual(.6f,main.volume,.001f);Assert.AreEqual(0,bonus.volume,.001f);
+            audio.Tick(ArcadeAudio.BonusFadeDuration*.5f);
+            Assert.AreEqual(.3f,main.volume,.001f);Assert.AreEqual(.3f,bonus.volume,.001f);
+            audio.MusicVolume=.4f;audio.ApplyVolumes();
+            Assert.AreEqual(.2f,main.volume,.001f);Assert.AreEqual(.2f,bonus.volume,.001f);
+            audio.Pause(true);audio.Tick(ArcadeAudio.BonusFadeDuration);
+            Assert.AreEqual(.5f,audio.BonusMix,.001f);
+            audio.Pause(false);audio.Tick(ArcadeAudio.BonusFadeDuration);
+            Assert.AreEqual(1,audio.BonusMix,.001f);Assert.AreEqual(0,main.volume,.001f);Assert.AreEqual(.4f,bonus.volume,.001f);
+            Assert.AreEqual(2,main.time,.2f);
+            audio.ExitBonus();
+            Assert.AreEqual(raceTrack,audio.CurrentTrack);
+            audio.Tick(ArcadeAudio.BonusFadeDuration*.5f);
+            Assert.AreEqual(.2f,main.volume,.001f);Assert.AreEqual(.2f,bonus.volume,.001f);
+            audio.Tick(ArcadeAudio.BonusFadeDuration);
+            Assert.AreEqual(0,audio.BonusMix,.001f);Assert.AreEqual(.4f,main.volume,.001f);
+            Assert.IsNull(bonus.clip);Assert.AreEqual(2,main.time,.2f);
+        }
+        finally{Object.DestroyImmediate(go);}
+    }
+    [TestCase(2,RacePhase.TunnelBreaker,"Funnel")]
+    [TestCase(3,RacePhase.Maze,"Puzzle")]
+    [TestCase(4,RacePhase.SpaceBattle,"Shoot em up")]
+    public void MiniGameMusicStartsAtLaneCommitBeforeTheMiniGame(int level,RacePhase mini,string track)
+    {
+        var go=new GameObject("Mini music lane");
+        try
+        {
+            var game=go.AddComponent<ArcadeGame>();var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            typeof(ArcadeGame).GetMethod("Awake",flags).Invoke(game,null);
+            var race=(RaceSimulation)typeof(ArcadeGame).GetField("race",flags).GetValue(game);
+            var audio=(ArcadeAudio)typeof(ArcadeGame).GetField("audio",flags).GetValue(game);
+            race.Start(level,RaceMode.LevelPreviewDemo,7);audio.PlayRace(level);
+            var raceTrack=audio.CurrentTrack;var entered=false;var started=false;
+            for(var i=0;i<60*260&&!race.Finished;i++)
+            {
+                race.Step(RaceSimulation.FixedStep,new RaceInput(0,true,false,false));
+                if(!entered&&race.Phase==RacePhase.EntryLane)
+                {
+                    entered=true;Assert.AreEqual(track,audio.CurrentTrack);
+                    Assert.IsFalse(race.SpaceGame.Active);
+                    Assert.AreEqual(BreakerPhase.Ready,race.Breaker.Phase);
+                    Assert.AreEqual(MazePhase.Ready,race.Maze.Phase);
+                }
+                if(race.Phase==mini)started=true;
+                if(started&&race.Phase==RacePhase.Road)
+                {
+                    Assert.AreEqual(raceTrack,audio.CurrentTrack);
+                    break;
+                }
+            }
+            Assert.IsTrue(entered);Assert.IsTrue(started);Assert.AreEqual(RacePhase.Road,race.Phase);
         }
         finally{Object.DestroyImmediate(go);}
     }
@@ -204,6 +277,44 @@ public sealed class MenuTests
         finally{Object.DestroyImmediate(go);}
     }
     [Test]
+    public void GamepadBPausesRaceAudioAndXStillChangesCamera()
+    {
+        var device=UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Gamepad>();
+        var go=new GameObject("B pause test");
+        try
+        {
+            var game=go.AddComponent<ArcadeGame>();var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            typeof(ArcadeGame).GetMethod("Awake",flags).Invoke(game,null);
+            var race=(RaceSimulation)typeof(ArcadeGame).GetField("race",flags).GetValue(game);
+            var audio=(ArcadeAudio)typeof(ArcadeGame).GetField("audio",flags).GetValue(game);
+            typeof(ArcadeGame).GetField("running",flags).SetValue(game,true);
+            race.Start(1,RaceMode.ExplicitLevel);audio.PlayRace(1);
+            var cameraMode=(int)typeof(ArcadeGame).GetField("cameraMode",flags).GetValue(game);
+            var source=go.GetComponents<AudioSource>()[0];source.time=2;
+            var time=source.time;
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(device,new UnityEngine.InputSystem.LowLevel.GamepadState().WithButton(UnityEngine.InputSystem.LowLevel.GamepadButton.East));
+            UnityEngine.InputSystem.InputSystem.Update();
+            typeof(ArcadeGame).GetMethod("Update",flags).Invoke(game,null);
+            Assert.IsTrue(race.Paused);Assert.IsTrue(audio.Paused);
+            Assert.AreEqual(time,source.time,.1f);
+            typeof(ArcadeGame).GetMethod("ResumePause",flags).Invoke(game,null);
+            Assert.IsFalse(race.Paused);Assert.IsFalse(audio.Paused);
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(device,new UnityEngine.InputSystem.LowLevel.GamepadState());
+            UnityEngine.InputSystem.InputSystem.Update();
+            typeof(ArcadeGame).GetMethod("Update",flags).Invoke(game,null);
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(device,new UnityEngine.InputSystem.LowLevel.GamepadState().WithButton(UnityEngine.InputSystem.LowLevel.GamepadButton.West));
+            UnityEngine.InputSystem.InputSystem.Update();
+            typeof(ArcadeGame).GetMethod("Update",flags).Invoke(game,null);
+            Assert.IsFalse(race.Paused);
+            Assert.AreEqual((cameraMode+1)%3,typeof(ArcadeGame).GetField("cameraMode",flags).GetValue(game));
+        }
+        finally
+        {
+            Object.DestroyImmediate(go);
+            UnityEngine.InputSystem.InputSystem.RemoveDevice(device);
+        }
+    }
+    [Test]
     public void AudioSettingsChangeAndPersistIndependently()
     {
         var keys=new[]{"turbo.music","turbo.intro","turbo.effects"};var old=new float[3];var had=new bool[3];
@@ -215,12 +326,24 @@ public sealed class MenuTests
             typeof(ArcadeGame).GetMethod("Awake",flags).Invoke(game,null);
             var state=(ArcadeMenuState)typeof(ArcadeGame).GetField("menuState",flags).GetValue(game);
             var audio=(ArcadeAudio)typeof(ArcadeGame).GetField("audio",flags).GetValue(game);
+            var hud=(ArcadeHud)typeof(ArcadeGame).GetField("hud",flags).GetValue(game);
             audio.MusicVolume=.5f;audio.IntroVolume=.25f;audio.EffectsVolume=.75f;
             state.Option=10;typeof(ArcadeGame).GetMethod("ChangeSetting",flags).Invoke(game,new object[]{-1,false});
             Assert.AreEqual(.25f,audio.MusicVolume);Assert.AreEqual(.25f,state.MusicVolume);Assert.AreEqual(.25f,PlayerPrefs.GetFloat("turbo.music"));
             Assert.AreEqual(.25f,audio.IntroVolume);Assert.AreEqual(.75f,audio.EffectsVolume);
             state.Option=11;typeof(ArcadeGame).GetMethod("ChangeSetting",flags).Invoke(game,new object[]{1,false});
             Assert.AreEqual(.5f,audio.IntroVolume);Assert.AreEqual(.5f,state.IntroVolume);Assert.AreEqual(.75f,audio.EffectsVolume);
+            state.Option=12;typeof(ArcadeGame).GetMethod("ChangeSetting",flags).Invoke(game,new object[]{-1,false});
+            Assert.AreEqual(.5f,audio.EffectsVolume);Assert.AreEqual(.5f,state.EffectsVolume);Assert.AreEqual(.5f,PlayerPrefs.GetFloat("turbo.effects"));
+            Assert.AreEqual(.25f,audio.MusicVolume);Assert.AreEqual(.5f,audio.IntroVolume);
+            var front=System.Array.Find(go.GetComponentsInChildren<Canvas>(true),c=>c.name=="Arcade HUD").transform.Find("Front menu/Options");
+            front.Find("Option 12/Volume down 12").GetComponent<Button>().onClick.Invoke();
+            Assert.AreEqual(.25f,audio.EffectsVolume);
+            front.Find("Option 12/Volume up 12").GetComponent<Button>().onClick.Invoke();
+            Assert.AreEqual(.5f,audio.EffectsVolume);
+            Assert.AreEqual(12,state.Option);
+            hud.Options(state,QuestTier.Quest3,(RaceSimulation)typeof(ArcadeGame).GetField("race",flags).GetValue(game));
+            Assert.AreEqual("50%",front.Find("Option 12/Option value 12").GetComponent<Text>().text);
         }
         finally
         {

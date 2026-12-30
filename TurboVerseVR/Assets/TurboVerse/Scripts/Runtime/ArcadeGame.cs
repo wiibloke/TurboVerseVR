@@ -42,6 +42,7 @@ namespace TurboVerse
                 events.transform.SetParent(transform,false);
             }
             hud.BindMenu(HomeAction,LevelAction,OptionAction);
+            hud.BindVolumes((option,direction)=>{menuState.Option=option;ChangeSetting(direction);});
             hud.BindLevelsBack(ReturnHome);
             hud.BindOptionsBack(BackSettings);
             hud.BindMusic(()=>audio.EnableIntro());
@@ -196,7 +197,7 @@ namespace TurboVerse
             menuState.Preview=CanPlaySelected()?0:1;screen=Screen.Preview;world.SetLevel(selected);
         }
         private bool CanPlaySelected()=>menuState.CanPlay(selected,Unlocked(),allLevels);
-        private void OptionAction(int value){menuState.Option=value;ChangeSetting(1,true);}
+        private void OptionAction(int value){menuState.Option=value;if(value<10)ChangeSetting(1,true);}
         private void OpenPauseSettings(){settingsFromPause=true;screen=Screen.Settings;menuState.Option=2;menuState.Status=string.Empty;}
         private void BackSettings()
         {
@@ -288,7 +289,7 @@ namespace TurboVerse
             cameraMode=PlayerPrefs.GetInt("turbo.camera",ArcadeMenuState.DefaultCamera(immersive,menuState.Quality));menuState.Camera=cameraMode;
             world.SetCamera(cameraMode,immersive);QuestPerformance.Apply(menuState.Quality,tier);
         }
-        private void OnEvent(GameEvent e){var text=EventMessage(race,e);if(text!=null){message=text;messageUntil=Time.time+(e==GameEvent.BreakerEnd||e==GameEvent.SpaceCollision||e==GameEvent.SpaceMiss?3f:1.5f);}if(e==GameEvent.Crash&&race.Damage>=100){audio.Explosion();hud.Explosion();}audio.Event(e,race.LastEnemyWeapon,race.LastPickup);hud.Notify(race,e);Haptic(e);}
+        private void OnEvent(GameEvent e){if(e==GameEvent.BonusEntry)audio.EnterBonus(race.Entry);else if(e==GameEvent.BreakerEnd||e==GameEvent.SpaceReturn)audio.ExitBonus();var text=EventMessage(race,e);if(text!=null){message=text;messageUntil=Time.time+(e==GameEvent.BreakerEnd||e==GameEvent.SpaceCollision||e==GameEvent.SpaceMiss?3f:1.5f);}if(e==GameEvent.Crash&&race.Damage>=100){audio.Explosion();hud.Explosion();}audio.Event(e,race.LastEnemyWeapon,race.LastPickup);hud.Notify(race,e);Haptic(e);}
         private void PauseRace(){race.Pause();pauseSelection=0;audio.Pause(true);}
         private void ResumePause(){race.Resume();audio.Pause(false);}
         private void ExitMini(){race.ExitMini();ResumePause();}
@@ -339,12 +340,12 @@ namespace TurboVerse
             var k=UnityEngine.InputSystem.Keyboard.current;var steering=0f;var accelerate=false;var brake=false;var fire=false;select=back=menu=camera=previewKey=debugKey=recenter=false;level=vertical=0;
             if(k!=null){steering=(k.rightArrowKey.isPressed||k.pKey.isPressed?1:0)-(k.leftArrowKey.isPressed||k.oKey.isPressed?1:0);accelerate=k.upArrowKey.isPressed||k.qKey.isPressed;brake=k.downArrowKey.isPressed||k.aKey.isPressed;fire=k.spaceKey.isPressed;select=k.enterKey.wasPressedThisFrame||k.spaceKey.wasPressedThisFrame;back=k.escapeKey.wasPressedThisFrame;menu=k.escapeKey.wasPressedThisFrame;camera=k.cKey.wasPressedThisFrame;previewKey=k.pKey.wasPressedThisFrame;debugKey=k.bKey.wasPressedThisFrame;recenter=k.rKey.wasPressedThisFrame;if(k.rightArrowKey.wasPressedThisFrame)level=1;if(k.leftArrowKey.wasPressedThisFrame)level=-1;if(k.downArrowKey.wasPressedThisFrame)vertical=1;if(k.upArrowKey.wasPressedThisFrame)vertical=-1;if(k.tabKey.wasPressedThisFrame&&Application.isEditor)allLevels=!allLevels;if(k.f1Key.wasPressedThisFrame&&Application.isEditor)debug=!debug;}
             bool primaryHeld=primaryAction.IsPressed(),secondaryHeld=false,menuHeld=false;
-            var gamepadA=false;var gamepadB=false;var questA=false;var questB=false;
+            var gamepadA=false;var gamepadB=false;var questA=false;var questB=false;var leftSecondary=false;var rightSecondary=false;var gamepadCamera=false;
             var gamepad=UnityEngine.InputSystem.Gamepad.current;
             if(gamepad!=null)
             {
                 steering=gamepad.leftStick.ReadValue().x;accelerate|=gamepad.rightTrigger.isPressed;brake|=gamepad.leftTrigger.isPressed;
-                gamepadA=gamepad.buttonSouth.isPressed;gamepadB=gamepad.buttonEast.isPressed;
+                gamepadA=gamepad.buttonSouth.isPressed;gamepadB=gamepad.buttonEast.isPressed;gamepadCamera=gamepad.buttonWest.isPressed;
                 primaryHeld|=gamepadA;secondaryHeld|=gamepadB;menuHeld|=gamepad.startButton.isPressed;
                 if(gamepad.dpad.left.wasPressedThisFrame)level=-1;if(gamepad.dpad.right.wasPressedThisFrame)level=1;
                 if(gamepad.dpad.up.wasPressedThisFrame)vertical=-1;if(gamepad.dpad.down.wasPressedThisFrame)vertical=1;
@@ -354,6 +355,7 @@ namespace TurboVerse
                 var primary=c.TryGetFeatureValue(CommonUsages.primaryButton,out var a)&&a;
                 var secondary=c.TryGetFeatureValue(CommonUsages.secondaryButton,out var b)&&b;
                 primaryHeld|=primary;secondaryHeld|=secondary;
+                if(i==0)leftSecondary|=secondary;else rightSecondary|=secondary;
                 if(i==1){questA|=primary;questB|=secondary;}
                 if(c.TryGetFeatureValue(CommonUsages.menuButton,out var m))menuHeld|=m;}}
             fire|=primaryHeld || primaryAction.WasPressedThisFrame();
@@ -372,16 +374,18 @@ namespace TurboVerse
                 allLevels=true;
                 if(screen==Screen.Home)HomeAction(2);
             }
-            select|=confirm;back|=cancel;camera|=!courseMenu&&cancel;menu|=menuHeld&&!prevMenu;
+            var rightBack=rightSecondary||gamepadB;
+            select|=confirm;back|=running?rightBack&&!prevRightBack:cancel;camera|=gamepadCamera&&!prevGamepadCamera||leftSecondary&&!prevLeftSecondary;menu|=menuHeld&&!prevMenu;
             prevSelect=primaryHeld;prevBack=secondaryHeld;prevMenu=menuHeld;
+            prevLeftSecondary=leftSecondary;prevRightBack=rightBack;prevGamepadCamera=gamepadCamera;
             var bothConnected=connected[0]&&connected[1];
-            if(XRSettings.enabled&&running&&lastConnected&&!bothConnected){race.Pause();audio.Pause(true);}
+            if(XRSettings.enabled&&running&&lastConnected&&!bothConnected)PauseRace();
             lastConnected=bothConnected;
-            if(running&&menu&&!settingsFromPause)back=false;if(running&&camera&&!settingsFromPause)back=false;
+            if(running&&menu&&!settingsFromPause)back=false;
             if(running&&!race.Paused&&fire&&select)select=false;
             return new RaceInput(steering,accelerate,brake,fire,select,back,camera,recenter);
         }
-        private bool select,back,menu,camera,previewKey,debugKey,recenter;private int level,vertical;
+        private bool select,back,menu,camera,previewKey,debugKey,recenter,prevLeftSecondary,prevRightBack,prevGamepadCamera;private int level,vertical;
         private void BeginResult()
         {
             submitted=false;initialCursor=0;result.Reset();result.Tick(0,race,board);

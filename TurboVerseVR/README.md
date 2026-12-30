@@ -35,8 +35,9 @@ Enter selects, arrows navigate/steer, Up accelerates, Down brakes, Space fires,
 C changes camera, Escape pauses/returns, P previews a selected level, and
 Tab enables session-only All Levels in Editor. B is Editor-only world debug.
 Default Quest controls use left stick/trigger to steer/accelerate and right
-trigger to brake; A/X selects/fires, B/Y goes back or changes camera, and the
-menu button pauses. Left-handed settings swap the steering and gas controller.
+trigger to brake; A/X selects/fires, B goes back or pauses, Y (left controller)
+or gamepad X changes camera, and the menu button pauses. Left-handed settings
+swap the steering and gas controller.
 Quest 3 is the optimization target; Quest 2 is an explicit fallback and
 Ultra is not enabled for Quest 2/3S/unknown devices. Refresh requests are
 reported separately from actual display capability; no physical device results
@@ -73,6 +74,10 @@ demos choose a different course and camera, and PREVIEW shows the chosen
 course in the top-down camera (or close-behind on Medium). A visible
 `DEMO • PRESS ANY KEY / TAP TO EXIT` hint stays on-screen. Demos never
 unlock courses and restore the previous camera when exiting.
+Entering a bonus lane crossfades from the race track into its own looping
+music: `Shoot em up` for Space Battle, `Puzzle` for Island Maze and `Funnel`
+for Tunnel Breaker. The race track resumes from its previous position when
+the player returns to the road. Mini-game music uses the race music volume.
 
 To render the native home, level grid, course preview and options screens,
 run `-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureMenus` with
@@ -105,7 +110,7 @@ leaderboard screenshots to `Builds/Results`.
 ## Premium race presentation (all 20 levels)
 
 Select **Race** on any level. With **Immersive VR** selected on the
-home screen, B/Y (C on desktop) switches between chase and cockpit during a
+home screen, Y/left controller, gamepad X or C (desktop) switches between chase and cockpit during a
 race. In Classic Arcade it selects the lower exterior view instead.
 The race HUD has four corner dials: POS (top left), speed (top right), hull
 (bottom left) and fire power (bottom right). LEVEL, TIME and score stay at the
@@ -282,7 +287,8 @@ branch and Tunnel Breaker views (desktop and headset) to `Builds/Tunnel`.
 ## Assets and remaining device gate
 
 Music and icons are copied from the sibling `turboverselite/Music` and
-`turboverselite/icons`; no runtime network or paid asset is required. Do not
+`turboverselite/icons`; the three supplied mini-game MP3s are stored in
+`Assets/Resources/Music`. No runtime network or paid asset is required. Do not
 claim a Quest 3-exclusive API without current vendor documentation. The
 included Meta OpenXR 2.7.1 API reports refresh requests as asynchronous;
 the diagnostics show the requested and last reported rates separately.

@@ -103,4 +103,25 @@ public sealed class LeaderboardTests
         Assert.IsFalse(board.Add("BAD",950,0,1,DateTime.Now));
         Assert.IsFalse(board.Add("BAD",950,2,3,DateTime.Now));
     }
+
+    [Test]
+    public void InvalidAdditionsAreRejectedAndSavedScoresAreRankedAfterValidation()
+    {
+        PlayerPrefs.SetInt(ConsentKey,1);
+        var entries=new System.Collections.Generic.List<string>();
+        for(var i=0;i<12;i++)entries.Add("{\"Initials\":\"A"+i.ToString("D2")+"\",\"Score\":"+(100+i)+",\"Level\":20,\"Played\":1,\"Date\":\"2026-01-01\"}");
+        entries.Add("{\"Initials\":\"BAD\",\"Score\":999999999,\"Level\":21,\"Played\":1,\"Date\":\"2026-01-01\"}");
+        entries.Add("{\"Initials\":\"BAD\",\"Score\":999999998,\"Level\":3,\"Played\":4,\"Date\":\"2026-01-01\"}");
+        entries.Add("{\"Initials\":\"BAD\",\"Score\":999999997,\"Level\":3,\"Played\":2,\"Date\":\"2026-02-30\"}");
+        entries.Add("{\"Initials\":\"TOP\",\"Score\":999999999,\"Level\":20,\"Played\":20,\"Date\":\"2026-01-01 14:25\"}");
+        PlayerPrefs.SetString(DataKey,"{\"Version\":1,\"Entries\":["+string.Join(",",entries)+"]}");
+        var board=new Leaderboard();board.Load();
+        Assert.AreEqual(Leaderboard.Size,board.Entries.Count);
+        Assert.AreEqual("TOP",board.Entries[0].Initials);
+        Assert.AreEqual(103,board.Entries[9].Score);
+        Assert.IsFalse(board.Add("BAD",Leaderboard.MaxScore+1,20,1,DateTime.Now));
+        Assert.IsFalse(board.Add("BAD",-1,20,1,DateTime.Now));
+        Assert.IsFalse(board.Add("BAD",500,20,21,DateTime.Now));
+        Assert.IsFalse(board.Qualifies(Leaderboard.MaxScore+1));
+    }
 }

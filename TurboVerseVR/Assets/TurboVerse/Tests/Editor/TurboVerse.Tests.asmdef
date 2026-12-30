@@ -1,7 +1,8 @@
 {
   "name": "TurboVerse.Tests",
   "references": [
-    "TurboVerse.Runtime"
+    "TurboVerse.Runtime",
+    "Unity.InputSystem"
   ],
   "optionalUnityReferences": [
     "TestAssemblies"

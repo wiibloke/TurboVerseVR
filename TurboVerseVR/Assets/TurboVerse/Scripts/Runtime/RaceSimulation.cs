@@ -8,7 +8,7 @@ namespace TurboVerse
     public enum RaceMode { Campaign,ExplicitLevel,LevelPreviewDemo,AttractDemo }
     public enum RacePhase { Road,Jump,Landing,TunnelBreakerTravel,TunnelBreaker,SpaceLaunch,SpaceFlight,SpaceBattle,SpaceReturn,EntryLane,Maze }
     public enum Assist { Off,Low,Medium,High }
-    public enum GameEvent { Shoot,EnemyShoot,Enemy,AmmoDrop,Pickup,Collision,Obstacle,Crash,Landing,World,Cyclone,SpaceStart,SpaceMiss,SpaceCollision,SpaceHit,SpaceEnemyShoot,SpaceRepair,SpaceBonus,SpaceReturn,BreakerStart,BreakerCar,BreakerRow,BreakerMiss,BreakerRelease,BreakerHit,BreakerEnd,BreakerReward,Over,Complete,RoadBonus,MazeJunction,MazeBoost,MazeLoop,MazeCrash,MazeFinish,MazeWall }
+    public enum GameEvent { Shoot,EnemyShoot,Enemy,AmmoDrop,Pickup,Collision,Obstacle,Crash,Landing,World,Cyclone,SpaceStart,SpaceMiss,SpaceCollision,SpaceHit,SpaceEnemyShoot,SpaceRepair,SpaceBonus,SpaceReturn,BreakerStart,BreakerCar,BreakerRow,BreakerMiss,BreakerRelease,BreakerHit,BreakerEnd,BreakerReward,Over,Complete,RoadBonus,MazeJunction,MazeBoost,MazeLoop,MazeCrash,MazeFinish,MazeWall,BonusEntry }
     public readonly struct RaceInput
     {
         public readonly float Steering; public readonly bool Accelerate,Brake,Fire,Select,Back,Camera,Recenter;
@@ -218,6 +218,7 @@ namespace TurboVerse
                     Spin=CycloneHit=0;
                     Cornering=0;
                     ClearPools();
+                    Event?.Invoke(GameEvent.BonusEntry);
                     return;
                 }
                 if(Entry.Space){SpaceMissed=true;Event?.Invoke(GameEvent.SpaceMiss);}

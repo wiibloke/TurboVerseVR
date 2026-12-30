@@ -54,6 +54,10 @@ public sealed class TrackRebuildTests
         Assert.AreEqual(180,RaceSimulation.RaceDuration);
         Assert.AreEqual(RaceSimulation.RaceDuration,TrackSchedule.Distance/TrackSchedule.Pace);
         Assert.AreEqual(RaceResult.Target,RaceSimulation.RaceDuration);
+        Assert.AreEqual("3:00",RaceResult.Clock(RaceResult.Target));
+        Assert.AreEqual(585,TrackSchedule.SplitStarts[0]);
+        Assert.AreEqual(1462.5f,TrackSchedule.SplitStarts[1]);
+        Assert.AreEqual(2281.5f,TrackSchedule.SplitStarts[2]);
         Assert.AreEqual("snow",TrackData.Get(2).Terrain);Assert.IsTrue(TrackData.Get(2).Snowfall);
         Assert.AreEqual("night",TrackData.Get(3).Lighting);
         Assert.AreEqual("outback",TrackData.Get(4).Terrain);Assert.IsTrue(TrackData.Get(5).Cyclones);Assert.IsTrue(TrackData.Get(6).Cyclones);

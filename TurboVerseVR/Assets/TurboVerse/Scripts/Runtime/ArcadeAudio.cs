@@ -5,27 +5,31 @@ namespace TurboVerse
 {
     public sealed class ArcadeAudio : MonoBehaviour
     {
-        private AudioSource music,effects;private readonly Dictionary<string,AudioClip> clips=new Dictionary<string,AudioClip>();private int level;private bool paused,muted;
+        public const float BonusFadeDuration=1.25f;
+        private AudioSource music,effects,bonus;private readonly Dictionary<string,AudioClip> clips=new Dictionary<string,AudioClip>();private int level;private bool paused,muted,bonusMode,fading;
+        private float bonusMix;
         private AudioEchoFilter echo;private AudioReverbFilter reverb;
         public float MusicVolume=.45f,EffectsVolume=.7f,IntroVolume=.45f;
         public bool IntroPlaying=>level==0&&music!=null&&music.isPlaying;
         public bool IntroMuted=>muted&&IntroVolume>0;
         public bool Paused=>paused;
         public float IntroLength=>clips.TryGetValue("Turbo Accelerator",out var clip)?clip.length:0;
-        public string CurrentTrack=>music!=null&&music.clip!=null?music.clip.name:string.Empty;
+        public string CurrentTrack=>bonusMode&&bonus!=null&&bonus.clip!=null?bonus.clip.name:music!=null&&music.clip!=null?music.clip.name:string.Empty;
+        public float BonusMix=>bonusMix;
         public string LastError {get;private set;}=string.Empty;
         public void Build()
         {
             music=gameObject.AddComponent<AudioSource>();effects=gameObject.AddComponent<AudioSource>();music.spatialBlend=0;effects.spatialBlend=0;
+            bonus=gameObject.AddComponent<AudioSource>();bonus.spatialBlend=0;bonus.loop=true;bonus.volume=0;
             echo=effects.gameObject.AddComponent<AudioEchoFilter>();echo.delay=140;echo.decayRatio=.28f;echo.wetMix=.22f;echo.dryMix=.8f;echo.enabled=false;
             reverb=effects.gameObject.AddComponent<AudioReverbFilter>();reverb.reverbPreset=AudioReverbPreset.Hallway;reverb.enabled=false;
             var all=Resources.LoadAll<AudioClip>("Music");foreach(var clip in all)clips[clip.name]=clip;music.volume=MusicVolume;effects.volume=EffectsVolume;
             PlayIntro();
         }
-        public void PlayIntro(){level=0;paused=muted=false;if(clips.TryGetValue("Turbo Accelerator",out var clip))Play(clip,IntroVolume,false,true);}
+        public void PlayIntro(){ResetBonus();level=0;paused=muted=false;if(clips.TryGetValue("Turbo Accelerator",out var clip))Play(clip,IntroVolume,false,true);}
         public void PlayRace(int value)
         {
-            level=value;paused=false;var group=value<=5?"First":value<=10?"Middle":value<=15?"Nearing End":"Final";var name=group+" Tracks"+(value%2==0?"-2":"");
+            ResetBonus();level=value;paused=false;var group=value<=5?"First":value<=10?"Middle":value<=15?"Nearing End":"Final";var name=group+" Tracks"+(value%2==0?"-2":"");
             if(!clips.TryGetValue(name,out var clip))clip=Resources.Load<AudioClip>("Music/"+name);
             if(clip==null){LastError="MISSING RACE MUSIC: "+name;Debug.LogError(LastError);return;}
             clips[name]=clip;LastError=string.Empty;
@@ -33,11 +37,63 @@ namespace TurboVerse
             Play(clip,MusicVolume,true,true);
         }
         private void Play(AudioClip clip,float volume,bool loop,bool restart){if(music.clip==clip&&music.isPlaying&&!restart)return;music.Stop();music.clip=clip;music.loop=loop;music.volume=volume;music.time=0;music.Play();}
+        public static string BonusTrack(BonusLane lane)=>lane==null?string.Empty:lane.Space?"Shoot em up":lane.Maze?"Puzzle":"Funnel";
+        public void EnterBonus(BonusLane lane)
+        {
+            var name=BonusTrack(lane);
+            if(name.Length==0||bonusMode&&bonus.clip!=null&&bonus.clip.name==name)return;
+            if(!clips.TryGetValue(name,out var clip))clip=Resources.Load<AudioClip>("Music/"+name);
+            if(clip==null){LastError="MISSING MINI-GAME MUSIC: "+name;Debug.LogError(LastError);return;}
+            if(clip.loadState==AudioDataLoadState.Unloaded&&!clip.LoadAudioData()){LastError="MINI-GAME MUSIC LOAD FAILED: "+name;Debug.LogError(LastError);return;}
+            clips[name]=clip;LastError=string.Empty;
+            if(bonus.clip!=clip){bonus.Stop();bonus.clip=clip;bonus.time=0;}
+            if(!bonus.isPlaying)bonus.Play();
+            if(music.clip!=null&&!music.isPlaying)music.UnPause();
+            bonusMode=true;fading=true;ApplyVolumes();
+            if(paused){music.Pause();bonus.Pause();}
+        }
+        public void ExitBonus()
+        {
+            if(!bonusMode)return;
+            bonusMode=false;fading=true;
+            if(music.clip!=null)music.UnPause();
+            if(paused){music.Pause();if(bonus.clip!=null)bonus.Pause();}
+            ApplyVolumes();
+        }
+        private void ResetBonus()
+        {
+            bonusMode=fading=false;bonusMix=0;
+            if(bonus==null)return;
+            bonus.Stop();bonus.clip=null;bonus.volume=0;
+        }
+        private void Update(){Tick(Time.unscaledDeltaTime);}
+        public void Tick(float dt)
+        {
+            if(!fading||paused)return;
+            bonusMix=Mathf.MoveTowards(bonusMix,bonusMode?1:0,Mathf.Max(0,dt)/BonusFadeDuration);
+            if(Mathf.Approximately(bonusMix,bonusMode?1:0))
+            {
+                fading=false;
+                if(bonusMode)music.Pause();
+                else {bonus.Stop();bonus.clip=null;}
+            }
+            ApplyVolumes();
+        }
         public void EnableIntro(){if(IntroVolume<=0)IntroVolume=.45f;PlayIntro();ApplyVolumes();}
         public void MuteIntro(){if(level==0&&IntroVolume>0){muted=true;music.volume=0;}}
-        public void Pause(bool value){paused=value;if(value)music.Pause();else if(music.clip!=null)music.UnPause();}
-        public void ApplyVolumes(){music.volume=level==0?(muted?0:IntroVolume):MusicVolume;effects.volume=EffectsVolume;}
-        public void Stop(){music.Stop();}
+        public void Pause(bool value)
+        {
+            paused=value;
+            if(value){music.Pause();if(bonus.clip!=null)bonus.Pause();return;}
+            if(music.clip!=null&&(!bonusMode||bonusMix<1))music.UnPause();
+            if(bonus.clip!=null&&(bonusMode||bonusMix>0))bonus.UnPause();
+        }
+        public void ApplyVolumes()
+        {
+            music.volume=level==0?(muted?0:IntroVolume):MusicVolume*(1-bonusMix);
+            bonus.volume=MusicVolume*bonusMix;effects.volume=EffectsVolume;
+        }
+        public void Stop(){ResetBonus();music.Stop();}
         public void Environment(bool tunnel,bool space){echo.enabled=tunnel;reverb.enabled=space;}
         public void Complete(bool final)=>Melody(final);
         public void Explosion()=>Noise();

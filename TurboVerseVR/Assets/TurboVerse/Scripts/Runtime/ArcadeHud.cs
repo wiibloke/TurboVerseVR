@@ -112,6 +112,7 @@ namespace TurboVerse
         }
 
         public void BindMenu(System.Action<int> home,System.Action<int> level,System.Action<int> option)=>front.Bind(home,level,option);
+        public void BindVolumes(System.Action<int,int> action)=>front.BindVolumes(action);
         public void BindLevelsBack(System.Action back)=>front.BindLevelsBack(back);
         public void BindOptionsBack(System.Action action)=>front.BindOptionsBack(action);
         public void Home(ArcadeMenuState state,int level,int unlocked,bool all,bool muted){front.ShowHome(state,level,unlocked,all,Time.unscaledTime,muted);menu.gameObject.SetActive(false);}

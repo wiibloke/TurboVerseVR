@@ -21,6 +21,7 @@ namespace TurboVerse
         private readonly Image[] flagCells=new Image[60],homeButtons=new Image[3],cards=new Image[20],rows=new Image[ArcadeMenuState.ControlCount];
         private readonly Text[] rowLabels=new Text[ArcadeMenuState.ControlCount],rowValues=new Text[ArcadeMenuState.ControlCount],cardNames=new Text[20],cardStatus=new Text[20];
         private readonly Button[] buttons=new Button[20];
+        private readonly Button[,] volumes=new Button[3,2];
         private readonly Font font;
         private readonly Sprite cell,plate,ring,logo,selection;
         private int option,lastLevel,lastUnlocked;
@@ -130,8 +131,13 @@ namespace TurboVerse
                 rows[i]=row;
                 rowLabels[i]=Text("Option label "+i,row.rectTransform,-163,0,360,30,"",22,White);
                 rowLabels[i].alignment=TextAnchor.MiddleLeft;
-                rowValues[i]=Text("Option value "+i,row.rectTransform,148,0,325,30,"",21,White);
+                rowValues[i]=Text("Option value "+i,row.rectTransform,i>=10?120:148,0,i>=10?150:325,30,"",21,White);
                 rowValues[i].alignment=TextAnchor.MiddleRight;
+                if(i>=10)
+                {
+                    volumes[i-10,0]=Action("Volume down "+i,row.rectTransform,250,0,42,30,"-",White);
+                    volumes[i-10,1]=Action("Volume up "+i,row.rectTransform,315,0,42,30,"+",White);
+                }
             }
             optionValue=Text("Options value",options,0,-335,900,32,"",20,Cyan);
             optionHelp=Text("Options help",options,0,-380,1050,42,"",22,White);
@@ -225,6 +231,15 @@ namespace TurboVerse
         }
 
         public void BindMusic(Action action)=>music.onClick.AddListener(()=>action());
+        public void BindVolumes(Action<int,int> action)
+        {
+            for(var i=0;i<3;i++)
+            {
+                var option=i+10;
+                volumes[i,0].onClick.AddListener(()=>action(option,-1));
+                volumes[i,1].onClick.AddListener(()=>action(option,1));
+            }
+        }
         public void BindOptionsBack(Action action)=>optionsBack.onClick.AddListener(()=>action());
         public void BindLevelsBack(Action action)=>levelsBack.onClick.AddListener(()=>action());
         public void BindPreview(Action playAction,Action demoAction,Action levelsAction,Action closeAction)

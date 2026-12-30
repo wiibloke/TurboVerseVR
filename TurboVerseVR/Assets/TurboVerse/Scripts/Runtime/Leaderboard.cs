@@ -36,7 +36,7 @@ namespace TurboVerse
 
         public bool Qualifies(int score)
         {
-            if (score <= 0) return false;
+            if (score <= 0 || score > MaxScore) return false;
             return entries.Count < Size || score > entries[entries.Count - 1].Score;
         }
 
@@ -49,7 +49,6 @@ namespace TurboVerse
         public bool Add(string initials, int score, int level, int played, DateTime when)
         {
             initials = initials?.ToUpperInvariant();
-            score = Mathf.Clamp(score, 0, MaxScore);
             if (Consent != true || !ValidInitials(initials) || !Qualifies(score) || level<1 || level>20 || played<1 || played>level) return false;
             foreach (var e in entries) if (e.Initials == initials && e.Score == score) return false;
             var entry=new LeaderboardEntry { Initials = initials, Score = score, Level = level, Played = played, Date = when.ToString("yyyy-MM-dd HH:mm",CultureInfo.InvariantCulture) };
@@ -88,8 +87,9 @@ namespace TurboVerse
                 var store = JsonUtility.FromJson<Store>(json);
                 if (store?.Entries == null) return;
                 foreach (var e in store.Entries)
-                    if (ValidEntry(e)&&entries.Count<Size&&!entries.Exists(old=>old.Initials==e.Initials&&old.Score==e.Score)) entries.Add(e);
+                    if (ValidEntry(e)&&!entries.Exists(old=>old.Initials==e.Initials&&old.Score==e.Score)) entries.Add(e);
                 entries.Sort((a, b) => b.Score.CompareTo(a.Score));
+                if(entries.Count>Size)entries.RemoveRange(Size,entries.Count-Size);
             }
             catch (Exception exception) { LastError = "LEADERBOARD READ FAILED: " + exception.Message; entries.Clear(); }
         }
