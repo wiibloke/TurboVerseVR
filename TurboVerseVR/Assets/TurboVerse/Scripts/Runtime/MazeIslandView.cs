@@ -55,10 +55,10 @@ namespace TurboVerse
             var p=maze.Position(out var f);
             var look=p+f*5;
             root.localPosition=new Vector3(-look.x,0,carZ-look.y);
-            var lost=maze.Phase==MazePhase.Lost&&(maze.Reason==MazeEnd.DeadEnd||maze.Reason==MazeEnd.Loop);
+            var lost=maze.Phase==MazePhase.Lost&&(maze.Reason==MazeEnd.DeadEnd||maze.Reason==MazeEnd.Loop||maze.Reason==MazeEnd.Walls);
             car.localPosition=root.localPosition+new Vector3(p.x,RoadHeight,p.y);
             var shake=lost?Mathf.Sin(maze.ResultTime*50)*Mathf.Max(0,1-maze.ResultTime)*8:0;
-            car.localRotation=Quaternion.Euler(0,Mathf.Atan2(f.x,f.y)*Mathf.Rad2Deg+shake,0);
+            car.localRotation=Quaternion.Euler(0,Mathf.Atan2(f.x,f.y)*Mathf.Rad2Deg+maze.Heading+shake,0);
             var j=maze.Upcoming;
             var show=j!=null&&maze.Phase==MazePhase.Playing&&maze.ToJunction<MazeRun.DecisionRange*1.8f;
             arrows.gameObject.SetActive(show);

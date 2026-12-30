@@ -267,8 +267,51 @@ public sealed class MiniGameTests
         var cruiseTime = maze.RouteLength / (MazeRun.Cruise * MazeRun.Unit);
         Assert.Greater(maze.TimeLimit, cruiseTime);
         Assert.Less(maze.TimeLimit, cruiseTime * 1.2f + 4);
-        for (var t = 0f; t < maze.TimeLimit + 2 && maze.Phase == MazePhase.Playing; t += Dt) maze.Step(Dt, 0, true, false);
+        for (var t = 0f; t < maze.TimeLimit + 2 && maze.Phase == MazePhase.Playing; t += Dt) maze.Step(Dt, 0, true, false, true);
         Assert.AreEqual(MazePhase.Lost, maze.Phase, "crawling on the brakes cannot beat the clock");
+    }
+
+    [Test]
+    public void MazeNeedsPlayerThrottleAndSteeringInsteadOfAutopilot()
+    {
+        var maze=PlayingMaze(3);
+        for(var i=0;i<120;i++)maze.Step(Dt,0,false,false);
+        Assert.AreEqual(0,maze.S);
+        Assert.AreEqual(0,maze.Drive);
+        for(var i=0;i<120;i++)maze.Step(Dt,0,false,false,true);
+        Assert.Greater(maze.S,0);
+        Assert.AreEqual(MazeRun.Cruise,maze.Drive,.01f);
+        var before=maze.S;
+        for(var i=0;i<120;i++)maze.Step(Dt,0,false,false);
+        Assert.Greater(maze.S,before);
+        Assert.AreEqual(0,maze.Drive);
+        before=maze.S;
+        for(var i=0;i<60;i++)maze.Step(Dt,0,false,false);
+        Assert.AreEqual(before,maze.S);
+        for(var i=0;i<15;i++)maze.Step(Dt,-1,false,false,true);
+        Assert.Less(maze.Lateral,0);
+        Assert.Less(maze.Heading,0);
+        for(var i=0;i<60;i++)maze.Step(Dt,0,true,false,true);
+        Assert.AreEqual(MazeRun.Slow,maze.Drive,.01f);
+    }
+
+    [Test]
+    public void FifthDistinctMazeWallHitEndsTheBonus()
+    {
+        var maze=PlayingMaze(3);
+        for(var hit=1;hit<=MazeRun.MaxWallHits;hit++)
+        {
+            var side=hit%2==0?-1:1;
+            for(var i=0;i<180&&maze.WallHits<hit&&maze.Phase==MazePhase.Playing;i++)
+                maze.Step(Dt,side,false,false,true);
+            Assert.AreEqual(hit,maze.WallHits);
+            Assert.AreEqual(hit==MazeRun.MaxWallHits?MazePhase.Lost:MazePhase.Playing,maze.Phase);
+            for(var i=0;i<20&&maze.Phase==MazePhase.Playing;i++)maze.Step(Dt,side,false,false,true);
+            Assert.AreEqual(hit,maze.WallHits,"holding a wall is not another impact");
+        }
+        Assert.AreEqual(MazeEnd.Walls,maze.Reason);
+        StringAssert.Contains("5 WALL HITS",ArcadeHud.MazeStatus(maze).detail);
+        Assert.Less(MazeRun.CarScale,1);
     }
 
     [Test]
@@ -280,8 +323,8 @@ public sealed class MiniGameTests
             var maze = PlayingMaze(level);
             for (var t = 0f; t < maze.TimeLimit + 2 && maze.Phase == MazePhase.Playing; t += Dt)
             {
-                var steer = maze.Upcoming != null ? Mathf.Clamp(-maze.Upcoming.Correct * 2 - maze.Lateral, -1, 1) : 0;
-                var e = maze.Step(Dt, steer, false, false);
+                var steer = maze.Upcoming != null && maze.ToJunction < MazeRun.DecisionRange ? Mathf.Clamp(-maze.Upcoming.Correct * 1.5f - maze.Lateral, -1, 1) : Mathf.Clamp(-maze.Lateral, -1, 1);
+                var e = maze.Step(Dt, steer, false, false, true);
                 if (e.Loop)
                 {
                     sawLoop = true;

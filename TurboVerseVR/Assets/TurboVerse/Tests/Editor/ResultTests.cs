@@ -86,4 +86,13 @@ public sealed class ResultTests
         for(var i=0;i<80&&race.State!=RaceState.Over;i++)race.Step(RaceSimulation.FixedStep,new RaceInput());
         Assert.AreEqual(RaceState.Over,race.State);
     }
+
+    [Test]
+    public void OnlyRealCompletionUnlocksTheNextLevel()
+    {
+        var race=new RaceSimulation();race.Start(2,RaceMode.LevelPreviewDemo);
+        race.CompleteLevel(120);Assert.AreEqual(1,race.Unlocked);
+        race.Start(2,RaceMode.ExplicitLevel);
+        race.CompleteLevel(120);Assert.AreEqual(3,race.Unlocked);
+    }
 }

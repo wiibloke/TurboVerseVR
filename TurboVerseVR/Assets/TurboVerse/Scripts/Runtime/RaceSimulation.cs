@@ -8,7 +8,7 @@ namespace TurboVerse
     public enum RaceMode { Campaign,ExplicitLevel,LevelPreviewDemo,AttractDemo }
     public enum RacePhase { Road,Jump,Landing,TunnelBreakerTravel,TunnelBreaker,SpaceLaunch,SpaceFlight,SpaceBattle,SpaceReturn,EntryLane,Maze }
     public enum Assist { Off,Low,Medium,High }
-    public enum GameEvent { Shoot,EnemyShoot,Enemy,AmmoDrop,Pickup,Collision,Obstacle,Crash,Landing,World,Cyclone,SpaceStart,SpaceMiss,SpaceCollision,SpaceHit,SpaceEnemyShoot,SpaceRepair,SpaceBonus,SpaceReturn,BreakerStart,BreakerCar,BreakerRow,BreakerMiss,BreakerRelease,BreakerHit,BreakerEnd,BreakerReward,Over,Complete,RoadBonus,MazeJunction,MazeBoost,MazeLoop,MazeCrash,MazeFinish }
+    public enum GameEvent { Shoot,EnemyShoot,Enemy,AmmoDrop,Pickup,Collision,Obstacle,Crash,Landing,World,Cyclone,SpaceStart,SpaceMiss,SpaceCollision,SpaceHit,SpaceEnemyShoot,SpaceRepair,SpaceBonus,SpaceReturn,BreakerStart,BreakerCar,BreakerRow,BreakerMiss,BreakerRelease,BreakerHit,BreakerEnd,BreakerReward,Over,Complete,RoadBonus,MazeJunction,MazeBoost,MazeLoop,MazeCrash,MazeFinish,MazeWall }
     public readonly struct RaceInput
     {
         public readonly float Steering; public readonly bool Accelerate,Brake,Fire,Select,Back,Camera,Recenter;
@@ -132,7 +132,7 @@ namespace TurboVerse
         {
             if(State==RaceState.Complete)return;
             finishTime=Mathf.Max(0,actual);RealElapsed=finishTime;Result=new RaceResult(finishTime);
-            Score+=Bonus;scoreProgress=Score;State=RaceState.Complete;Unlocked=Mathf.Max(Unlocked,Mathf.Min(20,Level+1));Event?.Invoke(GameEvent.Complete);
+            Score+=Bonus;scoreProgress=Score;State=RaceState.Complete;if(!IsDemo)Unlocked=Mathf.Max(Unlocked,Mathf.Min(20,Level+1));Event?.Invoke(GameEvent.Complete);
         }
         public void Pause() {if(State==RaceState.Playing){State=RaceState.Paused;queuedFire=false;}}
         public void Resume() {if(State==RaceState.Paused)State=RaceState.Playing;}
@@ -622,10 +622,11 @@ namespace TurboVerse
             }
             if(Phase==RacePhase.Maze)
             {
-                var m=Maze.Step(dt,input.Steering,input.Brake,IsDemo);
+                var m=Maze.Step(dt,input.Steering,input.Brake,IsDemo,input.Accelerate);
                 Lateral=Maze.Lateral;
                 if(m.Junction)Event?.Invoke(GameEvent.MazeJunction);
                 if(m.Boost){LastPickup="turbo";Event?.Invoke(GameEvent.MazeBoost);}
+                if(m.Wall)Event?.Invoke(GameEvent.MazeWall);
                 if(m.Loop)Event?.Invoke(GameEvent.MazeLoop);
                 else if(m.Crash)Event?.Invoke(GameEvent.MazeCrash);
                 if(m.Finish){SyncMiniScore(Maze.Score);Event?.Invoke(GameEvent.MazeFinish);}

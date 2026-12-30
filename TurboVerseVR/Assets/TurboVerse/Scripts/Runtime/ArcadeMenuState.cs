@@ -6,10 +6,11 @@ namespace TurboVerse
 
     public sealed class ArcadeMenuState
     {
-        public const int HomeCount=3,ControlCount=10,IdleSeconds=30,LevelColumns=8;
+        public const int HomeCount=3,ControlCount=13,IdleSeconds=30,LevelColumns=8;
         public int Home=2,Option,Preview,Level=1,Page,Camera,DemoCamera,LastDemo,LastCamera=-1;
         public float Idle;
         public bool Immersive,LeftHand,Comfort=true,Haptics=true,Kph;
+        public float MusicVolume=.45f,IntroVolume=.45f,EffectsVolume=.7f;
         public string Status=string.Empty;
         public QualityPreset Quality=QualityPreset.High;
         public int Move(int value,int direction,int count)=> (value+direction+count)%count;

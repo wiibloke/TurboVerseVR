@@ -91,4 +91,16 @@ public sealed class LeaderboardTests
         Assert.IsTrue(File.Exists(Leaderboard.FilePath));
         Assert.IsFalse(PlayerPrefs.HasKey(DataKey));
     }
+
+    [Test]
+    public void InvalidSavedFieldsAndDuplicateEntriesAreIgnored()
+    {
+        PlayerPrefs.SetInt(ConsentKey,1);
+        PlayerPrefs.SetString(DataKey,"{\"Version\":1,\"Entries\":[{\"Initials\":\"BAD\",\"Score\":900,\"Level\":0,\"Played\":1,\"Date\":\"2026-01-01\"},{\"Initials\":\"BAD\",\"Score\":800,\"Level\":2,\"Played\":3,\"Date\":\"2026-01-01\"},{\"Initials\":\"BAD\",\"Score\":700,\"Level\":2,\"Played\":1,\"Date\":\"not a date\"},{\"Initials\":\"OK1\",\"Score\":600,\"Level\":2,\"Played\":1,\"Date\":\"2026-01-01\"},{\"Initials\":\"OK1\",\"Score\":600,\"Level\":2,\"Played\":1,\"Date\":\"2026-01-01\"}]}");
+        var board=new Leaderboard();board.Load();
+        Assert.AreEqual(1,board.Entries.Count);
+        Assert.AreEqual("OK1",board.Entries[0].Initials);
+        Assert.IsFalse(board.Add("BAD",950,0,1,DateTime.Now));
+        Assert.IsFalse(board.Add("BAD",950,2,3,DateTime.Now));
+    }
 }

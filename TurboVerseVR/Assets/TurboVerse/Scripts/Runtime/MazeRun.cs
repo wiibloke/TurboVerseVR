@@ -4,10 +4,10 @@ using UnityEngine;
 namespace TurboVerse
 {
     public enum MazePhase { Ready, Playing, Won, Lost }
-    public enum MazeEnd { None, DeadEnd, Loop, Time, Exit }
+    public enum MazeEnd { None, DeadEnd, Loop, Time, Exit, Walls }
     public enum MazeRoadKind { Start, Forward, Finish, Loop, DeadEnd }
 
-    public struct MazeEvents { public bool Junction, Boost, Loop, Crash, Finish, Done; }
+    public struct MazeEvents { public bool Junction, Boost, Loop, Crash, Finish, Done, Wall; }
 
     /// <summary>One drivable ribbon of the island. Points are metres on the island plane (x east, y north).</summary>
     public sealed class MazeRoad
@@ -46,14 +46,16 @@ namespace TurboVerse
     }
 
     /// <summary>
-    /// Island Maze bonus. The car cruises at x4 through a chain of forks: the signed route reaches the
+    /// Island Maze bonus. The player drives through a chain of forks: the signed route reaches the
     /// checkered flag, coast loops sweep round the island back to START and dead ends hit a barrier;
     /// any road that does not reach the flag ends the bonus.
     /// </summary>
     public sealed class MazeRun
     {
-        public const float Unit=6, Cruise=4, Slow=2, BoostDrive=8, BoostDuration=2.2f, RoadWidth=7, LaneLimit=2.2f;
+        public const float Unit=6, Cruise=4, Slow=2, BoostDrive=8, BoostDuration=2.2f, RoadWidth=7, LaneLimit=2.55f;
         public const float Column=24, Coast=60, ResultDuration=1.4f, FinishBonus=10000, SecondBonus=100, DecisionRange=30;
+        public const int MaxWallHits=5;
+        public const float CarScale=.72f;
 
         public readonly List<MazeRoad> Roads=new List<MazeRoad>();
         public readonly List<MazeJunction> Junctions=new List<MazeJunction>();
@@ -68,7 +70,10 @@ namespace TurboVerse
         public int Road {get;private set;}
         public float S {get;private set;}
         public float Lateral {get;private set;}
-        public float Drive {get;private set;}=Cruise;
+        public float Drive {get;private set;}
+        public float Heading {get;private set;}
+        public int WallHits {get;private set;}
+        private int wallContact;
         public float BoostTime {get;private set;}
         public float TimeLimit {get;private set;}
         public float Remaining {get;private set;}
@@ -94,7 +99,7 @@ namespace TurboVerse
         public void Start(int level)
         {
             Reset();Level=level;Stage=StageFor(level);Build();
-            Road=0;S=0;Lateral=0;Drive=Cruise;BoostTime=0;ResultTime=0;Age=0;Choice=1;
+            Road=0;S=0;Lateral=0;Drive=0;Heading=0;WallHits=0;wallContact=0;BoostTime=0;ResultTime=0;Age=0;Choice=1;
             Remaining=TimeLimit;Phase=MazePhase.Ready;
         }
 
@@ -212,7 +217,7 @@ namespace TurboVerse
         /// <summary>The correct road the next fork wants, for demo steering and hints.</summary>
         public int CorrectSide=>Upcoming?.Correct??0;
 
-        public MazeEvents Step(float dt,float steering,bool brake,bool demo)
+        public MazeEvents Step(float dt,float steering,bool brake,bool demo,bool accelerate=false)
         {
             var e=new MazeEvents();
             Age+=dt;
@@ -227,15 +232,29 @@ namespace TurboVerse
             if(demo)
             {
                 var want=Upcoming!=null&&ToJunction<DecisionRange*1.6f?Upcoming.Correct*1.4f:0;
-                steering=Mathf.Clamp((want-Lateral)*1.5f,-1,1);brake=false;
+                steering=Mathf.Clamp((want-Lateral)*1.5f,-1,1);brake=false;accelerate=true;
             }
-            Lateral=Mathf.Clamp(Lateral+steering*9*dt,-LaneLimit,LaneLimit);
+            var road=Current;road.At(S,out var oldForward);
+            var movement=steering*9*dt;
+            road.At(S+Mathf.Min(2,road.Length-S),out var nextForward);
+            var turn=Mathf.Atan2(nextForward.x*oldForward.y-nextForward.y*oldForward.x,Vector2.Dot(oldForward,nextForward));
+            movement-=Mathf.Clamp(turn*Drive*Unit*.12f,-2.5f*dt,2.5f*dt);
+            Lateral=Mathf.Clamp(Lateral+movement,-LaneLimit,LaneLimit);
+            var contact=Mathf.Abs(Lateral)>=LaneLimit-.001f?(int)Mathf.Sign(Lateral):0;
+            if(contact!=0&&wallContact!=contact)
+            {
+                WallHits++;e.Wall=true;
+                Drive=Mathf.Min(Drive,Slow);
+                if(WallHits>=MaxWallHits){End(MazeEnd.Walls);e.Crash=true;return e;}
+            }
+            if(contact!=0)wallContact=contact;
+            else if(Mathf.Abs(Lateral)<LaneLimit-.35f)wallContact=0;
+            Heading=Mathf.MoveTowards(Heading,steering*12,dt*65);
             if(Mathf.Abs(Lateral)>.35f)Choice=Lateral<0?-1:1;
             if(BoostTime>0)BoostTime=Mathf.Max(0,BoostTime-dt);
-            var target=BoostTime>0?BoostDrive:brake?Slow:Cruise;
+            var target=brake?(accelerate?Slow:0):accelerate?(BoostTime>0?BoostDrive:Cruise):0;
             Drive=Mathf.MoveTowards(Drive,target,dt*(target>Drive?7:5));
             var before=S;S+=Speed*dt;
-            var road=Current;
             if(road.Boost&&before<road.BoostAt&&S>=road.BoostAt){BoostTime=BoostDuration;e.Boost=true;}
             var guard=0;
             while(S>=Current.Length&&guard++<4)

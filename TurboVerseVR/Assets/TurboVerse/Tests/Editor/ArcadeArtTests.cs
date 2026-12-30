@@ -83,7 +83,7 @@ public sealed class ArcadeArtTests
     }
     private static Canvas HudCanvas(GameObject go)=>System.Array.Find(go.GetComponentsInChildren<Canvas>(true),c=>c.name=="Arcade HUD");
     [Test]
-    public void ChaseHudUsesALowIntegratedBarWithLiveReadouts()
+    public void ChaseHudSplitsFourCornerDialsWithLiveReadouts()
     {
         var go=new GameObject("HUD alignment");
         try
@@ -94,14 +94,18 @@ public sealed class ArcadeArtTests
             var root=HudCanvas(go).transform.Find("Open Road HUD");
             var bar=root.Find("Dashboard");
             var left=bar.Find("Position wing").GetComponent<RectTransform>();var right=bar.Find("Boost wing").GetComponent<RectTransform>();
-            Assert.AreEqual(left.anchoredPosition.y,right.anchoredPosition.y);
+            Assert.Greater(left.anchoredPosition.y,0);
+            Assert.Less(right.anchoredPosition.y,0);
             Assert.Less(left.anchoredPosition.x,-300);
             Assert.Greater(right.anchoredPosition.x,400);
-            Assert.AreEqual(OpenRoadInstruments.BottomDesktop,bar.GetComponent<RectTransform>().anchoredPosition.y,"The whole bar is anchored to the bottom");
-            Assert.AreEqual(0,bar.Find("Speed pod").GetComponent<RectTransform>().anchoredPosition.x,"Speed is centred in the bottom bar");
-            Assert.IsTrue(bar.Find("Bottom bar").gameObject.activeSelf);
-            Assert.IsTrue(bar.Find("Bottom rim").gameObject.activeSelf);
-            Assert.Greater(left.Find("Level").GetComponent<RectTransform>().anchoredPosition.x,600,"Level and time sit on the right side");
+            Assert.AreEqual(0,bar.GetComponent<RectTransform>().anchoredPosition.y);
+            Assert.AreEqual(right.anchoredPosition.x,bar.Find("Speed pod").GetComponent<RectTransform>().anchoredPosition.x);
+            Assert.AreEqual(left.anchoredPosition.x,bar.Find("Hull corner").GetComponent<RectTransform>().anchoredPosition.x);
+            Assert.AreEqual(right.anchoredPosition.y,bar.Find("Hull corner").GetComponent<RectTransform>().anchoredPosition.y);
+            Assert.IsNull(bar.Find("Bottom bar"));
+            Assert.IsNull(bar.Find("Bottom rim"));
+            Assert.Less(bar.Find("Level").GetComponent<RectTransform>().anchoredPosition.x,0);
+            Assert.Greater(bar.Find("Time").GetComponent<RectTransform>().anchoredPosition.x,0);
             Assert.IsFalse(left.Find("Frame").gameObject.activeSelf,"The large wing background is hidden");
             Assert.IsFalse(right.Find("Frame").gameObject.activeSelf);
             Assert.AreEqual(Image.Type.Filled,bar.Find("Speed pod/Speed arc").GetComponent<Image>().type);
@@ -111,12 +115,12 @@ public sealed class ArcadeArtTests
             hud.Kph=true;hud.UpdateHud(race,true,false,false,2,"");
             Assert.AreEqual("KPH",bar.Find("Speed pod/Units").GetComponent<Text>().text);
             Assert.AreEqual(mph*OpenRoadInstruments.KphPerMph,int.Parse(bar.Find("Speed pod/Speed").GetComponent<Text>().text),1.5f);
-            Assert.AreEqual(2,bar.Find("Boost wing/Track map").GetComponent<HudTrackMap>().Level);
+            Assert.AreEqual(2,bar.Find("Track map").GetComponent<HudTrackMap>().Level);
             for(var i=0;i<600;i++)race.Step(RaceSimulation.FixedStep,new RaceInput(Mathf.Clamp(-race.Lateral*.5f,-1,1),true,false,false));
-            var marker=bar.Find("Boost wing/Track map/Car marker").GetComponent<RectTransform>().anchoredPosition;
+            var marker=bar.Find("Track map/Car marker").GetComponent<RectTransform>().anchoredPosition;
             hud.UpdateHud(race,true,false,false,2,"");
-            Assert.AreNotEqual(marker,bar.Find("Boost wing/Track map/Car marker").GetComponent<RectTransform>().anchoredPosition,"Map marker follows the car");
-            var lit=0;for(var i=0;i<6;i++)if(bar.Find("Boost wing/Boost "+i).GetComponent<Image>().color.b>.9f)lit++;
+            Assert.AreNotEqual(marker,bar.Find("Track map/Car marker").GetComponent<RectTransform>().anchoredPosition,"Map marker follows the car");
+            var lit=0;for(var i=0;i<6;i++)if(bar.Find("Boost corner/Boost "+i).GetComponent<Image>().color.b>.9f)lit++;
             Assert.GreaterOrEqual(lit,race.SpeedGear,"Boost cells light one per gear");
         }
         finally{Object.DestroyImmediate(go);}
@@ -255,9 +259,13 @@ public sealed class ArcadeArtTests
             StringAssert.StartsWith("GEAR "+(race.SpeedGear+1),display.Find("Dashboard/Speed pod/Gear").GetComponent<Text>().text);
             Assert.AreEqual(race.Score.ToString("D6"),display.Find("Dashboard/Score tab/Score value").GetComponent<Text>().text);
             Assert.IsNotNull(interior.Find("Steering column/Steering wheel"));
-            var look=world.View.transform.InverseTransformPoint(display.Find("Dashboard").position);
-            var pitch=Mathf.Atan2(look.y,look.z)*Mathf.Rad2Deg;
-            Assert.That(pitch,Is.InRange(-30f,-10f),"Cockpit dials are low and do not obscure the road");
+            var dash=display.Find("Dashboard");
+            Assert.Less(dash.Find("Position wing").GetComponent<RectTransform>().anchoredPosition.x,0);
+            Assert.Greater(dash.Find("Speed pod").GetComponent<RectTransform>().anchoredPosition.x,0);
+            Assert.Greater(dash.Find("Position wing").GetComponent<RectTransform>().anchoredPosition.y,0);
+            Assert.Less(dash.Find("Hull corner").GetComponent<RectTransform>().anchoredPosition.y,0);
+            Assert.Greater(dash.Find("Boost wing").GetComponent<RectTransform>().anchoredPosition.x,0);
+            Assert.Less(dash.Find("Boost wing").GetComponent<RectTransform>().anchoredPosition.y,0);
             world.SetCamera(0,false);hud.Cockpit=false;
             race.Start(2);world.RenderRace(race);hud.UpdateHud(race,true,false,false,2,"");
             Assert.IsTrue(sky.gameObject.activeInHierarchy);
@@ -375,7 +383,7 @@ public sealed class ArcadeArtTests
             Assert.AreEqual("TERRA",ArcadeArt.WorldName(WorldKind.Terra));
             Assert.AreEqual("NEON",ArcadeArt.WorldName(WorldKind.Neon));
             Assert.IsNotNull(Resources.Load<Texture2D>("OpenRoad/RL_TERRA"));Assert.IsNotNull(Resources.Load<Texture2D>("OpenRoad/RL_NEON"));
-            race.Start(2,RaceMode.LevelPreviewDemo);race.SteeringAssist=Assist.Off;
+            race.Start(2,RaceMode.LevelPreviewDemo);race.SteeringAssist=Assist.High;
             var junctionAt=TrackSchedule.Get(2).Junctions[0].At;
             for(var i=0;i<8000&&race.Distance<junctionAt-300;i++)
             {
@@ -386,7 +394,7 @@ public sealed class ArcadeArtTests
             world.RenderRace(race);
             var junction=go.transform.Find("Roadside signs and obstacles/Junction 0");
             Assert.IsFalse(junction.gameObject.activeSelf);
-            for(var i=0;i<900&&race.Distance<junctionAt-100;i++)
+            for(var i=0;i<900&&race.Distance<junctionAt-50;i++)
             {
                 for(var j=0;j<race.Enemies.Length;j++)race.Enemies[j].Active=false;
                 for(var j=0;j<race.EnemyShots.Length;j++)race.EnemyShots[j].Active=false;
@@ -542,8 +550,8 @@ public sealed class ArcadeArtTests
                 Assert.AreEqual("Body",car.sharedMesh.name, "Level "+level);
                 Assert.AreEqual("TurboVerse/OpenRoad",road.sharedMaterial.shader.name);
                 Assert.IsTrue(canvas.Find("Open Road HUD").gameObject.activeSelf);
-                Assert.AreEqual("3:00",canvas.Find("Open Road HUD/Dashboard/Position wing/Time").GetComponent<Text>().text);
-                Assert.AreEqual(level.ToString("D2")+"<size=24>/20</size>",canvas.Find("Open Road HUD/Dashboard/Position wing/Level").GetComponent<Text>().text);
+                Assert.AreEqual("3:00",canvas.Find("Open Road HUD/Dashboard/Time").GetComponent<Text>().text);
+                Assert.AreEqual(level.ToString("D2")+"<size=24>/20</size>",canvas.Find("Open Road HUD/Dashboard/Level").GetComponent<Text>().text);
                 StringAssert.Contains(">1</color>",canvas.Find("Open Road HUD/Dashboard/Position wing/Position").GetComponent<Text>().text);
                 Assert.IsTrue(sky.gameObject.activeSelf);
                 Assert.AreEqual(level==1?"RL_Alpine":"Theme sky "+level,sky.sharedMaterial.mainTexture.name);
@@ -556,7 +564,7 @@ public sealed class ArcadeArtTests
     }
 
     [Test]
-    public void PremiumHudStillShowsMiniGameInstructions()
+    public void PremiumHudShowsBonusInstructionsOnTheMainRoad()
     {
         var go=new GameObject("Premium mini HUD");
         try
@@ -564,11 +572,58 @@ public sealed class ArcadeArtTests
             var world=go.AddComponent<ArcadeWorld>();world.Build();
             var hud=go.AddComponent<ArcadeHud>();hud.Build(world.View,world.Rig);
             var race=new RaceSimulation();race.Start(2,RaceMode.LevelPreviewDemo);
-            for(var i=0;i<4000&&race.Phase==RacePhase.Road;i++)race.Step(RaceSimulation.FixedStep,new RaceInput(0,true,false,false));
+            for(var i=0;i<4000&&race.Phase==RacePhase.Road&&!race.EntryAhead;i++)race.Step(RaceSimulation.FixedStep,new RaceInput(0,true,false,false));
             world.RenderRace(race);hud.UpdateHud(race,true,false,false,3,"");
             var status=HudCanvas(go).transform.Find("Open Road HUD/Mini status").GetComponent<Text>();
+            Assert.AreEqual(RacePhase.Road,race.Phase);
             Assert.IsTrue(status.gameObject.activeSelf);
             Assert.AreEqual("TUNNEL BREAKER",status.text);
+        }
+        finally{Object.DestroyImmediate(go);}
+    }
+
+    [TestCase(2,RacePhase.TunnelBreaker)]
+    [TestCase(3,RacePhase.Maze)]
+    [TestCase(4,RacePhase.SpaceBattle)]
+    public void RaceHudIsHiddenThroughoutMiniGamesAndReturnsToTheRoad(int level,RacePhase mini)
+    {
+        var go=new GameObject("Mini HUD visibility");
+        try
+        {
+            var world=go.AddComponent<ArcadeWorld>();world.Build();
+            var hud=go.AddComponent<ArcadeHud>();hud.Build(world.View,world.Rig);
+            var race=new RaceSimulation();race.Start(level,RaceMode.LevelPreviewDemo,7);
+            var canvas=HudCanvas(go).transform;
+            var display=canvas.Find("Open Road HUD");
+            var notifications=canvas.Find("Road notifications");
+            var previous=RacePhase.Road;
+            var sawMini=false;var returned=false;
+            hud.UpdateHud(race,true,false,false,level,"");
+            Assert.IsTrue(display.gameObject.activeSelf);
+            for(var i=0;i<60*260&&!race.Finished;i++)
+            {
+                race.Step(RaceSimulation.FixedStep,new RaceInput(0,true,false,false));
+                if(race.Phase!=previous)
+                {
+                    hud.UpdateHud(race,true,false,false,level,"");
+                    Assert.AreEqual(race.Phase==RacePhase.Road,display.gameObject.activeSelf,race.Phase.ToString());
+                    Assert.AreEqual(race.Phase==RacePhase.Road,notifications.gameObject.activeSelf,race.Phase.ToString());
+                    if(race.Phase==RacePhase.Road&&sawMini){returned=true;break;}
+                    previous=race.Phase;
+                }
+                if(race.Phase==mini&&!sawMini)
+                {
+                    sawMini=true;
+                    hud.Notify(race,GameEvent.MazeWall);
+                    race.Pause();hud.UpdateHud(race,true,true,false,level,"");
+                    Assert.IsTrue(canvas.Find("Menu").gameObject.activeSelf,"The pause menu remains available");
+                    Assert.IsFalse(display.gameObject.activeSelf);
+                    race.Resume();
+                }
+            }
+            Assert.IsTrue(sawMini);
+            Assert.IsTrue(returned);
+            Assert.IsTrue(display.gameObject.activeSelf);
         }
         finally{Object.DestroyImmediate(go);}
     }

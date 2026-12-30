@@ -23,16 +23,17 @@ public sealed class RaceSimulationTests
     }
 
     [Test]
-    public void RemovedRoadJumpsNeverLiftTheCarOnAnyLevel()
+    public void DemoRaceFinishesEveryCourseWithoutRoadJumps()
     {
         for(var level=1;level<=20;level++)
         {
             var race=new RaceSimulation();race.Start(level,RaceMode.LevelPreviewDemo);
-            for(var i=0;i<180*60&&!race.Finished;i++)
+            for(var i=0;i<300*60&&!race.Finished;i++)
             {
                 race.Step(RaceSimulation.FixedStep,new RaceInput(0,true,false,false));
                 if(race.Phase==RacePhase.Road)Assert.AreEqual(0,race.JumpHeight,"level "+level);
             }
+            Assert.AreEqual(RaceState.Complete,race.State,"level "+level);
         }
     }
 

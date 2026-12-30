@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using UnityEngine;
 
@@ -39,13 +40,19 @@ namespace TurboVerse
             return entries.Count < Size || score > entries[entries.Count - 1].Score;
         }
 
+        private static bool ValidEntry(LeaderboardEntry entry)
+        {
+            if(!ValidInitials(entry.Initials)||entry.Score<=0||entry.Score>MaxScore||entry.Level<1||entry.Level>20||entry.Played<1||entry.Played>entry.Level)return false;
+            return DateTime.TryParseExact(entry.Date,new[]{"yyyy-MM-dd HH:mm","yyyy-MM-dd"},CultureInfo.InvariantCulture,DateTimeStyles.None,out _);
+        }
+
         public bool Add(string initials, int score, int level, int played, DateTime when)
         {
             initials = initials?.ToUpperInvariant();
             score = Mathf.Clamp(score, 0, MaxScore);
-            if (Consent != true || !ValidInitials(initials) || !Qualifies(score)) return false;
+            if (Consent != true || !ValidInitials(initials) || !Qualifies(score) || level<1 || level>20 || played<1 || played>level) return false;
             foreach (var e in entries) if (e.Initials == initials && e.Score == score) return false;
-            var entry=new LeaderboardEntry { Initials = initials, Score = score, Level = Mathf.Clamp(level, 1, 20), Played = Mathf.Max(1, played), Date = when.ToString("yyyy-MM-dd HH:mm") };
+            var entry=new LeaderboardEntry { Initials = initials, Score = score, Level = level, Played = played, Date = when.ToString("yyyy-MM-dd HH:mm",CultureInfo.InvariantCulture) };
             entries.Add(entry);
             entries.Sort((a, b) => b.Score.CompareTo(a.Score));
             LeaderboardEntry? removed=null;
@@ -81,7 +88,7 @@ namespace TurboVerse
                 var store = JsonUtility.FromJson<Store>(json);
                 if (store?.Entries == null) return;
                 foreach (var e in store.Entries)
-                    if (ValidInitials(e.Initials) && e.Score > 0 && e.Score <= MaxScore && entries.Count < Size) entries.Add(e);
+                    if (ValidEntry(e)&&entries.Count<Size&&!entries.Exists(old=>old.Initials==e.Initials&&old.Score==e.Score)) entries.Add(e);
                 entries.Sort((a, b) => b.Score.CompareTo(a.Score));
             }
             catch (Exception exception) { LastError = "LEADERBOARD READ FAILED: " + exception.Message; entries.Clear(); }

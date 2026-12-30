@@ -118,7 +118,9 @@ public sealed class MenuTests
             state.Kph=true;hud.Options(state,QuestTier.Quest3,race);
             Assert.AreEqual("KPH",front.Find("Options/Option 7/Option value 7").GetComponent<Text>().text);
             Assert.IsNotNull(front.Find("Options/Option 9"));
-            Assert.IsNull(front.Find("Options/Option 10"));
+            Assert.AreEqual("MUSIC VOLUME",front.Find("Options/Option 10/Option label 10").GetComponent<Text>().text);
+            Assert.AreEqual("INTRO VOLUME",front.Find("Options/Option 11/Option label 11").GetComponent<Text>().text);
+            Assert.AreEqual("EFFECTS VOLUME",front.Find("Options/Option 12/Option label 12").GetComponent<Text>().text);
             hud.PreviewLevel(3);
             Assert.IsTrue(front.Find("Preview").gameObject.activeSelf);
             Assert.AreEqual("3 • LIFT OFF",front.Find("Preview/Preview title").GetComponent<Text>().text);
@@ -200,6 +202,32 @@ public sealed class MenuTests
             Assert.IsFalse(race.Paused);Assert.IsFalse(audio.Paused);
         }
         finally{Object.DestroyImmediate(go);}
+    }
+    [Test]
+    public void AudioSettingsChangeAndPersistIndependently()
+    {
+        var keys=new[]{"turbo.music","turbo.intro","turbo.effects"};var old=new float[3];var had=new bool[3];
+        for(var i=0;i<keys.Length;i++){had[i]=PlayerPrefs.HasKey(keys[i]);old[i]=PlayerPrefs.GetFloat(keys[i]);}
+        var go=new GameObject("Audio settings test");
+        try
+        {
+            var game=go.AddComponent<ArcadeGame>();var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            typeof(ArcadeGame).GetMethod("Awake",flags).Invoke(game,null);
+            var state=(ArcadeMenuState)typeof(ArcadeGame).GetField("menuState",flags).GetValue(game);
+            var audio=(ArcadeAudio)typeof(ArcadeGame).GetField("audio",flags).GetValue(game);
+            audio.MusicVolume=.5f;audio.IntroVolume=.25f;audio.EffectsVolume=.75f;
+            state.Option=10;typeof(ArcadeGame).GetMethod("ChangeSetting",flags).Invoke(game,new object[]{-1,false});
+            Assert.AreEqual(.25f,audio.MusicVolume);Assert.AreEqual(.25f,state.MusicVolume);Assert.AreEqual(.25f,PlayerPrefs.GetFloat("turbo.music"));
+            Assert.AreEqual(.25f,audio.IntroVolume);Assert.AreEqual(.75f,audio.EffectsVolume);
+            state.Option=11;typeof(ArcadeGame).GetMethod("ChangeSetting",flags).Invoke(game,new object[]{1,false});
+            Assert.AreEqual(.5f,audio.IntroVolume);Assert.AreEqual(.5f,state.IntroVolume);Assert.AreEqual(.75f,audio.EffectsVolume);
+        }
+        finally
+        {
+            Object.DestroyImmediate(go);
+            for(var i=0;i<keys.Length;i++){if(had[i])PlayerPrefs.SetFloat(keys[i],old[i]);else PlayerPrefs.DeleteKey(keys[i]);}
+            PlayerPrefs.Save();
+        }
     }
     [Test]
     public void ComfortHapticsAndClassicCameraHaveNativeDefaults()

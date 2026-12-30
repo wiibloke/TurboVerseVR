@@ -107,12 +107,15 @@ leaderboard screenshots to `Builds/Results`.
 Select **Race** on any level. With **Immersive VR** selected on the
 home screen, B/Y (C on desktop) switches between chase and cockpit during a
 race. In Classic Arcade it selects the lower exterior view instead.
-The race HUD is a slim integrated bar at the bottom of the screen: POS and hull
-on the left, a large half-dial speedometer in the centre, then LEVEL and TIME
-on the right beside the segmented BOOST bar, small track map and fire power.
-It stays low in both chase and cockpit views; the cockpit adds only the round racing wheel and the
+The race HUD has four corner dials: POS (top left), speed (top right), hull
+(bottom left) and fire power (bottom right). LEVEL, TIME and score stay at the
+top centre; the segmented BOOST bar and small track map sit at the bottom centre.
+The corner layout stays clear of the road in both chase and cockpit views; the cockpit adds only the round racing wheel and the
 old dash shell has been removed. In VR the menus are centred at eye level and
 fill the view. The comfort vignette is head-locked and darkens only the edges.
+The HUD is shown only in the main game: it hides during bonus entry, play and
+return transitions, including the mini-game instructions and notifications. The
+pause menu remains available.
 Road jumps and their warnings have been removed. Pickups stay on the road and
 turbo builds smoothly instead of producing a sudden lurch.
 `-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureHeadset` renders a
@@ -249,12 +252,16 @@ headset profile.
 
 ### Island Maze (levels 3, 7, 11, 15, 19)
 
-The maze is a top-down island, tilted slightly and zoomed in on the current
-road. The car cruises at x4 automatically: steer left or right before each
-fork to pick a road, and brake to slow to x2. Any road that does not lead to
+The maze is a top-down island, tilted slightly and zoomed out further to show
+more of the road, with a smaller player car. Hold accelerate to drive at x4
+and steer left or right before each fork to pick a road; braking while accelerating
+slows to x2, and releasing the throttle coasts to a stop. The car no longer
+drives itself. Any road that does not lead to
 the flag ends the bonus: wrong turns either hook round the coast road back to
-START or hit a dead-end barrier. Boost pads (x8 for 2.2 s) sit on some correct roads. The time
-limit, shown in the top HUD TIME slot, is the correct route at x4 plus a small
+START or hit a dead-end barrier. Five distinct wall hits also end the bonus;
+holding against a wall does not repeatedly count as a hit.
+Boost pads (x8 for 2.2 s) sit on some correct roads. The time
+limit is the correct route at x4 plus a small
 margin. Reaching the checkered FINISH scores 10000 + 100 per whole second
 left and clears all car damage. Each return adds two junctions, tightens the clock and adds dead ends.
 Tunnel Breaker (levels 2, 6, ...) also gets harder on each return.

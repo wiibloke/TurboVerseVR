@@ -139,6 +139,7 @@ namespace TurboVerse
         public void BindPause(System.Action resume,System.Action exit,System.Action mini)=>BindPause(resume,exit,()=>{},mini);
         public void Notify(RaceSimulation race,GameEvent e)
         {
+            if(race.InMiniGame)return;
             var key=e.ToString();
             switch(e)
             {
@@ -149,8 +150,9 @@ namespace TurboVerse
                 case GameEvent.Obstacle:case GameEvent.Collision:notifications.Push("collision","COLLISION","CHECK DAMAGE","warning");break;
                 case GameEvent.BreakerStart:case GameEvent.SpaceStart:notifications.Push(key,e==GameEvent.BreakerStart?race.Entry.Name:"SPACE BATTLE","BONUS ENTERED","mini");break;
                 case GameEvent.MazeBoost:notifications.Push(key,"BOOST","x8","pickup",PickupArt("turbo",race.World));break;
+                case GameEvent.MazeWall:if(race.Maze.WallHits<MazeRun.MaxWallHits)notifications.Push(key,"WALL HIT",race.Maze.WallHits+"/"+MazeRun.MaxWallHits,"warning");break;
                 case GameEvent.MazeLoop:notifications.Push(key,"BONUS OVER","LOOPED TO START","warning");break;
-                case GameEvent.MazeCrash:notifications.Push(key,"BONUS OVER",race.Maze.Reason==MazeEnd.DeadEnd?"DEAD END":"TIME UP","warning");break;
+                case GameEvent.MazeCrash:notifications.Push(key,"BONUS OVER",race.Maze.Reason==MazeEnd.DeadEnd?"DEAD END":race.Maze.Reason==MazeEnd.Walls?"5 WALL HITS":"TIME UP","warning");break;
                 case GameEvent.MazeFinish:notifications.Push(key,"ISLAND MAZE CLEAR","+"+race.Maze.Score,"mini");break;
                 case GameEvent.BreakerReward:notifications.Push(key,race.Entry!=null&&race.Entry.Maze?"ISLAND MAZE CLEAR":"TUNNEL BREAKER CLEAR",race.BreakerReward.ToUpperInvariant(),"mini");break;
                 case GameEvent.SpaceRepair:notifications.Push(key,"SPACE BATTLE CLEAR","DAMAGE REPAIRED","mini");break;
@@ -240,14 +242,14 @@ namespace TurboVerse
         {
             var seconds=Mathf.CeilToInt(m.Remaining)+"s";
             if(m.Phase==MazePhase.Won)return ("FINISH!","+"+m.Score+" • "+Mathf.FloorToInt(m.Remaining)+"s UNDER");
-            if(m.Phase==MazePhase.Lost)return ("ISLAND MAZE",m.Reason==MazeEnd.DeadEnd?"DEAD END • BONUS OVER":m.Reason==MazeEnd.Loop?"LOOPED TO START • BONUS OVER":m.Reason==MazeEnd.Time?"TIME UP • BONUS OVER":"BONUS ENDED");
-            if(m.BoostTime>0)return ("BOOST!","x8 • "+seconds);
-            return ("ISLAND MAZE",(m.Choice<0?"TAKING LEFT":"TAKING RIGHT")+" • "+seconds);
+            if(m.Phase==MazePhase.Lost)return ("ISLAND MAZE",m.Reason==MazeEnd.DeadEnd?"DEAD END • BONUS OVER":m.Reason==MazeEnd.Loop?"LOOPED TO START • BONUS OVER":m.Reason==MazeEnd.Time?"TIME UP • BONUS OVER":m.Reason==MazeEnd.Walls?"5 WALL HITS • BONUS OVER":"BONUS ENDED");
+            var hits=m.WallHits>0?" • WALL HITS "+m.WallHits+"/"+MazeRun.MaxWallHits:"";
+            if(m.BoostTime>0)return ("BOOST!","x8 • "+seconds+hits);
+            return ("ISLAND MAZE",(m.Choice<0?"TAKING LEFT":"TAKING RIGHT")+" • "+seconds+hits);
         }
 
         private static readonly Vector3 HudAnchor=new Vector3(0,.35f,3.5f);
-        // Steep overhead mini-game cameras on flat screens would leave the rig-fixed HUD out of view, so keep the
-        // road framing (10 degree pitch, 62 degree FOV) relative to the camera instead.
+        // Keep the road framing (10 degree pitch, 62 degree FOV) relative to steeper camera views.
         private void FollowViewTilt(bool follow)
         {
             var view=canvas.worldCamera;
@@ -265,16 +267,17 @@ namespace TurboVerse
         public void UpdateHud(RaceSimulation race,bool running,bool paused,bool preview,int selected,string message)
         {
             celebration.Tick(Time.unscaledDeltaTime);
-            FollowViewTilt(running&&race.InMiniGame&&!race.OnEntryLane);
-            notifications.Show(running&&!paused);
+            FollowViewTilt(running&&!race.OnEntryLane);
+            var road=running&&!race.InMiniGame;
+            notifications.Show(road&&!paused);
             if(running&&!paused)notifications.Tick(Time.unscaledDeltaTime);
-            if(running&&!paused)Hazards(race);else notifications.Hazard(null,null,null,null);
+            if(road&&!paused)Hazards(race);else notifications.Hazard(null,null,null,null);
             var comfort=running&&Immersive&&Comfort;
             var strength=comfort?Mathf.Clamp01((race.Drive-3)/5f)*.24f+(race.TurboPower>0?.18f*race.TurboPower:0)+(race.EntryBoost||race.Phase==RacePhase.SpaceLaunch||race.Phase==RacePhase.SpaceFlight?.24f:0):0;
             var c=vignette.color;c.a=Mathf.MoveTowards(c.a,Mathf.Min(.42f,strength),Time.unscaledDeltaTime*.65f);vignette.color=c;
             vignette.gameObject.SetActive(c.a>.001f);
             if(shown!=race.World)SetWorld(race.World);
-            var open=running;
+            var open=road;
             this.race.gameObject.SetActive(false);
             dashboard.gameObject.SetActive(false);
             menu.gameObject.SetActive(!running||paused);
@@ -284,7 +287,7 @@ namespace TurboVerse
             var multiplier=race.EntryBoost?16:race.Phase==RacePhase.Maze?race.Maze.Drive:Mathf.Lerp(race.Drive,16,race.TurboPower);
             if(race.Phase==RacePhase.Maze||race.Phase==RacePhase.TunnelBreakerTravel&&race.Entry!=null&&race.Entry.Maze&&!race.BreakerReturning)remaining=Mathf.CeilToInt(race.Maze.Remaining);
             instruments.Kph=Kph;
-            instruments.Show(open,Cockpit&&(!race.InMiniGame||race.OnEntryLane),race,remaining,Mathf.RoundToInt(multiplier),preview?"DEMO • PRESS ANY KEY / TAP TO EXIT":message);
+            instruments.Show(open,running&&Cockpit&&(!race.InMiniGame||race.OnEntryLane),race,remaining,Mathf.RoundToInt(multiplier),preview?"DEMO • PRESS ANY KEY / TAP TO EXIT":message);
             speed.text="x"+Mathf.RoundToInt(multiplier);
             speedFill.fillAmount=multiplier/16;
             damage.text=race.Damage+"%"; damageFill.fillAmount=(100-race.Damage)/100f;
@@ -298,7 +301,8 @@ namespace TurboVerse
                 color.a=active?1:.22f;upgrades[i].color=color;
             }
             notice.text=message;
-            var mini=MiniStatus(race);status.text=mini.title;statusDetail.text=mini.detail;
+            var mini=road?MiniStatus(race):(title:"",detail:"");
+            status.text=mini.title;statusDetail.text=mini.detail;
             instruments.Status(mini.title,mini.detail);
             if(diagnostics.gameObject.activeSelf)diagnostics.text="SEED "+race.Seed+"  LEVEL "+race.Level+"  "+ArcadeArt.WorldName(race.World)+"  "+race.Phase+"  "+QuestPerformance.RefreshStatus+"\n"+QuestPerformance.FoveationStatus;
             menuTitle.text=paused?"PAUSED":"TURBOVERSE VR";

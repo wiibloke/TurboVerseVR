@@ -237,6 +237,14 @@ namespace TurboVerse
             if(option==7){menuState.Kph=!menuState.Kph;PlayerPrefs.SetInt("turbo.kph",menuState.Kph?1:0);}
             if(option==8&&activate)Recenter();
             if(option==9&&activate)ResetSettings();
+            if(option>=10&&option<=12)
+            {
+                float Step(float value)=>Mathf.Clamp01(Mathf.Round(value*4+direction)/4f);
+                if(option==10){audio.MusicVolume=menuState.MusicVolume=Step(audio.MusicVolume);PlayerPrefs.SetFloat("turbo.music",audio.MusicVolume);}
+                if(option==11){audio.IntroVolume=menuState.IntroVolume=Step(audio.IntroVolume);PlayerPrefs.SetFloat("turbo.intro",audio.IntroVolume);}
+                if(option==12){audio.EffectsVolume=menuState.EffectsVolume=Step(audio.EffectsVolume);PlayerPrefs.SetFloat("turbo.effects",audio.EffectsVolume);}
+                audio.ApplyVolumes();
+            }
             PlayerPrefs.Save();
         }
         private void Recenter(){menuState.Status=world.Recenter()?"VIEW RECENTERED":"RECENTER UNAVAILABLE / NO XR HEADSET";message=menuState.Status;messageUntil=Time.time+3;}
@@ -246,6 +254,7 @@ namespace TurboVerse
             menuState.Comfort=menuState.Haptics=true;menuState.Kph=false;menuState.Quality=ArcadeMenuState.DefaultQuality(tier);
             cameraMode=ArcadeMenuState.DefaultCamera(immersive,menuState.Quality);
             audio.MusicVolume=audio.IntroVolume=.45f;audio.EffectsVolume=.7f;audio.ApplyVolumes();
+            menuState.MusicVolume=audio.MusicVolume;menuState.IntroVolume=audio.IntroVolume;menuState.EffectsVolume=audio.EffectsVolume;
             PlayerPrefs.SetInt("turbo.left",0);PlayerPrefs.SetInt("turbo.immersive",0);PlayerPrefs.SetInt("turbo.camera",cameraMode);
             PlayerPrefs.SetInt("turbo.accel",(int)Assist.Low);PlayerPrefs.SetInt("turbo.steer",(int)Assist.Low);
             PlayerPrefs.SetInt("turbo.comfort",1);PlayerPrefs.SetInt("turbo.haptics",1);PlayerPrefs.SetInt("turbo.kph",0);PlayerPrefs.SetInt("turbo.quality",(int)menuState.Quality);
@@ -272,6 +281,7 @@ namespace TurboVerse
             leftHand=PlayerPrefs.GetInt("turbo.left",0)==1;immersive=PlayerPrefs.GetInt("turbo.immersive",0)==1;
             race.AccelerationAssist=(Assist)Mathf.Clamp(PlayerPrefs.GetInt("turbo.accel",1),0,3);race.SteeringAssist=(Assist)Mathf.Clamp(PlayerPrefs.GetInt("turbo.steer",1),0,3);
             audio.MusicVolume=Mathf.Clamp01(PlayerPrefs.GetFloat("turbo.music",.45f));audio.IntroVolume=Mathf.Clamp01(PlayerPrefs.GetFloat("turbo.intro",.45f));audio.EffectsVolume=Mathf.Clamp01(PlayerPrefs.GetFloat("turbo.effects",.7f));audio.ApplyVolumes();board.Load();
+            menuState.MusicVolume=audio.MusicVolume;menuState.IntroVolume=audio.IntroVolume;menuState.EffectsVolume=audio.EffectsVolume;
             menuState.LeftHand=leftHand;menuState.Immersive=immersive;menuState.Comfort=PlayerPrefs.GetInt("turbo.comfort",1)==1;menuState.Haptics=PlayerPrefs.GetInt("turbo.haptics",1)==1;menuState.Kph=PlayerPrefs.GetInt("turbo.kph",0)==1;
             menuState.Quality=PlayerPrefs.HasKey("turbo.quality")?(QualityPreset)Mathf.Clamp(PlayerPrefs.GetInt("turbo.quality"),0,2):ArcadeMenuState.DefaultQuality(tier);
             if(!ArcadeMenuState.QualityAvailable(menuState.Quality,tier))menuState.Quality=ArcadeMenuState.DefaultQuality(tier);
@@ -286,7 +296,7 @@ namespace TurboVerse
         private void Haptic(GameEvent e)
         {
             if(!menuState.Haptics||!XRSettings.enabled)return;
-            var amplitude=e==GameEvent.Crash?.75f:e==GameEvent.Collision||e==GameEvent.Obstacle?.4f:e==GameEvent.Pickup||e==GameEvent.RoadBonus?.18f:e==GameEvent.BreakerHit||e==GameEvent.SpaceHit||e==GameEvent.Cyclone?.3f:e==GameEvent.BreakerCar||e==GameEvent.SpaceBonus?.2f:0;
+            var amplitude=e==GameEvent.Crash?.75f:e==GameEvent.Collision||e==GameEvent.Obstacle?.4f:e==GameEvent.Pickup||e==GameEvent.RoadBonus?.18f:e==GameEvent.BreakerHit||e==GameEvent.SpaceHit||e==GameEvent.MazeWall||e==GameEvent.Cyclone?.3f:e==GameEvent.BreakerCar||e==GameEvent.SpaceBonus?.2f:0;
             if(amplitude<=0||e!=GameEvent.Crash&&Time.unscaledTime-lastHaptic<.08f)return;
             lastHaptic=Time.unscaledTime;
             for(var i=0;i<2;i++)
@@ -315,7 +325,8 @@ namespace TurboVerse
                 case GameEvent.BreakerCar:return "COLLECTED +"+TunnelBreaker.CarScore;
                 case GameEvent.MazeFinish:return "FINISH! • +"+race.Maze.Score;
                 case GameEvent.MazeLoop:return "LOOPED BACK TO START • BONUS OVER";
-                case GameEvent.MazeCrash:return race.Maze.Reason==MazeEnd.DeadEnd?"DEAD END • BONUS OVER":"TIME UP • BONUS OVER";
+                case GameEvent.MazeWall:return "WALL HIT • "+race.Maze.WallHits+"/"+MazeRun.MaxWallHits;
+                case GameEvent.MazeCrash:return race.Maze.Reason==MazeEnd.DeadEnd?"DEAD END • BONUS OVER":race.Maze.Reason==MazeEnd.Walls?"5 WALL HITS • BONUS OVER":"TIME UP • BONUS OVER";
                 case GameEvent.BreakerEnd:if(race.Entry!=null&&race.Entry.Maze)return race.BreakerWon?"ISLAND MAZE CLEAR • +"+race.Maze.Score+" • DAMAGE CLEARED":"ISLAND MAZE • BONUS ENDED";var b=race.Breaker;return race.BreakerWon?"TUNNEL BREAKER CLEAR • +"+b.Score+(b.Perfect?" • PERFECT":"")+" • "+(race.BreakerReward=="repair"?"DAMAGE CLEARED":"FIRE BOOST"):"BONUS ENDED • "+(race.BreakerResult==BreakerEnd.Hits?"3 SHOTS HIT":race.BreakerResult==BreakerEnd.Exit?"TUNNEL EXIT":"TIME UP");
                 case GameEvent.SpaceCollision:return "SPACE BATTLE INCOMPLETE • BACK TO THE ROAD";
                 case GameEvent.SpaceMiss:return null;

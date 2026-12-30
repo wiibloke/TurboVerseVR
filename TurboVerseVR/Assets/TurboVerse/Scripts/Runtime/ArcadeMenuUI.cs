@@ -124,13 +124,13 @@ namespace TurboVerse
             optionTitle=Text("Options selected",options,0,251,900,32,"",19,White);
             for(var i=0;i<rows.Length;i++)
             {
-                var y=196-i*52;
-                var row=Graphic("Option "+i,options,0,y,780,47,plate,White);
+                var y=196-i*40;
+                var row=Graphic("Option "+i,options,0,y,780,37,plate,White);
                 row.raycastTarget=true;
                 rows[i]=row;
-                rowLabels[i]=Text("Option label "+i,row.rectTransform,-163,0,360,36,"",26,White);
+                rowLabels[i]=Text("Option label "+i,row.rectTransform,-163,0,360,30,"",22,White);
                 rowLabels[i].alignment=TextAnchor.MiddleLeft;
-                rowValues[i]=Text("Option value "+i,row.rectTransform,148,0,325,36,"",25,White);
+                rowValues[i]=Text("Option value "+i,row.rectTransform,148,0,325,30,"",21,White);
                 rowValues[i].alignment=TextAnchor.MiddleRight;
             }
             optionValue=Text("Options value",options,0,-335,900,32,"",20,Cyan);
@@ -282,8 +282,8 @@ namespace TurboVerse
             home.gameObject.SetActive(false);levels.gameObject.SetActive(false);options.gameObject.SetActive(true);preview.gameObject.SetActive(false);result.gameObject.SetActive(false);
             option=state.Option;
             optionTitle.text="CONTROLS AND QUALITY  /  "+(tier==QuestTier.Quest3?"QUEST 3":tier==QuestTier.Quest2?"QUEST 2":"HEADSET / DESKTOP");
-            string[] labels={"CONTROLLER HAND","ACCELERATE ASSIST","STEERING ASSIST","CAMERA MODE","QUALITY","COMFORT VIGNETTE","CONTROLLER VIBRATION","SPEED UNITS","RECENTER VIEW","RESET SETTINGS"};
-            string[] values={state.LeftHand?"LEFT HANDED":"RIGHT HANDED",race.AccelerationAssist.ToString().ToUpperInvariant(),race.SteeringAssist.ToString().ToUpperInvariant(),state.Immersive?"IMMERSIVE VR":"CLASSIC ARCADE",ArcadeMenuState.QualityLabel(state.Quality),state.Comfort?"ON":"OFF",state.Haptics?"ON":"OFF",state.Kph?"KPH":"MPH","A / ENTER","A / ENTER"};
+            string[] labels={"CONTROLLER HAND","ACCELERATE ASSIST","STEERING ASSIST","CAMERA MODE","QUALITY","COMFORT VIGNETTE","CONTROLLER VIBRATION","SPEED UNITS","RECENTER VIEW","RESET SETTINGS","MUSIC VOLUME","INTRO VOLUME","EFFECTS VOLUME"};
+            string[] values={state.LeftHand?"LEFT HANDED":"RIGHT HANDED",race.AccelerationAssist.ToString().ToUpperInvariant(),race.SteeringAssist.ToString().ToUpperInvariant(),state.Immersive?"IMMERSIVE VR":"CLASSIC ARCADE",ArcadeMenuState.QualityLabel(state.Quality),state.Comfort?"ON":"OFF",state.Haptics?"ON":"OFF",state.Kph?"KPH":"MPH","A / ENTER","A / ENTER",Mathf.RoundToInt(state.MusicVolume*100)+"%",Mathf.RoundToInt(state.IntroVolume*100)+"%",Mathf.RoundToInt(state.EffectsVolume*100)+"%"};
             for(var i=0;i<rows.Length;i++)
             {
                 Mark(rows[i],i==option);
@@ -291,7 +291,7 @@ namespace TurboVerse
                 rowLabels[i].color=i==option?Gold:White;rowValues[i].color=i==option?Cyan:White;
             }
             optionValue.text=values[option];
-            optionHelp.text=option==0?(state.LeftHand?"LEFT HANDED: RIGHT STICK STEERS / RIGHT TRIGGER ACCELERATES":"RIGHT HANDED: LEFT STICK STEERS / LEFT TRIGGER ACCELERATES"):option==1?"HOLD GAS for maximum control, or enable automatic acceleration.":option==2?"OFF: PLAYER STEERS  /  LOW: 15%  /  MEDIUM: 30%  /  HIGH: 50%":option==3?"Immersive VR switches between chase and cockpit; Classic uses exterior views.":option==4?ArcadeMenuState.QualityHint(state.Quality):option==5?"A subtle edge vignette at speed and during turbo; Immersive only.":option==6?"Feedback on pickups, collisions, crashes and mini-game events.":option==7?"Dashboard speedometer in miles per hour (MPH) or kilometres per hour (KPH).":option==8?"Reset the headset-facing origin without changing the race.":"Restore controls and quality without deleting progress or scores.";
+            optionHelp.text=option==0?(state.LeftHand?"LEFT HANDED: RIGHT STICK STEERS / RIGHT TRIGGER ACCELERATES":"RIGHT HANDED: LEFT STICK STEERS / LEFT TRIGGER ACCELERATES"):option==1?"HOLD GAS for maximum control, or enable automatic acceleration.":option==2?"OFF: PLAYER STEERS  /  LOW: 15%  /  MEDIUM: 30%  /  HIGH: 50%":option==3?"Immersive VR switches between chase and cockpit; Classic uses exterior views.":option==4?ArcadeMenuState.QualityHint(state.Quality):option==5?"A subtle edge vignette at speed and during turbo; Immersive only.":option==6?"Feedback on pickups, collisions, crashes and mini-game events.":option==7?"Dashboard speedometer in miles per hour (MPH) or kilometres per hour (KPH).":option==8?"Reset the headset-facing origin without changing the race.":option==9?"Restore controls and quality without deleting progress or scores.":option==10?"Race music volume. Left / right adjusts in 25% steps.":option==11?"Title music volume. Left / right adjusts in 25% steps.":"Sound effects volume. Left / right adjusts in 25% steps.";
             if(option>=8&&state.Status.Length>0)optionHelp.text=state.Status;
             qualityHelp.text=tier==QuestTier.Quest3?"MEDIUM: 72 HZ  •  HIGH: 90 HZ  •  ULTRA: 120 HZ":tier==QuestTier.Quest2?"QUEST 2: MEDIUM / 72 HZ  •  HIGH AND ULTRA REQUIRE QUEST 3":"ULTRA REQUIRES QUEST 3  •  MEDIUM / HIGH AVAILABLE";
         }

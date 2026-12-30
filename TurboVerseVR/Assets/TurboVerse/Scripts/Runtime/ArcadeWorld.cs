@@ -329,6 +329,9 @@ namespace TurboVerse
             var spin=race.ReturnSpin/TunnelBreaker.ReturnSpinDuration*720+(race.Spin>0?(1-race.Spin/1.1f)*360:0);
             handling.Update(race,heading,sci||minis.SpaceVisible,race.Lateral*.78f);
             Car.rotation=Quaternion.Euler(0,handling.Yaw*Mathf.Rad2Deg+spin,0);
+            var maze=race.Entry!=null&&race.Entry.Maze;
+            var mazeScale=race.Phase==RacePhase.Maze?MazeRun.CarScale:maze&&race.Phase==RacePhase.TunnelBreakerTravel?Mathf.Lerp(1,MazeRun.CarScale,TunnelBreaker.Transition(!race.BreakerReturning,race.BreakerTravelProgress).x):1;
+            Car.localScale=Vector3.one*mazeScale;
             var tunnelOnly=race.OnEntryLane&&!race.Entry.Space&&race.EntryDistance>=race.Entry.BendAt;
             var hidden=minis.Render(race,Car)||tunnelOnly;
             var inside=cockpit&&(!race.InMiniGame||race.OnEntryLane);
@@ -572,9 +575,8 @@ namespace TurboVerse
             else
             {
                 var progress=race.BreakerTravelProgress;
-                // The maze sits close above and behind the car at a steep tilt, like the island concept art.
-                target=maze?xr?new Vector3(0,10,-5):new Vector3(0,26,MiniGameViews.CarZ-19):xr?new Vector3(0,9,-6):new Vector3(0,30,MiniGameViews.ToUnityZ(TunnelBreaker.PlayerZ+18,TunnelBreaker.PlayerZ));
-                look=maze?MiniGameViews.CarZ+3:MiniGameViews.ToUnityZ(-12,TunnelBreaker.PlayerZ);
+                target=maze?xr?new Vector3(0,13,-8):new Vector3(0,34,MiniGameViews.CarZ-25):xr?new Vector3(0,9,-6):new Vector3(0,30,MiniGameViews.ToUnityZ(TunnelBreaker.PlayerZ+18,TunnelBreaker.PlayerZ));
+                look=maze?MiniGameViews.CarZ+5:MiniGameViews.ToUnityZ(-12,TunnelBreaker.PlayerZ);
                 blend=race.Phase==RacePhase.TunnelBreaker||race.Phase==RacePhase.Maze?1:TunnelBreaker.Smooth(race.BreakerReturning?1-progress:Mathf.InverseLerp(.78f,1,progress));fov=55;
             }
             var entering=space?race.Phase==RacePhase.SpaceFlight:!race.BreakerReturning;
