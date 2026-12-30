@@ -34,8 +34,11 @@ namespace TurboVerse
         private TrackDefinition theme;
         private WorldKind world;
         private bool spaceCamera, cockpit;
+        private Transform headsetOrigin;
+        private TrackedPoseDriver headsetDriver;
+        private XRInputSubsystem headsetInput;
+        private readonly List<XRInputSubsystem> headsetInputs=new List<XRInputSubsystem>();
         private bool headsetAligned;
-        private Quaternion headsetOrientation=Quaternion.identity;
         private float headsetTrackingTime=-1;
         private Vector3 roadRig;
         private Quaternion roadLook=Quaternion.identity;
@@ -51,31 +54,64 @@ namespace TurboVerse
         public int WarmedVariants=>VisualWarmup.Variants;
         public bool Recenter()
         {
-            if(!UnityEngine.XR.XRSettings.enabled)return false;
-            var inputs=new List<XRInputSubsystem>();SubsystemManager.GetSubsystems(inputs);
-            var recentered=inputs.Exists(input=>input.running&&input.TryRecenter());
-            headsetAligned=false;headsetTrackingTime=-1;
-            return recentered;
-        }
-        public bool AlignHeadset()
-        {
-            if(!UnityEngine.XR.XRSettings.enabled||headsetAligned)return headsetAligned;
-            var head=InputDevices.GetDeviceAtXRNode(XRNode.Head);
-            if(!head.isValid&&View.transform.localRotation==Quaternion.identity)return false;
-            if(head.TryGetFeatureValue(UnityEngine.XR.CommonUsages.isTracked,out var tracked)&&!tracked){headsetTrackingTime=-1;return false;}
-            var pose=InputTracking.GetLocalRotation(XRNode.CenterEye);
-            if(pose==Quaternion.identity&&View.transform.localRotation!=Quaternion.identity)pose=View.transform.localRotation;
-            if(pose==Quaternion.identity)
-            {
-                if(headsetTrackingTime<0)headsetTrackingTime=Time.unscaledTime;
-                if(Time.unscaledTime-headsetTrackingTime<.25f)return false;
-            }
-            headsetOrientation=HeadsetForward(pose);
-            Rig.rotation=headsetOrientation;headsetAligned=true;
+            if(!TryReadHeadsetAlignment(out var alignment))return false;
+            ApplyHeadsetAlignment(alignment);
             return true;
         }
-        public static Quaternion HeadsetForward(Quaternion pose)=>Quaternion.Euler(0,-Mathf.DeltaAngle(0,pose.eulerAngles.y),0);
-        private Quaternion BaseOrientation=>headsetAligned?headsetOrientation:Quaternion.identity;
+
+        private void LateUpdate()
+        {
+            if(headsetDriver==null)return;
+            if(headsetInput==null||!headsetInput.running)
+            {
+                UnbindHeadsetInput();
+                SubsystemManager.GetSubsystems(headsetInputs);
+                headsetInput=headsetInputs.Find(input=>input.running);
+                if(headsetInput==null)return;
+                headsetInput.trackingOriginUpdated+=TrackingOriginUpdated;
+                ResetHeadsetAlignment();
+            }
+            if(headsetAligned)return;
+            if(!TryReadHeadsetAlignment(out var alignment)){headsetTrackingTime=-1;return;}
+            if(headsetTrackingTime<0)headsetTrackingTime=Time.unscaledTime;
+            if(Time.unscaledTime-headsetTrackingTime>=.25f)ApplyHeadsetAlignment(alignment);
+        }
+
+        private void OnDisable()=>UnbindHeadsetInput();
+
+        private void UnbindHeadsetInput()
+        {
+            if(headsetInput!=null)headsetInput.trackingOriginUpdated-=TrackingOriginUpdated;
+            headsetInput=null;
+        }
+
+        private void OnApplicationFocus(bool focused){if(focused)ResetHeadsetAlignment();}
+        private void TrackingOriginUpdated(XRInputSubsystem input)=>ResetHeadsetAlignment();
+        private void ResetHeadsetAlignment(){headsetAligned=false;headsetTrackingTime=-1;}
+
+        private bool TryReadHeadsetAlignment(out Quaternion alignment)
+        {
+            alignment=Quaternion.identity;
+            var action=headsetDriver?.trackingStateInput.action;
+            return action!=null&&(action.ReadValue<int>()&(int)InputTrackingState.Rotation)!=0
+                &&TryHeadsetAlignment(View.transform.localRotation,out alignment);
+        }
+
+        public static bool TryHeadsetAlignment(Quaternion pose,out Quaternion alignment)
+        {
+            var forward=Vector3.ProjectOnPlane(pose*Vector3.forward,Vector3.up);
+            alignment=Quaternion.identity;
+            if(forward.sqrMagnitude<.01f)return false;
+            alignment=Quaternion.AngleAxis(Vector3.SignedAngle(forward,Vector3.forward,Vector3.up),Vector3.up);
+            return true;
+        }
+
+        private void ApplyHeadsetAlignment(Quaternion alignment)
+        {
+            // Only the tracked camera is offset; menus and instruments stay on the course rig.
+            headsetOrigin.localRotation=alignment;
+            headsetAligned=true;
+        }
         public void MenuCamera(){if(!UnityEngine.XR.XRSettings.enabled)View.transform.localRotation=Quaternion.Euler(10,0,0);}
 
         private Material Mat(string key,Color color,bool glow=false,bool transparent=false)
@@ -95,7 +131,9 @@ namespace TurboVerse
             View.tag="MainCamera";
             Rig=new GameObject("Arcade Rig").transform;
             Rig.SetParent(transform,false);
-            View.transform.SetParent(Rig,false);
+            headsetOrigin=new GameObject("Headset Tracking Origin").transform;
+            headsetOrigin.SetParent(Rig,false);
+            View.transform.SetParent(headsetOrigin,false);
             View.transform.localPosition=Vector3.zero;
             View.transform.localRotation=Quaternion.identity;
             if (UnityEngine.XR.XRSettings.enabled)
@@ -109,6 +147,7 @@ namespace TurboVerse
                     driver.trackingStateInput=new InputActionProperty(new InputAction("Head tracking",binding:"<XRHMD>/trackingState"));
                 }
                 driver.trackingType=TrackedPoseDriver.TrackingType.RotationAndPosition;
+                headsetDriver=driver;
             }
             View.nearClipPlane=.05f;
             View.farClipPlane=450;
@@ -366,7 +405,7 @@ namespace TurboVerse
             Car.position=new Vector3(lateral,0,8);
             foreach(var jet in jets)jet.gameObject.SetActive(false);
             Rig.position=new Vector3(0,3.25f,-1);
-            Rig.rotation=BaseOrientation;
+            Rig.rotation=Quaternion.identity;
             flame.gameObject.SetActive(boosting);
             if(theme!=null)weather.Render(theme,world,distance,Time.unscaledTime);
         }
@@ -594,9 +633,8 @@ namespace TurboVerse
                         Rig.rotation=Quaternion.Slerp(Quaternion.identity,Rig.rotation,join);
                         Car.rotation=Quaternion.Slerp(roadHeading,Car.rotation,join);
                     }
-                    if(xr&&headsetAligned)Rig.rotation=headsetOrientation*Rig.rotation;
                 }
-                else Rig.SetPositionAndRotation(warpEye,BaseOrientation);
+                else Rig.SetPositionAndRotation(warpEye,Quaternion.identity);
                 if(!xr)
                 {
                     var load=Mathf.InverseLerp(race.Entry.BoostAt,race.Entry.BoostAt+10,race.EntryDistance);
@@ -606,7 +644,7 @@ namespace TurboVerse
                 }
                 return;
             }
-            Rig.rotation=BaseOrientation;
+            Rig.rotation=Quaternion.identity;
             var space=minis.SpaceVisible&&race.Phase!=RacePhase.SpaceLaunch;
             var breaker=race.Phase==RacePhase.TunnelBreaker||race.Phase==RacePhase.TunnelBreakerTravel||race.Phase==RacePhase.Maze;
             var maze=breaker&&race.Entry!=null&&race.Entry.Maze;

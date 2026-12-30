@@ -65,6 +65,8 @@ fallback and requests 72 Hz; **High** uses Quest 3 APIs and requests 90 Hz;
 is reported separately from the request. The selected quality is saved.
 Classic defaults to top-down; Immersive defaults to chase. Reset settings
 keeps campaign progress and leaderboard scores.
+On Quest, startup and **Recenter View** align your current horizontal gaze
+with the course ahead. Menus stay aligned to the course when you look around.
 
 The supplied 29-second intro is separate from race music and effects. It
 plays on home, does not loop, and resets when returning home or starting a

@@ -5,11 +5,60 @@ using UnityEngine.UI;
 
 public sealed class ArcadeArtTests
 {
-    [Test]
-    public void HeadsetStartupAlignmentTurnsTheInitialViewForward()
+    [TestCase(180, 30, -40)]
+    [TestCase(-95, -25, 15)]
+    public void HeadsetAlignmentUsesHorizontalGazeAndPreservesPitch(float yaw,float pitch,float roll)
     {
-        var alignment=ArcadeWorld.HeadsetForward(Quaternion.Euler(0,180,0));
-        Assert.AreEqual(0,Mathf.Abs(Mathf.DeltaAngle(0,(alignment*Quaternion.Euler(0,180,0)).eulerAngles.y)),.01f);
+        var pose=Quaternion.Euler(pitch,yaw,roll);
+        Assert.IsTrue(ArcadeWorld.TryHeadsetAlignment(pose,out var alignment));
+        var forward=alignment*pose*Vector3.forward;
+        Assert.Less(Vector3.Angle(Vector3.ProjectOnPlane(forward,Vector3.up),Vector3.forward),.01f);
+        Assert.AreEqual((pose*Vector3.forward).y,forward.y,.001f);
+    }
+
+    [Test]
+    public void LookingStraightUpOrDownDoesNotSetRoadYaw()
+    {
+        Assert.IsFalse(ArcadeWorld.TryHeadsetAlignment(Quaternion.Euler(90,90,0),out _));
+        Assert.IsFalse(ArcadeWorld.TryHeadsetAlignment(Quaternion.Euler(-90,90,0),out _));
+    }
+
+    [Test]
+    public void BackwardStartupPoseKeepsMenuAndRaceFacingDownTheRoad()
+    {
+        var go=new GameObject("Quest view alignment");
+        try
+        {
+            var world=go.AddComponent<ArcadeWorld>();world.Build();
+            var hud=go.AddComponent<ArcadeHud>();hud.Build(world.View,world.Rig);
+            var menu=world.Rig.Find("Arcade HUD");
+            var view=world.View.transform;
+            view.localRotation=Quaternion.Euler(0,180,0);
+            Assert.IsTrue(ArcadeWorld.TryHeadsetAlignment(view.localRotation,out var alignment));
+            typeof(ArcadeWorld).GetMethod("ApplyHeadsetAlignment",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
+                .Invoke(world,new object[]{alignment});
+
+            void AssertRoadForward()
+            {
+                Assert.Less(Vector3.Angle(Vector3.forward,view.forward),.01f);
+                Assert.Less(Vector3.Angle(Vector3.forward,menu.position-world.Rig.position),6f);
+                Assert.Less(Vector3.Angle(Vector3.forward,menu.forward),.01f);
+            }
+
+            world.Advance(0,0,0,false);
+            AssertRoadForward();
+            var race=new RaceSimulation();race.Start(17);
+            world.SetCamera(1,false);
+            view.localRotation=Quaternion.Euler(0,180,0);
+            world.RenderRace(race);
+            AssertRoadForward();
+            view.localRotation=Quaternion.Euler(0,205,0);
+            Assert.AreEqual(25,Vector3.SignedAngle(menu.forward,view.forward,Vector3.up),.01f);
+            view.localRotation=Quaternion.Euler(0,180,0);
+            world.Advance(0,0,0,false);
+            AssertRoadForward();
+        }
+        finally { Object.DestroyImmediate(go); }
     }
 
     [Test]

@@ -16,7 +16,7 @@ namespace TurboVerse
         private UnityEngine.InputSystem.InputAction primaryAction;
         private bool waitForFireRelease;
         private ArcadeWorld world;private ArcadeHud hud;private ArcadeAudio audio;
-        private bool running,preview,tracking,immersive,allLevels,debug;private int selected=1,cameraMode;private float refreshAttempt;private int refreshAttempts;
+        private bool running,preview,immersive,allLevels,debug;private int selected=1,cameraMode;private float refreshAttempt;private int refreshAttempts;
         private readonly ArcadeMenuState menuState=new ArcadeMenuState();
         private readonly ResultFlow result=new ResultFlow();
         private bool settingsFromResult,settingsFromPause;
@@ -39,8 +39,6 @@ namespace TurboVerse
             primaryAction.Enable();
             world=gameObject.AddComponent<ArcadeWorld>();world.Build();hud=gameObject.AddComponent<ArcadeHud>();hud.Build(world.View,world.Rig);audio=gameObject.AddComponent<ArcadeAudio>();audio.Build();
             tier=QuestPerformance.Detect(SystemInfo.deviceModel,SystemInfo.graphicsDeviceName,SystemInfo.systemMemorySize);
-            tracking=XRSettings.enabled;if(!tracking)world.View.transform.localRotation=Quaternion.Euler(10,0,0);
-            if(UnityEngine.XR.XRSettings.enabled)world.AlignHeadset();
             race.Event+=OnEvent;race.Start(selected);race.Exit();world.SetLevel(selected);world.Car.gameObject.SetActive(false);hud.UpdateHud(race,false,false,false,selected,message);
             LoadSettings();
             if(EventSystem.current==null)
@@ -89,7 +87,6 @@ namespace TurboVerse
         private void Update()
         {
             if(loading){hud.Loading(true,loadingLevel,loadingProgress,loadingDetail);return;}
-            if(tracking)world.AlignHeadset();
             var dt=Mathf.Min(Time.deltaTime,.05f);
             if(XRSettings.enabled&&refreshAttempts<3&&Time.unscaledTime-refreshAttempt>1f){refreshAttempt=Time.unscaledTime;refreshAttempts++;if(QuestPerformance.RequestRefresh(menuState.Quality==QualityPreset.Ultra?120:menuState.Quality==QualityPreset.High?90:72))refreshAttempts=3;}
             var input=ReadInput();var meaningful=HasInput(input);
