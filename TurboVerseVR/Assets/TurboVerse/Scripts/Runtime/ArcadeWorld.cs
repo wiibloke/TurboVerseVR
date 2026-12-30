@@ -482,8 +482,11 @@ namespace TurboVerse
             RenderRoadHazards(race);
             weather.Render(theme,world,race.Distance,race.VisualTime);
             if (cockpit && !race.InMiniGame) Rig.position=Car.position+Vector3.up*1.3f;
-            else if(!spaceCamera)Rig.position=new Vector3(handling.CameraX,roadRig.y>=10?roadRig.y:roadRig.y>3?3.25f:2.15f,-1);
+            else if(!spaceCamera)Rig.position=RoadChasePosition();
         }
+
+        private Vector3 RoadChasePosition()=>
+            road.ChasePosition(handling.CameraX,roadRig.y>=10?roadRig.y:roadRig.y>3?3.25f:2.15f,-1);
 
         private void UpdateGate(RaceSimulation race)
         {
@@ -624,7 +627,7 @@ namespace TurboVerse
                 var join=Mathf.SmoothStep(0,1,race.EntryDistance/14);
                 if(race.OnEntryLane)
                 {
-                    var roadPosition=new Vector3(handling.CameraX,roadRig.y>=10?roadRig.y:roadRig.y>3?3.25f:2.15f,-1);
+                    var roadPosition=RoadChasePosition();
                     var roadHeading=Car.rotation;
                     road.FollowEntry(race,Car,Rig,cockpit);
                     if(!cockpit&&join<1)

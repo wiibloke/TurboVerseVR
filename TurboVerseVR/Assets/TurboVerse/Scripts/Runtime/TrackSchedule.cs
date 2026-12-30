@@ -98,10 +98,12 @@ namespace TurboVerse
             if(zone<1||zone>count)return null;
             return zone==2||(zone==3&&level%2==1)?WorldKind.SciFi:WorldKind.Real;
         }
-        public static SplitProfile Profile(float at,int level,int side,WorldKind world=WorldKind.Real)
+        public static SplitProfile Profile(float at,int level,int side,WorldKind world=WorldKind.Real)=>
+            Profile(at,level,side,world,Get(level).Splits);
+
+        internal static SplitProfile Profile(float at,int level,int side,WorldKind world,SplitZone[] splits)
         {
-            var data=Get(level);
-            foreach(var z in data.Splits)
+            foreach(var z in splits)
             {
                 if(at<z.At-Transition||at>z.At+z.Length+Transition)continue;
                 var blend=Mathf.Clamp01(Mathf.Min((at-(z.At-Transition))/Transition,(z.At+z.Length+Transition-at)/Transition));
@@ -146,8 +148,8 @@ namespace TurboVerse
                 if(TrackSchedule.Feature(level,i+1)==WorldKind.Real)lanes=4;
                 Splits[i]=new SplitZone{Id=i+1,At=TrackSchedule.SplitStarts[i],Length=TrackSchedule.Distance*(.1f+((level+i)%3)*.025f),Lanes=lanes,Wrap=level>=5};
             }
-            if(TrackSchedule.Breaker(level)||TrackSchedule.Maze(level))Entry=new BonusLane(level,Splits[0],false,TrackSchedule.Maze(level));
-            if(TrackSchedule.Space(level))Entry=new BonusLane(level,Splits[1],true);
+            if(TrackSchedule.Breaker(level)||TrackSchedule.Maze(level))Entry=new BonusLane(level,Splits,false,TrackSchedule.Maze(level));
+            if(TrackSchedule.Space(level))Entry=new BonusLane(level,Splits,true);
             Jumps=Array.Empty<Jump>();
             var occupied=new List<float>();var assigned=new Dictionary<string,float>();var requests=new List<KeyValuePair<string,int>>();
             for(var i=0;i<d.Gravel.Length;i++)requests.Add(new KeyValuePair<string,int>("gravel:"+i,d.Gravel[i]));

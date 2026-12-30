@@ -15,21 +15,59 @@ public sealed class RaceSimulationTests
         Assert.Less(race.Speed,25);
     }
 
-    [Test]
-    public void PlayerShotsKeepTheirLaunchSlopeAcrossHills()
+    [TestCase(900f)]
+    [TestCase(1300f)]
+    public void RoadShotsKeepTheirClearanceWithoutSteeringIntoBends(float at)
     {
         var race=new RaceSimulation();race.Start(11);
-        typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Distance)).SetValue(race,900f);
-        var grade=TrackSchedule.Grade(11,900);
+        typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Distance)).SetValue(race,at);
+        var enemyZ=-60f;
+        var height=TrackSchedule.Profile(at+8-enemyZ,11,1).Height;
+        race.EnemyShots[0]=new Projectile {Active=true,Branch=1,X=5,Z=enemyZ,Vz=24,Age=.1f,Height=height+.8f};
         race.Step(RaceSimulation.FixedStep,new RaceInput(0,false,false,true));
-        var shot=race.Shots[0];
-        Assert.IsTrue(shot.Active);
-        Assert.Greater(shot.Vy,0);
-        Assert.AreEqual(shot.Vz*grade,shot.Vy,.02f);
-        var height=shot.Height;
-        race.Step(RaceSimulation.FixedStep,new RaceInput());
-        Assert.Greater(race.Shots[0].Height,height);
-        Assert.AreEqual(shot.Vy,race.Shots[0].Vy);
+        var initial=race.Shots[0];
+        var initialEnemy=race.EnemyShots[0];
+        for(var i=0;i<55;i++)
+        {
+            var shot=race.Shots[0];
+            var enemy=race.EnemyShots[0];
+            Assert.IsTrue(shot.Active&&enemy.Active);
+            Assert.AreEqual(initial.X,shot.X,.0001f);
+            Assert.AreEqual(initialEnemy.X,enemy.X,.0001f);
+            var playerGround=TrackSchedule.Profile(race.Distance+8-shot.Z,11,1,race.World).Height;
+            var enemyGround=TrackSchedule.Profile(race.Distance+8-enemy.Z,11,1,race.World).Height;
+            Assert.AreEqual(.97f,shot.Height-playerGround,.001f);
+            Assert.AreEqual(.8f,enemy.Height-enemyGround,.001f);
+            race.Step(RaceSimulation.FixedStep,new RaceInput());
+        }
+        Assert.Greater(UnityEngine.Mathf.Abs(initial.Vy-race.Shots[0].Vy),.05f);
+    }
+
+    [Test]
+    public void TurboDrainsByPositiveGradeAndKeepsItsNormalDownhillRate()
+    {
+        float Burn(bool uphill,float minimum,float maximum)
+        {
+            var race=new RaceSimulation();race.Start(11);
+            var at=10f;
+            while(at<TrackSchedule.Distance-10)
+            {
+                var grade=TrackSchedule.Grade(11,at)*(uphill?1:-1);
+                if(grade>=minimum&&grade<=maximum)break;
+                at+=5;
+            }
+            Assert.Less(at,TrackSchedule.Distance-10);
+            typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Distance)).SetValue(race,at);
+            typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Turbo)).SetValue(race,3f);
+            race.Step(RaceSimulation.FixedStep,new RaceInput());
+            return 3-race.Turbo;
+        }
+        var downhill=Burn(false,.06f,1);
+        var gentle=Burn(true,.015f,.025f);
+        var steep=Burn(true,.12f,1);
+        Assert.AreEqual(RaceSimulation.FixedStep,downhill,.00001f);
+        Assert.Greater(gentle,downhill);
+        Assert.Greater(steep,gentle);
     }
 
     [Test]

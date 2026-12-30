@@ -16,6 +16,9 @@ namespace TurboVerse
         internal readonly int Nose;
         internal readonly List<Station> Path=new List<Station>();
         private readonly TrackSampler track;
+        private readonly int level;
+        private readonly SplitZone[] splits;
+        private readonly float startHeight;
 
         internal readonly struct Station
         {
@@ -28,12 +31,15 @@ namespace TurboVerse
             }
         }
 
-        internal BonusLane(int level,SplitZone zone,bool space,bool maze=false)
+        internal BonusLane(int level,SplitZone[] splits,bool space,bool maze=false)
         {
             Space=space;Maze=maze&&!space;
+            this.level=level;this.splits=splits;
             track=TrackCache.Get(level);
+            var zone=splits[space?1:0];
             Side=(int)Mathf.Sign(space?TrackSchedule.SpaceLane(level):Maze?TrackSchedule.MazeLane(level):TrackSchedule.BreakerLane(level));
             Start=space?TrackSchedule.SpaceRamp(zone)-110:zone.At+55;
+            startHeight=MainHeight(Start);
             RoadHalf=zone.Lanes*2;
             Centre=Side*(RoadHalf-Half);
             var separation=space?60:55;
@@ -50,12 +56,14 @@ namespace TurboVerse
             BendAt=last.S;
             if(space)
             {
-                // The 70% grade is reached progressively, then held through the launch lip.
+                var forward=Vector3.ProjectOnPlane(last.F,Vector3.up).normalized;
+                var approach=last.F.y/Vector3.Dot(last.F,forward);
                 for(int x=1;x<=RiseLength+Lip;x++)
                 {
-                    var slope=Gradient*Mathf.Min(1,x/RiseLength);
-                    var height=slope*Mathf.Min(x,RiseLength)*.5f+Gradient*Mathf.Max(0,x-RiseLength);
-                    Add(last.P+last.F*x+Vector3.up*height,last.F+Vector3.up*slope,last.At+x);
+                    var rise=Mathf.Min(x,RiseLength);
+                    var slope=Mathf.Lerp(approach,Gradient,rise/RiseLength);
+                    var height=(approach+slope)*rise*.5f+Gradient*Mathf.Max(0,x-RiseLength);
+                    Add(last.P+forward*x+Vector3.up*height,forward+Vector3.up*slope,last.At+x);
                 }
                 ReturnAt=TrackSchedule.SpaceRamp(zone)+SpaceBattle.RampLength+SpaceBattle.RampAfter+TunnelBreaker.PlayerZ;
             }
@@ -77,8 +85,10 @@ namespace TurboVerse
         internal Vector3 Main(float d,float lateral)
         {
             var frame=track.Frame(Start+d,Start);
-            return TrackSampler.RoadPoint(frame,lateral,0,0)-Vector3.forward*8;
+            return TrackSampler.RoadPoint(frame,lateral,0,MainHeight(Start+d)-startHeight)-Vector3.forward*8;
         }
+
+        private float MainHeight(float at)=>TrackSchedule.Profile(at,level,1,World,splits).Height;
 
         private void Add(Vector3 p,Vector3 f,float at)
         {

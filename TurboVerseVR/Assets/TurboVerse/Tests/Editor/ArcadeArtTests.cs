@@ -83,6 +83,53 @@ public sealed class ArcadeArtTests
         finally{Object.DestroyImmediate(go);}
     }
 
+    [Test]
+    public void MountainTerrainSceneryAndTunnelUseTheSameRoadStations()
+    {
+        var go=new GameObject("Mountain grades");
+        try
+        {
+            var arcade=go.AddComponent<ArcadeWorld>();arcade.Build();
+            const int level=11;
+            var zone=TrackSchedule.Get(level).Splits[0];
+            var at=zone.At+24f;
+            var race=new RaceSimulation();race.Start(level);
+            typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Distance)).SetValue(race,at);
+            arcade.SetCamera(2,false);
+            arcade.RenderRace(race);
+            var real=go.transform.Find("Real world");
+            var terrain=real.Find("Terrain").GetComponent<MeshFilter>().sharedMesh.vertices;
+            var road=go.transform.Find("Road/Authored road").GetComponent<MeshFilter>().sharedMesh.vertices;
+            for(var i=0;i<48;i++)Assert.AreEqual(road[i].y-.13f,terrain[i].y,.002f);
+            Assert.Greater(Mathf.Abs(terrain[10].y-terrain[60].y),.5f);
+
+            var sampler=TrackCache.Get(level);
+            var reference=TrackSchedule.Profile(at,level,race.Branch).Height;
+            var station=Mathf.Ceil(at/13)*13;
+            var grove=real.Find("Grove "+(int)(station/13)%30);
+            Assert.AreEqual(TrackSchedule.Profile(station,level,race.Branch).Height-reference-.13f,grove.position.y,.002f);
+
+            Vector3 Roof(float sample)
+            {
+                var frame=sampler.Frame(sample,at);
+                return TrackSampler.RoadPoint(frame,0,0,TrackSchedule.Profile(sample,level,race.Branch).Height-reference+7.775f);
+            }
+            var seam=station+6.5f;
+            var expected=Roof(seam);
+            var ends=0;
+            foreach(Transform bay in real)
+            {
+                if(bay.name!="Tunnel bay"||!bay.gameObject.activeSelf)continue;
+                var vertices=bay.GetComponent<MeshFilter>().sharedMesh.vertices;
+                if(Vector3.Distance((vertices[0]+vertices[1])*.5f,expected)<.002f)ends++;
+                if(Vector3.Distance((vertices[22]+vertices[23])*.5f,expected)<.002f)ends++;
+            }
+            Assert.AreEqual(2,ends,"Adjacent roof bays should meet at the same graded cross-section");
+            Assert.Less(arcade.Rig.position.y,Roof(at-9).y-2);
+        }
+        finally{Object.DestroyImmediate(go);}
+    }
+
     // Holds the car just inside the road edge on one side, as a player does when choosing a world gate.
     private static RaceInput HoldEdge(RaceSimulation race,float side,float junctionAt,bool brake=false)
     {
@@ -231,23 +278,25 @@ public sealed class ArcadeArtTests
             Assert.IsTrue(root.gameObject.activeInHierarchy);
             Assert.AreEqual(side,lane.Side);
             var forward=root.InverseTransformDirection(world.Car.forward);
-            Assert.AreEqual(0,root.InverseTransformPoint(world.Car.position).y,.01f);
+            var entryHeight=TrackSchedule.Profile(race.Distance,level,race.Branch,lane.World).Height-
+                TrackSchedule.Profile(lane.Start,level,race.Branch,lane.World).Height;
+            Assert.AreEqual(entryHeight,root.InverseTransformPoint(world.Car.position).y,.02f);
             for(int i=0;i<600&&race.Phase==RacePhase.EntryLane;i++)race.Step(RaceSimulation.FixedStep,input);
             world.RenderRace(race);
             Assert.IsTrue(race.OnEntryLane);
             Assert.Less(Vector3.Distance(world.Car.position+world.Car.up*1.3f,world.Rig.position),.01f);
             Assert.Less(Vector3.Angle(world.Rig.forward,world.Car.forward),.1f);
             var exit=root.InverseTransformDirection(world.Car.forward);
-            var height=root.InverseTransformPoint(world.Car.position).y;
+            var deck=root.Find("Single lane").GetComponent<MeshFilter>().sharedMesh.vertices;
+            Assert.Less(Vector3.Distance(deck[^1],root.InverseTransformPoint(world.Car.position)),.04f);
             if(lane.Space)
             {
-                Assert.AreEqual(22.05f,height,.01f);
                 Assert.AreEqual(.7f,exit.y/Vector3.ProjectOnPlane(exit,Vector3.up).magnitude,.001f);
             }
             else
             {
-                Assert.AreEqual(0,height,.01f);
-                Assert.AreEqual(side*90,Vector3.SignedAngle(forward,exit,Vector3.up),3);
+                Assert.AreEqual(side*90,Vector3.SignedAngle(Vector3.ProjectOnPlane(forward,Vector3.up),
+                    Vector3.ProjectOnPlane(exit,Vector3.up),Vector3.up),3);
                 Assert.IsTrue(root.Find("Hyperspeed").gameObject.activeInHierarchy);
             }
             world.SetCamera(0,false);

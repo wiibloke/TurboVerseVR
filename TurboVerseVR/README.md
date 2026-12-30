@@ -129,8 +129,10 @@ prebuilds the maze and warms shader variants before racing; a level-loading
 progress bar shows scenery preparation, shader compilation and completion.
 Overhead banners have rounded geometry and rims.
 Later courses can finish away from their start. Mountain and alpine courses
-include steep switchback climbs and descents; the car pitches with the road and
-player bullets retain their launch slope. Road-edge impacts bounce the car,
+include steep switchback climbs and descents. Terrain, roadside scenery and
+tunnels follow the road's elevation. The car pitches with the grade, and road
+shots follow it vertically without turning with the road. Uphill grades drain
+turbo faster; flat and downhill sections keep its normal duration. Road-edge impacts bounce the car,
 slow it and add damage instead of invisibly clamping it to the lane.
 The HUD is shown only in the main game: it hides during bonus entry, play and
 return transitions, including the mini-game instructions and notifications. The
