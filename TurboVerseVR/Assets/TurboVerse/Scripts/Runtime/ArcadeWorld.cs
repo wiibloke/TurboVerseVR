@@ -30,7 +30,7 @@ namespace TurboVerse
         private ArcadeCars.Model player;
         private ArcadeCars cars;
         private readonly CarHandling handling=new CarHandling();
-        private Transform sky,sun,moon,nightStars,previewRoot,flame,shield,traffic;
+        private Transform sky,sun,sunHalo,moon,nightStars,previewRoot,flame,shield,traffic;
         private Material skyMaterial;
         private Texture2D horizon,nebula;
         private TrackDefinition theme;
@@ -172,6 +172,9 @@ namespace TurboVerse
             nebula=SkyTexture(true);
             sky=Shape(transform,"Arcade sky",PrimitiveType.Quad,skyMaterial,new Vector3(0,45,290),new Vector3(810,510,1)).transform;
             sun=Shape(transform,"Sun",PrimitiveType.Sphere,Mat("sun",Gold,true),new Vector3(-63,43,158),Vector3.one*10).transform;
+            var halo=ArcadeArt.Material(ColorFrom("#FFD86A"),true,true);halo.SetFloat("_Fog",0);halo.color=new Color(.95f,.7f,.22f,.15f);
+            sunHalo=Shape(transform,"Sun halo",PrimitiveType.Sphere,halo,new Vector3(-42,52,180),Vector3.one*36).transform;
+            sunHalo.gameObject.SetActive(false);
             moon=Shape(transform,"Moon",PrimitiveType.Sphere,Mat("moon",ColorFrom("#DCEBFF"),true),new Vector3(-60,48,165),Vector3.one*6).transform;
             var stars=new ArcadeMesh();var random=new System.Random(18);
             for(var i=0;i<140;i++)stars.Box(White,new Vector3((float)random.NextDouble()*260-130,55+(float)random.NextDouble()*100,160),Vector3.one*(.15f+(float)random.NextDouble()*.4f));
@@ -387,6 +390,8 @@ namespace TurboVerse
             skyMaterial.SetColor("_SkyBottom",theme.Horizon);
             skyMaterial.mainTexture=sci ? nebula : horizon;
             sun.gameObject.SetActive(!sci && theme.Lighting!="night" && theme.Lighting!="overcast");
+            sun.localPosition=new Vector3(-63,43,158);sun.localScale=Vector3.one*10;
+            sunHalo.gameObject.SetActive(false);
             moon.gameObject.SetActive(!sci&&RLVisuals.Night(theme));
             nightStars.gameObject.SetActive(!sci&&RLVisuals.Night(theme));
             materials["sun"].color=theme.Light;
@@ -479,7 +484,14 @@ namespace TurboVerse
                 road.RenderEntryOnly(tunnelOnly?race:null);
                 road.ClearGate();
                 gate.Render(road,0,0,false,false,1);
-                sun.gameObject.SetActive(false);
+                sky.GetComponent<MeshRenderer>().enabled=drag;
+                sun.gameObject.SetActive(drag&&!sci);
+                sunHalo.gameObject.SetActive(drag&&!sci);
+                if(drag&&!sci)
+                {
+                    sun.localPosition=new Vector3(-42,52,180);sun.localScale=Vector3.one*24;
+                    materials["sun"].color=ColorFrom("#FFF0A0");
+                }
                 moon.gameObject.SetActive(false);
                 nightStars.gameObject.SetActive(false);
                 View.backgroundColor=drag ? theme.Horizon : minis.SpaceVisible ? ColorFrom("#030818") : minis.MazeVisible ? MazeIslandView.Sea : ColorFrom("#0B1722");
@@ -487,6 +499,7 @@ namespace TurboVerse
             }
             else
             {
+                sky.GetComponent<MeshRenderer>().enabled=false;
                 if (spaceCamera&&!race.OnEntryLane) ApplyTheme();
                 if(!sci)skyMaterial.mainTextureOffset=new Vector2(race.VisualTime*.0015f,0);
                 UpdateGate(race);

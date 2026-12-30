@@ -131,6 +131,39 @@ public sealed class DragRaceTests
         finally{Object.DestroyImmediate(go);}
     }
 
+    [TestCase(21)] [TestCase(22)]
+    public void AirfieldHasClearBlueSkyLargeSunAndDetailedParkedAircraft(int level)
+    {
+        var go=new GameObject("Detailed airfield");
+        try
+        {
+            var world=go.AddComponent<ArcadeWorld>();world.Build();
+            var race=new RaceSimulation();race.Start(level,RaceMode.ExplicitLevel);
+            world.RenderRace(race);
+            var sky=go.transform.Find("Arcade sky").GetComponent<MeshRenderer>();
+            Assert.IsTrue(sky.enabled);
+            Assert.Greater(sky.sharedMaterial.GetColor("_SkyTop").b,sky.sharedMaterial.GetColor("_SkyTop").r);
+            var sun=go.transform.Find("Sun");
+            Assert.IsTrue(sun.gameObject.activeSelf);
+            Assert.GreaterOrEqual(sun.localScale.x,24);
+            Assert.IsTrue(go.transform.Find("Sun halo").gameObject.activeSelf);
+            Assert.AreEqual("day",TrackData.Get(level).Lighting);
+            var airfield=go.transform.Find("Airfield drag strip");
+            var hangar=airfield.Find("Hangar");
+            Assert.IsNotNull(hangar.Find("Hangar detail").GetComponent<MeshFilter>().sharedMesh);
+            Assert.IsNotNull(hangar.Find("Hangar lamp"));
+            Assert.IsNotNull(hangar.Find("Airfield sign").GetComponent<TextMesh>());
+            var plane=airfield.Find("Parked plane");
+            Assert.Greater(plane.Find("Aircraft body").GetComponent<MeshFilter>().sharedMesh.vertexCount,100);
+            Assert.IsNotNull(plane.Find("Plane beacon"));
+            Assert.IsNotNull(plane.Find("Airfield sign"));
+            race.Start(1);world.RenderRace(race);
+            Assert.IsFalse(sky.enabled);
+            Assert.IsFalse(go.transform.Find("Sun halo").gameObject.activeSelf);
+        }
+        finally{Object.DestroyImmediate(go);}
+    }
+
     [Test]
     public void SpaceBattleHeadlightsPointInTheDirectionOfTravel()
     {

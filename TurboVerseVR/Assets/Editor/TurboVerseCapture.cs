@@ -194,6 +194,17 @@ namespace TurboVerse.Editor
                     Save(name);
                 }
                 world.SetCamera(0,true);hud.Cockpit=false;hud.Immersive=true;Race("chase");
+                race.Start(1);race.AccelerationAssist=Assist.Medium;
+                for(var i=0;i<1500;i++)race.Step(Dt,new RaceInput(Mathf.Clamp(-race.Lateral*.5f,-1,1),true,false,false));
+                Race("level-01-chase");
+                typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Turbo)).SetValue(race,1.5f);
+                typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.TurboPower)).SetValue(race,.7f);
+                Race("level-01-boost");
+                race.Start(21);race.AccelerationAssist=Assist.Medium;
+                for(var i=0;i<1500;i++)race.Step(Dt,new RaceInput(0,true,false,false));
+                Race("drag-chase");
+                race.Start(7);race.AccelerationAssist=Assist.Medium;
+                for(var i=0;i<1500;i++)race.Step(Dt,new RaceInput(Mathf.Clamp(-race.Lateral*.5f,-1,1),true,false,false));
                 var edge=(UnityEngine.UI.Image)typeof(ArcadeHud).GetField("vignette",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(hud);
                 edge.gameObject.SetActive(true);edge.color=new Color(0,0,0,.42f);Save("chase-vignette");edge.color=Color.clear;edge.gameObject.SetActive(false);
                 world.SetCamera(1,true);hud.Cockpit=true;Race("cockpit");

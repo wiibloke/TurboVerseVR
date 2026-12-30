@@ -27,8 +27,15 @@ namespace TurboVerse
             root = new GameObject("Airfield drag strip").transform; root.SetParent(parent, false);
             var half = RaceSimulation.DragHalfWidth;
             var length = Far - Near; var middle = (Far + Near) * .5f;
-            ArcadeArt.Shape(root, "Airfield grass", PrimitiveType.Cube, mat("airfieldgrass", ArcadeArt.ColorFrom("#5C7A45"), false), new Vector3(0, -.32f, middle), new Vector3(1400, .2f, length + 400));
-            ArcadeArt.Shape(root, "Runway", PrimitiveType.Cube, mat("runway", ArcadeArt.ColorFrom("#2C3036"), false), new Vector3(0, -.1f, middle), new Vector3(half * 2 + 8, .2f, length));
+            var grass=mat("airfieldgrass", ArcadeArt.ColorFrom("#6B8A4D"), false);
+            var runway=mat("runway", ArcadeArt.ColorFrom("#343D48"), false);
+            if(RLVisuals.Library!=null)
+            {
+                RLVisuals.Detail(grass,RLVisuals.Library.Grass,.48f);RLVisuals.Detail(runway,RLVisuals.Library.Asphalt,.55f);
+                grass.SetFloat("_DetailGray",1);grass.SetFloat("_DetailGain",1.5f);runway.SetFloat("_DetailGain",1.4f);
+            }
+            ArcadeArt.Shape(root, "Airfield grass", PrimitiveType.Cube, grass, new Vector3(0, -.32f, middle), new Vector3(1400, .2f, length + 400));
+            ArcadeArt.Shape(root, "Runway", PrimitiveType.Cube, runway, new Vector3(0, -.1f, middle), new Vector3(half * 2 + 8, .2f, length));
             ArcadeArt.Shape(root, "Taxiway", PrimitiveType.Cube, mat("taxiway", ArcadeArt.ColorFrom("#3A3F45"), false), new Vector3(-half - 30, -.15f, middle), new Vector3(14, .2f, length));
             for (var side = -1; side <= 1; side += 2)
             {
@@ -91,18 +98,20 @@ namespace TurboVerse
 
         private void BuildScenery(Func<string, Color, bool, Material> mat)
         {
-            var hangarWall = mat("hangar", ArcadeArt.ColorFrom("#8D99A6"), false);
-            var hangarRoof = mat("hangarroof", ArcadeArt.ColorFrom("#5E6B78"), false);
-            var door = mat("hangardoor", ArcadeArt.ColorFrom("#39424C"), false);
+            var hangarWall = mat("hangar", ArcadeArt.ColorFrom("#A8B7C5"), false);
+            var hangarRoof = mat("hangarroof", ArcadeArt.ColorFrom("#536C83"), false);
+            var detail=mat("airfielddetail",Color.white,false);
+            var hangar=HangarMesh();var plane=PlaneMesh();
             for (var i = 0; i < Hangars; i++)
             {
                 var side = i % 2 == 0 ? -1 : 1;
                 var t = new GameObject("Hangar").transform; t.SetParent(root, false);
-                ArcadeArt.Shape(t, "Hangar body", PrimitiveType.Cube, hangarWall, new Vector3(0, 6, 0), new Vector3(26, 12, 34));
-                var roof = ArcadeArt.Shape(t, "Hangar roof", PrimitiveType.Cylinder, hangarRoof, new Vector3(0, 12, 0), new Vector3(26, 17, 6)).transform;
-                roof.localRotation = Quaternion.Euler(90, 0, 0);
-                ArcadeArt.Shape(t, "Hangar door", PrimitiveType.Cube, door, new Vector3(-side * 13.05f, 5, 0), new Vector3(.2f, 9, 24));
+                ArcadeMesh.Attach(t,"Hangar detail",hangar,detail);
+                for(var light=-1;light<=1;light+=2)
+                    ArcadeArt.Shape(t,"Hangar lamp",PrimitiveType.Cube,mat("hangarlight",ArcadeArt.ColorFrom("#FFF0A8"),true),new Vector3(13.5f,10,light*10),new Vector3(.3f,.3f,1.4f));
+                Sign(t,"HANGAR "+(i+1),new Vector3(13.65f,10.8f,0),Quaternion.Euler(0,-90,0),.13f,40);
                 t.localPosition = new Vector3(side * 52, 0, 0);
+                t.localRotation=Quaternion.Euler(0,side<0?0:180,0);
                 scenery.Add(t); sceneryAt.Add(i * SceneryLoop / Hangars);
             }
             var tower = new GameObject("Control tower").transform; tower.SetParent(root, false);
@@ -112,21 +121,83 @@ namespace TurboVerse
             ArcadeArt.Shape(tower, "Tower beacon", PrimitiveType.Sphere, mat("beacon", ArcadeArt.ColorFrom("#FF4B3A"), true), new Vector3(0, 27.6f, 0), Vector3.one * 1.1f);
             tower.localPosition = new Vector3(70, 0, 0);
             scenery.Add(tower); sceneryAt.Add(SceneryLoop * .5f + 40);
-            var body = mat("planebody", ArcadeArt.ColorFrom("#E9EEF2"), false);
-            var trim = mat("planetrim", ArcadeArt.ColorFrom("#2F6FD0"), false);
             for (var i = 0; i < Planes; i++)
             {
                 var t = new GameObject("Parked plane").transform; t.SetParent(root, false);
-                var fuselage = ArcadeArt.Shape(t, "Fuselage", PrimitiveType.Cylinder, body, new Vector3(0, 2.4f, 0), new Vector3(2.6f, 9, 2.6f)).transform;
-                fuselage.localRotation = Quaternion.Euler(90, 0, 0);
-                ArcadeArt.Shape(t, "Wing", PrimitiveType.Cube, body, new Vector3(0, 2.2f, .5f), new Vector3(22, .35f, 3.2f));
-                ArcadeArt.Shape(t, "Tailplane", PrimitiveType.Cube, body, new Vector3(0, 2.8f, -7.6f), new Vector3(8, .25f, 1.6f));
-                ArcadeArt.Shape(t, "Fin", PrimitiveType.Cube, trim, new Vector3(0, 4.9f, -7.8f), new Vector3(.3f, 4.2f, 2.2f));
-                ArcadeArt.Shape(t, "Stripe", PrimitiveType.Cube, trim, new Vector3(0, 2.4f, 0), new Vector3(2.66f, .4f, 16));
+                ArcadeMesh.Attach(t,"Aircraft body",plane,detail);
+                ArcadeArt.Shape(t,"Plane beacon",PrimitiveType.Sphere,mat("planebeacon",ArcadeArt.ColorFrom("#FF4A3A"),true),new Vector3(0,4.6f,-1),Vector3.one*.25f);
+                Sign(t,"TV-"+(i+1),new Vector3(1.6f,3.1f,-1),Quaternion.Euler(0,90,0),.1f,28);
                 t.localPosition = new Vector3(-RaceSimulation.DragHalfWidth - 30, 0, 0);
                 t.localRotation = Quaternion.Euler(0, i % 2 == 0 ? 90 : -90, 0);
                 scenery.Add(t); sceneryAt.Add(SceneryLoop * (i + .3f) / Planes);
             }
+        }
+
+        private static void Sign(Transform parent,string value,Vector3 position,Quaternion rotation,float size,int fontSize)
+        {
+            var sign=new GameObject("Airfield sign",typeof(TextMesh));sign.transform.SetParent(parent,false);
+            sign.transform.localPosition=position;sign.transform.localRotation=rotation;
+            var text=sign.GetComponent<TextMesh>();text.text=value;text.font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.fontSize=fontSize;text.characterSize=size;text.anchor=TextAnchor.MiddleCenter;text.alignment=TextAlignment.Center;text.color=ArcadeArt.White;
+        }
+
+        private static Mesh HangarMesh()
+        {
+            var mesh=new ArcadeMesh();
+            var wall=ArcadeArt.ColorFrom("#A9B9C8");var roof=ArcadeArt.ColorFrom("#4D6A83");var rib=ArcadeArt.ColorFrom("#D3DEE7");
+            var dark=ArcadeArt.ColorFrom("#233545");var rail=ArcadeArt.ColorFrom("#617A90");var concrete=ArcadeArt.ColorFrom("#667683");
+            mesh.Box(concrete,new Vector3(0,.2f,0),new Vector3(28,.4f,36));
+            mesh.Box(wall,new Vector3(0,5.8f,0),new Vector3(26,11.6f,34));
+            mesh.Panel(new Vector3(14,11.5f,-18),new Vector3(14,11.5f,18),new Vector3(0,16,18),new Vector3(0,16,-18),roof);
+            mesh.Panel(new Vector3(-14,11.5f,18),new Vector3(-14,11.5f,-18),new Vector3(0,16,-18),new Vector3(0,16,18),roof);
+            mesh.Panel(new Vector3(13,11.5f,17),new Vector3(-13,11.5f,17),new Vector3(0,15.6f,17),new Vector3(0,15.6f,17),wall);
+            mesh.Panel(new Vector3(-13,11.5f,-17),new Vector3(13,11.5f,-17),new Vector3(0,15.6f,-17),new Vector3(0,15.6f,-17),wall);
+            mesh.Box(rib,new Vector3(0,16,0),new Vector3(.4f,.3f,36));
+            for(var z=-15;z<=15;z+=5)
+            {
+                mesh.Box(rib,new Vector3(13.2f,6,z),new Vector3(.25f,11.2f,.25f));
+                mesh.Box(rib,new Vector3(-13.2f,6,z),new Vector3(.25f,11.2f,.25f));
+            }
+            mesh.Box(dark,new Vector3(13.2f,4.8f,0),new Vector3(.3f,9.2f,23));
+            for(var z=-11;z<=11;z+=2)
+                mesh.Box(rail,new Vector3(13.45f,4.8f,z),new Vector3(.15f,8.7f,.16f));
+            for(var y=1;y<=8;y++)
+                mesh.Box(rail,new Vector3(13.5f,y,0),new Vector3(.15f,.13f,22));
+            for(var z=-12;z<=12;z+=24)
+                mesh.Box(rib,new Vector3(13.6f,5,z),new Vector3(.45f,10,.45f));
+            mesh.Box(rib,new Vector3(13.6f,9.8f,0),new Vector3(.45f,.4f,24));
+            return mesh.Bake("Detailed airfield hangar");
+        }
+
+        private static Mesh PlaneMesh()
+        {
+            var mesh=new ArcadeMesh();
+            var body=ArcadeArt.ColorFrom("#EDF3F7");var trim=ArcadeArt.ColorFrom("#2264B8");var dark=ArcadeArt.ColorFrom("#1A2A3A");
+            var glass=ArcadeArt.ColorFrom("#234E74");var metal=ArcadeArt.ColorFrom("#8497A7");
+            mesh.Loft(body,(-10,.35f,2.3f,3),(-7,.8f,1.9f,3.6f),(-3,1.4f,1.2f,4.2f),(0,1.6f,1.1f,4.4f),(4,1.4f,1.3f,4.1f),(7,.9f,1.8f,3.8f),(9,.3f,2.3f,3.1f),(10,.05f,2.5f,2.8f));
+            mesh.Loft(glass,(3,.8f,3.6f,4.1f),(4.5f,.65f,3.65f,4.2f),(6,.35f,3.5f,3.85f));
+            mesh.Loft(trim,(-9,.42f,2.3f,2.75f),(-7,.85f,1.9f,2.45f),(-3,1.45f,1.2f,1.8f),(0,1.65f,1.1f,1.7f),(4,1.45f,1.3f,1.9f),(7,.95f,1.8f,2.25f));
+            foreach(var side in new[]{-1,1})
+            {
+                var s=side;
+                mesh.Panel(new Vector3(s,2.3f,2),new Vector3(s*12,2.3f,-2),new Vector3(s*12,2.3f,-3.8f),new Vector3(s,2.3f,-2.5f),body);
+                mesh.Panel(new Vector3(s,2.1f,-2.5f),new Vector3(s*12,2.1f,-3.8f),new Vector3(s*12,2.1f,-2),new Vector3(s,2.1f,2),body);
+                mesh.Panel(new Vector3(s*10,2.32f,-1.6f),new Vector3(s*12,2.32f,-2),new Vector3(s*12,2.32f,-3.8f),new Vector3(s*10,2.32f,-3.4f),trim);
+                mesh.Panel(new Vector3(s,3,-7),new Vector3(s*4.2f,3,-8.6f),new Vector3(s*4.2f,3,-10),new Vector3(s,3,-9.5f),body);
+                mesh.LoftAt(s*5,body,(-1.5f,.55f,1.3f,2.5f),(0,.7f,1.1f,2.6f),(2,.65f,1.2f,2.6f),(2.6f,.45f,1.4f,2.4f));
+                mesh.Box(dark,new Vector3(s*5,1.9f,2.65f),new Vector3(.9f,.9f,.2f));
+                mesh.Box(metal,new Vector3(s*5,1.9f,2.8f),new Vector3(.12f,.8f,.08f));
+                mesh.Box(metal,new Vector3(s*5,1.9f,2.8f),new Vector3(.8f,.12f,.08f));
+                mesh.Box(metal,new Vector3(s*3,.8f,1),new Vector3(.18f,1.5f,.18f));
+                mesh.Disc(dark,new Vector3(s*3,.5f,1),.5f,.35f);
+                for(var z=-3;z<=2;z+=1)
+                    mesh.Box(glass,new Vector3(s*1.55f,3.2f,z),new Vector3(.08f,.24f,.3f));
+            }
+            mesh.Panel(new Vector3(-.12f,3.3f,-9),new Vector3(-.12f,6.4f,-8.8f),new Vector3(-.12f,6.4f,-7.6f),new Vector3(-.12f,3.4f,-6.5f),trim);
+            mesh.Panel(new Vector3(.12f,3.4f,-6.5f),new Vector3(.12f,6.4f,-7.6f),new Vector3(.12f,6.4f,-8.8f),new Vector3(.12f,3.3f,-9),trim);
+            mesh.Box(metal,new Vector3(0,.75f,6),new Vector3(.18f,1.4f,.18f));
+            mesh.Disc(dark,new Vector3(0,.45f,6),.4f,.25f);
+            return mesh.Bake("Detailed parked aircraft");
         }
 
         public static float UnityZ(float at, float distance) => MiniGameViews.CarZ + at - distance;

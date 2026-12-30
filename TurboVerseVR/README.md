@@ -116,13 +116,15 @@ leaderboard screenshots to `Builds/Results`.
 Select **Race** on any level. With **Immersive VR** selected on the
 home screen, Y/left controller, gamepad X or C (desktop) switches between chase and cockpit during a
 race. In Classic Arcade it selects the lower exterior view instead.
-The race HUD has four corner dials: POS (top left), speed (top right), hull
-(bottom left) and fire power (bottom right). LEVEL, TIME and score stay at the
-top centre; the segmented BOOST bar and small track map sit at the bottom centre.
+The race HUD has the glowing score, LEVEL and TIME (top left), speed and gear progress (top right), damage
+(bottom left) and fire power (bottom right). The score and speed panels have matching heights; the segmented BOOST bar sits in the speed panel and drains with remaining turbo. Track position is not displayed.
 The corner layout stays clear of the road in both chase and cockpit views; the cockpit adds only the round racing wheel and the
 old dash shell has been removed. In VR the menus are centred at eye level and
-fill the view. The race HUD follows head movement, with the lower dials raised
-and the four corners spread around the centre of the player's view. The comfort vignette is head-locked and darkens only the edges.
+fill the view. The race HUD stays fixed to the course rather than following head movement, with dark neon-edged panels spread to the outer edges and the lower readouts below the car. The comfort vignette is head-locked and darkens only the edges.
+The HUD is raised with the score at the top left.
+Both drag races use a clear blue airfield sky and a large sun. Hangars have
+pitched roofs, ribbed walls, segmented doors and signs; parked aircraft have
+shaped fuselages, swept wings, engines, cockpit glazing and landing gear.
 The VR menus share a fixed, centred view slightly farther away from the headset;
 they do not follow head movement. The settings Back button is centred below the
 options and is also reachable with up/down navigation.
@@ -147,7 +149,7 @@ pause menu remains available.
 Road jumps and their warnings have been removed. Pickups stay on the road and
 turbo builds smoothly instead of producing a sudden lurch.
 `-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureHeadset` renders a
-simulated Quest eye to `Builds/Headset`.
+simulated Quest eye to `Builds/Headset`, including `level-01-chase.png`.
 `-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureHud` writes chase,
 cockpit, NEON, KPH and settings views to `Builds/Hud`. At the first NEON gantry,
 move to the far left under the downward chevrons to take the orbital route.

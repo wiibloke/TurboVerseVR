@@ -28,6 +28,7 @@ namespace TurboVerse
         public Assist AccelerationAssist=Assist.Low,SteeringAssist=Assist.Off; public bool Paused=>State==RaceState.Paused; public bool IsDemo=>Mode==RaceMode.AttractDemo||Mode==RaceMode.LevelPreviewDemo;
         public static float SteeringHelp(Assist assist)=>assist==Assist.High?.2f:assist==Assist.Medium?.1f:assist==Assist.Low?.05f:0;
         public int Seed {get;private set;} public int LevelsPlayed {get;private set;}=1; public int Unlocked {get;private set;}=1; public float Shield {get;private set;}
+        public const float TurboDuration=3;
         public float Turbo {get;private set;} public float TurboPower {get;private set;} public bool TurboActive=>Turbo>0; public float JumpHeight=>0;
         public float CornerLoad {get;private set;} public float CornerDrag {get;private set;}
         public float SpeedFraction=>Mathf.Clamp01(Mathf.Min(Speed,25)*Drive/(25f*TrackSchedule.Gears[TrackSchedule.Gears.Length-1]));
@@ -320,7 +321,7 @@ namespace TurboVerse
             else if(p.Kind=="fire"){FireEncountered++;FireCollected++;AddFire();AddPickup(50);}
             else if(p.Kind=="health"){Repair(50);AddPickup(50);}
             else if(p.Kind=="shield"){Shield=5;AddPickup(50);}
-            else if(p.Kind=="turbo"){Turbo=3;AddPickup(50);}
+            else if(p.Kind=="turbo"){Turbo=TurboDuration;AddPickup(50);}
             else if(p.Kind=="ammo"){FireEncountered++;FireCollected++;AddFire();AddPickup(50);}
             Event?.Invoke(GameEvent.Pickup);
         }

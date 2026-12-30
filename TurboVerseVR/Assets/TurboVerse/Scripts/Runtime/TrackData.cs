@@ -149,8 +149,8 @@ namespace TurboVerse
             Set(18,"COASTAL HORIZON","coast","clear","day","mixed","COAST / BEACH HOUSES / CLEAR","COASTAL ORBIT / FLOATING ISLANDS",.3f);
             Set(19,"COASTAL WIND","coast","wind","day","mixed","COAST / PALMS / WIND","COASTAL ORBIT / ION WIND",.65f);
             Set(20,"MIDNIGHT COAST","coast","clear","night","mixed","NIGHT COAST / STARS & SEA","MIDNIGHT ORBIT / FLOATING ISLANDS",.3f);
-            Set(21,"DAY AIRFIELD","airfield","clear","day","tarmac","AIRFIELD / DRAG RACE x6","ORBITAL RUNWAY / DRAG RACE x6");
-            Set(22,"NIGHT AIRFIELD","airfield","clear","night","tarmac","NIGHT AIRFIELD / DRAG RACE x8","NIGHT RUNWAY / DRAG RACE x8");
+            Set(21,"DAY AIRFIELD","airfield","clear","day","tarmac","AIRFIELD / DRAG RACE x10","ORBITAL RUNWAY / DRAG RACE x10");
+            Set(22,"SUNLIT AIRFIELD","airfield","clear","day","tarmac","SUNLIT AIRFIELD / DRAG RACE x14","ORBITAL RUNWAY / DRAG RACE x14");
             Get(18).Coastal=Get(19).Coastal=Get(20).Coastal=true;
             for(var i=3;i<=6;i++){Get(i).River=false;Get(i).Beach=false;}
             Override(1,"sky=294b68 horizon=91b6ce ground=8fa8ba hill=356b72 tree=79cde7");
@@ -173,8 +173,8 @@ namespace TurboVerse
             Override(18,"sky=2c83a6 horizon=86dded ground=b89f6b hill=667f72 tree=23865b water=20a9d4 sand=f0d295");
             Override(19,"sky=3d78a3 horizon=a8dbe2 ground=ae9662 hill=61756d tree=218263 water=2589b9 sand=e9c78b");
             Override(20,"sky=071630 horizon=24456f ground=4c595b hill=2a455a tree=206c65 water=194f86 sand=8e8a75");
-            Override(21,"sky=3f94c8 horizon=cfeaf2 ground=6f8a5a hill=7d8c78 tree=4c7a52");
-            Override(22,"sky=061026 horizon=1f3a63 ground=27343a hill=33424c tree=24464a");
+            Override(21,"sky=1687e8 horizon=a9e6ff ground=6f8a5a hill=7d8c78 tree=4c7a52");
+            Override(22,"sky=238fe9 horizon=b9ecff ground=6f8a5a hill=7d8c78 tree=4c7a52");
             Get(21).River=Get(21).Beach=Get(22).River=Get(22).Beach=false;
         }
         public static string WeatherAt(int level,float distance)
