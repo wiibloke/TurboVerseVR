@@ -28,7 +28,7 @@ public sealed class RaceSimulationTests
         for(var level=1;level<=20;level++)
         {
             var race=new RaceSimulation();race.Start(level,RaceMode.LevelPreviewDemo);
-            for(var i=0;i<360*60&&!race.Finished;i++)
+            for(var i=0;i<180*60&&!race.Finished;i++)
             {
                 race.Step(RaceSimulation.FixedStep,new RaceInput(0,true,false,false));
                 if(race.Phase==RacePhase.Road)Assert.AreEqual(0,race.JumpHeight,"level "+level);
@@ -63,11 +63,11 @@ public sealed class RaceSimulationTests
     {
         var race=new RaceSimulation();race.Start(1);
         var data=TrackSchedule.Get(1);
-        Assert.IsTrue(data.Obstacles.Exists(o=>o.Id==1&&o.Kind==1&&o.At==1053f&&o.Side==1));
-        Assert.IsTrue(data.Obstacles.Exists(o=>o.Id==2&&o.Kind==2&&o.At==2223f&&o.Side==-1));
-        for(var i=0;i<10000&&race.Distance<1058;i++)
+        Assert.IsTrue(data.Obstacles.Exists(o=>o.Id==1&&o.Kind==1&&o.At==526.5f&&o.Side==1));
+        Assert.IsTrue(data.Obstacles.Exists(o=>o.Id==2&&o.Kind==2&&o.At==1111.5f&&o.Side==-1));
+        for(var i=0;i<10000&&race.Distance<531;i++)
         {
-            race.Step(RaceSimulation.FixedStep,new RaceInput(race.Distance>700?1:0,false,false,false));
+            race.Step(RaceSimulation.FixedStep,new RaceInput(race.Distance>350?1:0,false,false,false));
             for(var e=0;e<race.Enemies.Length;e++)race.Enemies[e].Active=false;
             for(var e=0;e<race.EnemyShots.Length;e++)race.EnemyShots[e].Active=false;
         }

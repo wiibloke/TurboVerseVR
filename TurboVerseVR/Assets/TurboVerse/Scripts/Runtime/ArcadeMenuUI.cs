@@ -335,7 +335,7 @@ namespace TurboVerse
                 bonusTitle.text=time.Heading;bonusTitle.color=time.Penalty?ColorFrom("#FF6575"):Cyan;
                 bonusRemaining.text=(display.Remaining>0?"+":display.Remaining<0?"-":"")+Mathf.Abs(display.Remaining)+"s";
                 bonusPoints.text=RaceResult.Signed(display.Points);
-                bonusDetail.text="TARGET 6:00 • FINISH "+RaceResult.Clock(race.FinishTime)+(display.Complete&&time.Seconds!=0?" • "+Mathf.Abs(time.Seconds)+"s "+(time.Bonus?"FASTER":"SLOWER"):"");
+                bonusDetail.text="TARGET "+RaceResult.Clock(RaceResult.Target)+" • FINISH "+RaceResult.Clock(race.FinishTime)+(display.Complete&&time.Seconds!=0?" • "+Mathf.Abs(time.Seconds)+"s "+(time.Bonus?"FASTER":"SLOWER"):"");
             }
             primary.transform.Find("Primary result action label").GetComponent<Text>().text=over?"RETRY LEVEL":final?"RESTART CAMPAIGN":"NEXT LEVEL";
             for(var i=0;i<3;i++)Mark(resultActions[i],i==flow.Selection);

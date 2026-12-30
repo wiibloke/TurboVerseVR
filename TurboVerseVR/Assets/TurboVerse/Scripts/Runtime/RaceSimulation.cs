@@ -17,7 +17,7 @@ namespace TurboVerse
     }
     public sealed class RaceSimulation
     {
-        public const int LevelCount=20; public const float PickupWindow=2.3f,RaceDuration=360f,RoadWidth=16f,FixedStep=1f/60f;
+        public const int LevelCount=20; public const float PickupWindow=2.3f,RaceDuration=180f,RoadWidth=16f,FixedStep=1f/60f;
         public int Level {get;private set;}=1; public float Distance {get;private set;} public float Elapsed {get;private set;} public float RealElapsed {get;private set;}
         public float Speed {get;private set;}=25; public float Lateral {get;private set;} public int Score {get;private set;} public int Damage {get;private set;}
         public int FireMultiplier {get;private set;}=1; public bool FireLocked {get;private set;} public int SpeedGear {get;private set;} public int SpeedMultiplier=>TrackSchedule.Gears[SpeedGear];

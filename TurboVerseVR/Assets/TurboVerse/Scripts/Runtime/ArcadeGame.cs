@@ -87,14 +87,14 @@ namespace TurboVerse
             if(input.Recenter)Recenter();
             if(menuState.Tick(dt,screen==Screen.Home,running,meaningful))StartDemo(true);
             if(running&&race.IsDemo&&meaningful&&Time.unscaledTime>demoGuard){ExitDemo();return;}
-            if(menu&&running&&!settingsFromPause){if(race.Paused)race.Resume();else {race.Pause();pauseSelection=0;}audio.Pause(race.Paused);return;}
+            if(menu&&running&&!settingsFromPause){if(race.Paused)ResumePause();else PauseRace();return;}
             if(running&&race.Paused&&!settingsFromPause)
             {
                 var actions=race.Phase==RacePhase.TunnelBreaker||race.Phase==RacePhase.Maze||race.SpaceGame.Active?4:3;
                 if(level!=0||vertical!=0)pauseSelection=menuState.Move(pauseSelection,level!=0?level:vertical,actions);
                 if(select){waitForFireRelease=input.Fire;if(pauseSelection==0)ResumePause();else if(pauseSelection==1)ExitRace();else if(pauseSelection==2)OpenPauseSettings();else ExitMini();return;}
             }
-            if(back&&running&&!settingsFromPause){if(race.Paused) {ExitRace();return;}race.Pause();return;}
+            if(back&&running&&!settingsFromPause){if(race.Paused) {ExitRace();return;}PauseRace();return;}
             if(camera&&running&&!settingsFromPause){cameraMode=(cameraMode+1)%3;world.SetCamera(cameraMode,immersive);if(!race.IsDemo){menuState.SaveCamera(cameraMode);PlayerPrefs.SetInt("turbo.camera",cameraMode);PlayerPrefs.Save();}}
             if(!running||settingsFromPause)
             {
@@ -279,6 +279,7 @@ namespace TurboVerse
             world.SetCamera(cameraMode,immersive);QuestPerformance.Apply(menuState.Quality,tier);
         }
         private void OnEvent(GameEvent e){var text=EventMessage(race,e);if(text!=null){message=text;messageUntil=Time.time+(e==GameEvent.BreakerEnd||e==GameEvent.SpaceCollision||e==GameEvent.SpaceMiss?3f:1.5f);}if(e==GameEvent.Crash&&race.Damage>=100){audio.Explosion();hud.Explosion();}audio.Event(e,race.LastEnemyWeapon,race.LastPickup);hud.Notify(race,e);Haptic(e);}
+        private void PauseRace(){race.Pause();pauseSelection=0;audio.Pause(true);}
         private void ResumePause(){race.Resume();audio.Pause(false);}
         private void ExitMini(){race.ExitMini();ResumePause();}
         private float lastHaptic;

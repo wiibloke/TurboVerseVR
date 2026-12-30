@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 public sealed class ResultTests
 {
-    [TestCase(330,30,300)] [TestCase(390,-30,-300)] [TestCase(360,0,0)] [TestCase(359.5f,1,10)] [TestCase(360.5f,0,0)] [TestCase(361,-1,-10)]
+    [TestCase(150,30,300)] [TestCase(210,-30,-300)] [TestCase(180,0,0)] [TestCase(179.5f,1,10)] [TestCase(180.5f,0,0)] [TestCase(181,-1,-10)]
     public void TimeBonusRoundsAndAnimatesToItsFinalValue(float actual,int seconds,int points)
     {
         var bonus=new RaceResult(actual);
@@ -20,7 +20,7 @@ public sealed class ResultTests
     [Test]
     public void ResultScoresBankImmediatelyAndRetryKeepsOnlyTheBankedRun()
     {
-        var race=new RaceSimulation();race.Start(1,RaceMode.Campaign,1);race.AddPickup(100);race.CompleteLevel(330);
+        var race=new RaceSimulation();race.Start(1,RaceMode.Campaign,1);race.AddPickup(100);race.CompleteLevel(150);
         Assert.AreEqual(400,race.Score);Assert.AreEqual(100,race.DisplayedScore);
         race.AdvanceTimeBonus(2);Assert.AreEqual(400,race.DisplayedScore);
         race.Next();Assert.AreEqual(2,race.Level);Assert.AreEqual(400,race.BankedScore);Assert.AreEqual(400,race.Score);
@@ -34,7 +34,7 @@ public sealed class ResultTests
     [Test]
     public void FinalPromptWaitsAndGameOverPromptIsImmediateUnlessDenied()
     {
-        var race=new RaceSimulation();race.Start(20);race.AddPickup(100);race.CompleteLevel(330);
+        var race=new RaceSimulation();race.Start(20);race.AddPickup(100);race.CompleteLevel(150);
         var board=new Leaderboard();var flow=new ResultFlow();
         flow.Tick(4.4f,race,board);Assert.IsFalse(flow.Prompt);
         flow.Tick(.2f,race,board);Assert.IsTrue(flow.Prompt);
@@ -54,7 +54,7 @@ public sealed class ResultTests
         try
         {
             var hud=go.AddComponent<ArcadeHud>();hud.Build(Camera.main??new GameObject("Camera",typeof(Camera)).GetComponent<Camera>(),go.transform);
-            var race=new RaceSimulation();race.Start(1);race.AddPickup(1976);race.CompleteLevel(330);
+            var race=new RaceSimulation();race.Start(1);race.AddPickup(1976);race.CompleteLevel(150);
             var flow=new ResultFlow();var board=new Leaderboard();
             hud.Result(race,flow,board,new[]{'A','A','A'},0,false);
             var root=go.transform.Find("Arcade HUD/Front menu/Result");
@@ -64,7 +64,7 @@ public sealed class ResultTests
             Assert.AreEqual("LEVEL SCORE: 001976 • TOTAL: 001976",root.Find("Result dock/Result left/Result score").GetComponent<Text>().text);
             race.AdvanceTimeBonus(2);hud.Result(race,flow,board,new[]{'A','A','A'},0,false);
             Assert.AreEqual("LEVEL SCORE: 002276 • TOTAL: 002276",root.Find("Result dock/Result left/Result score").GetComponent<Text>().text);
-            race.Start(20);race.CompleteLevel(360);hud.Result(race,flow,board,new[]{'A','A','A'},0,false);
+            race.Start(20);race.CompleteLevel(180);hud.Result(race,flow,board,new[]{'A','A','A'},0,false);
             Assert.IsFalse(root.Find("Result dock/Result right").gameObject.activeSelf);
             Assert.AreEqual("CAMPAIGN COMPLETE",root.Find("Result dock/Result left/Result title").GetComponent<Text>().text);
             race.Start(1);race.ApplyDamage(100);

@@ -10,6 +10,7 @@ namespace TurboVerse
         public float MusicVolume=.45f,EffectsVolume=.7f,IntroVolume=.45f;
         public bool IntroPlaying=>level==0&&music!=null&&music.isPlaying;
         public bool IntroMuted=>muted&&IntroVolume>0;
+        public bool Paused=>paused;
         public float IntroLength=>clips.TryGetValue("Turbo Accelerator",out var clip)?clip.length:0;
         public string CurrentTrack=>music!=null&&music.clip!=null?music.clip.name:string.Empty;
         public string LastError {get;private set;}=string.Empty;
@@ -35,7 +36,7 @@ namespace TurboVerse
         public void EnableIntro(){if(IntroVolume<=0)IntroVolume=.45f;PlayIntro();ApplyVolumes();}
         public void MuteIntro(){if(level==0&&IntroVolume>0){muted=true;music.volume=0;}}
         public void Pause(bool value){paused=value;if(value)music.Pause();else if(music.clip!=null)music.UnPause();}
-        public void ApplyVolumes(){music.volume=level==0?IntroVolume:MusicVolume;effects.volume=EffectsVolume;}
+        public void ApplyVolumes(){music.volume=level==0?(muted?0:IntroVolume):MusicVolume;effects.volume=EffectsVolume;}
         public void Stop(){music.Stop();}
         public void Environment(bool tunnel,bool space){echo.enabled=tunnel;reverb.enabled=space;}
         public void Complete(bool final)=>Melody(final);
@@ -56,7 +57,7 @@ namespace TurboVerse
                 }
                 clip.SetData(data,0);clips.Add(key,clip);
             }
-            effects.PlayOneShot(clip,EffectsVolume);
+            effects.PlayOneShot(clip);
         }
         private void Noise()
         {
@@ -72,7 +73,7 @@ namespace TurboVerse
                 }
                 clip.SetData(data,0);clips.Add(key,clip);
             }
-            effects.PlayOneShot(clip,EffectsVolume);
+            effects.PlayOneShot(clip);
         }
         public void Event(GameEvent e,int weapon=0,string pickup=null)
         {
@@ -86,7 +87,7 @@ namespace TurboVerse
         }
         private void Tone(float frequency)
         {
-            var key="tone"+frequency;if(!clips.TryGetValue(key,out var clip)){var samples=2048;clip=AudioClip.Create(key,samples,1,32000,false);var data=new float[samples];for(var i=0;i<samples;i++){var t=i/32000f;data[i]=Mathf.Sin(t*frequency*Mathf.PI*2)*Mathf.Exp(-t*45)*.25f;}clip.SetData(data,0);clips.Add(key,clip);}effects.PlayOneShot(clip,EffectsVolume);
+            var key="tone"+frequency;if(!clips.TryGetValue(key,out var clip)){var samples=2048;clip=AudioClip.Create(key,samples,1,32000,false);var data=new float[samples];for(var i=0;i<samples;i++){var t=i/32000f;data[i]=Mathf.Sin(t*frequency*Mathf.PI*2)*Mathf.Exp(-t*45)*.25f;}clip.SetData(data,0);clips.Add(key,clip);}effects.PlayOneShot(clip);
         }
     }
 }

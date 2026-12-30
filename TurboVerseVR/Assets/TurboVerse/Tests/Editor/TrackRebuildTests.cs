@@ -14,9 +14,9 @@ public sealed class TrackRebuildTests
     public void JunctionsMatchGeneratedPositions(int level,int count)
     {
         var junctions=TrackSchedule.Get(level).Junctions;
-        Assert.AreEqual(2600,junctions[0].At);Assert.AreEqual(count,junctions.Count);
+        Assert.AreEqual(1300,junctions[0].At);Assert.AreEqual(count,junctions.Count);
         for(var i=1;i<junctions.Count;i++)Assert.Greater(junctions[i].At-junctions[i-1].At,119);
-        Assert.Less(junctions[junctions.Count-1].At,TrackSchedule.Distance-80);
+        Assert.Less(junctions[junctions.Count-1].At,TrackSchedule.Distance-60);
     }
     [Test]
     public void AllRoutesHaveAClosedSeamAndAuthoredOffset()
@@ -26,14 +26,14 @@ public sealed class TrackRebuildTests
     [Test]
     public void PatchesUseAuthoredAssignmentOrder()
     {
-        var p=TrackSchedule.Get(6).Patches;Assert.AreEqual(60.98076923f,p[0].Time,.0001f);
+        var p=TrackSchedule.Get(6).Patches;Assert.AreEqual(24.98076923f,p[0].Time,.0001f);
         CollectionAssert.AreEqual(new[]{"gravel","gravel","gravel","snow","snow","snow"},p.ConvertAll(x=>x.Kind).ToArray());
         foreach(var patch in p)Assert.Less(patch.At+patch.Length,TrackSchedule.Distance);
     }
     [Test]
     public void MiniMarkersAreFixed()
     {
-        Assert.AreEqual(3407.625f,TrackSchedule.SpaceRamp(4));Assert.AreEqual(3246.75f,TrackSchedule.SpaceRamp(8));Assert.AreEqual(3327.1875f,TrackSchedule.SpaceRamp(12));
+        Assert.AreEqual(1703.8125f,TrackSchedule.SpaceRamp(4));Assert.AreEqual(1623.375f,TrackSchedule.SpaceRamp(8));Assert.AreEqual(1663.59375f,TrackSchedule.SpaceRamp(12));
         Assert.AreEqual(-5,TrackSchedule.BreakerLane(2));Assert.AreEqual(5,TrackSchedule.BreakerLane(6));Assert.AreEqual(5,TrackSchedule.MazeLane(3));Assert.AreEqual(-5,TrackSchedule.MazeLane(7));Assert.AreEqual(4,TrackSchedule.Get(15).Splits[0].Lanes);
     }
     [Test]
@@ -50,8 +50,10 @@ public sealed class TrackRebuildTests
     [Test]
     public void ThemedTracksHaveDistinctWeatherCoastsAndProgressiveWeaving()
     {
-        Assert.AreEqual(5850,TrackSchedule.Distance);
-        Assert.AreEqual(360,RaceSimulation.RaceDuration);
+        Assert.AreEqual(2925,TrackSchedule.Distance);
+        Assert.AreEqual(180,RaceSimulation.RaceDuration);
+        Assert.AreEqual(RaceSimulation.RaceDuration,TrackSchedule.Distance/TrackSchedule.Pace);
+        Assert.AreEqual(RaceResult.Target,RaceSimulation.RaceDuration);
         Assert.AreEqual("snow",TrackData.Get(2).Terrain);Assert.IsTrue(TrackData.Get(2).Snowfall);
         Assert.AreEqual("night",TrackData.Get(3).Lighting);
         Assert.AreEqual("outback",TrackData.Get(4).Terrain);Assert.IsTrue(TrackData.Get(5).Cyclones);Assert.IsTrue(TrackData.Get(6).Cyclones);
@@ -69,12 +71,12 @@ public sealed class TrackRebuildTests
         for(var level=1;level<=20;level++)
         {
             var track=TrackCache.Get(level);var corner=0f;var largest=0f;var tightest=float.MaxValue;var near=0;
-            for(var d=0f;d<TrackSchedule.Distance;d+=4)
+            for(var d=0f;d<TrackSchedule.Distance;d+=2)
             {
-                var k=track.Sweep(d,10);
+                var k=track.Sweep(d,5);
                 tightest=Mathf.Min(tightest,1/Mathf.Max(.00001f,Mathf.Abs(k)));
-                if(Mathf.Abs(k)<1/600f||Mathf.Sign(k)!=Mathf.Sign(corner))corner=0;
-                if(Mathf.Abs(k)>=1/600f)corner+=k*4;
+                if(Mathf.Abs(k)<1/300f||Mathf.Sign(k)!=Mathf.Sign(corner))corner=0;
+                if(Mathf.Abs(k)>=1/300f)corner+=k*2;
                 largest=Mathf.Max(largest,Mathf.Abs(corner)*Mathf.Rad2Deg);
             }
             for(var a=0f;a<TrackSchedule.Distance;a+=20)
@@ -98,8 +100,8 @@ public sealed class TrackRebuildTests
     [Test]
     public void HillsGrowWithProgressionAndEarlyCornersStayGentle()
     {
-        Assert.Greater(Mathf.Abs(TrackSchedule.Elevation(1,400)),1);
-        Assert.Less(Mathf.Abs(TrackSchedule.Elevation(1,400)),4);
+        Assert.Greater(Mathf.Abs(TrackSchedule.Elevation(1,200)),1);
+        Assert.Less(Mathf.Abs(TrackSchedule.Elevation(1,200)),4);
         Assert.Greater(TrackSchedule.Elevation(11,5000)-TrackSchedule.Elevation(11,100),60);
         Assert.Greater(TrackSchedule.Elevation(13,100)-TrackSchedule.Elevation(13,5000),60);
         Assert.Greater(Mathf.Abs(TrackSchedule.Elevation(15,1000)-TrackSchedule.Elevation(15,3000)),30);

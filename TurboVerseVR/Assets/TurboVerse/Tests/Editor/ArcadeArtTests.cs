@@ -376,7 +376,8 @@ public sealed class ArcadeArtTests
             Assert.AreEqual("NEON",ArcadeArt.WorldName(WorldKind.Neon));
             Assert.IsNotNull(Resources.Load<Texture2D>("OpenRoad/RL_TERRA"));Assert.IsNotNull(Resources.Load<Texture2D>("OpenRoad/RL_NEON"));
             race.Start(2,RaceMode.LevelPreviewDemo);race.SteeringAssist=Assist.Off;
-            for(var i=0;i<8000&&race.Distance<2200;i++)
+            var junctionAt=TrackSchedule.Get(2).Junctions[0].At;
+            for(var i=0;i<8000&&race.Distance<junctionAt-300;i++)
             {
                 for(var j=0;j<race.Enemies.Length;j++)race.Enemies[j].Active=false;
                 for(var j=0;j<race.EnemyShots.Length;j++)race.EnemyShots[j].Active=false;
@@ -385,14 +386,14 @@ public sealed class ArcadeArtTests
             world.RenderRace(race);
             var junction=go.transform.Find("Roadside signs and obstacles/Junction 0");
             Assert.IsFalse(junction.gameObject.activeSelf);
-            for(var i=0;i<900&&race.Distance<2550;i++)
+            for(var i=0;i<900&&race.Distance<junctionAt-100;i++)
             {
                 for(var j=0;j<race.Enemies.Length;j++)race.Enemies[j].Active=false;
                 for(var j=0;j<race.EnemyShots.Length;j++)race.EnemyShots[j].Active=false;
                 race.Step(RaceSimulation.FixedStep,HoldEdge(race,-1,TrackSchedule.Get(2).Junctions[0].At));
             }
             world.RenderRace(race);
-            Assert.IsTrue(junction.gameObject.activeSelf,$"distance={race.Distance} lateral={race.Lateral} junction={TrackSchedule.Get(2).Junctions[0].At} state={race.State}");
+            Assert.IsTrue(junction.gameObject.activeSelf,$"distance={race.Distance} lateral={race.Lateral} junction={TrackSchedule.Get(2).Junctions[0].At} state={race.State} phase={race.Phase} world={race.World}");
             var lettering=go.transform.Find("Roadside signs and obstacles/Junction 0/World sign/Lettering/Text").GetComponent<TextMesh>();
             Assert.AreEqual("NEON",lettering.text);
         }
@@ -494,11 +495,12 @@ public sealed class ArcadeArtTests
             world.RenderRace(race);
             var junction=go.transform.Find("Roadside signs and obstacles/Junction 0");
             var sign=junction.Find("World sign");
-            for(var i=0;i<8000&&race.Distance<2400;i++)race.Step(RaceSimulation.FixedStep,new RaceInput(Mathf.Clamp(-race.Lateral*.5f,-1,1),true,false,false));
+            var junctionAt=TrackSchedule.Get(1).Junctions[0].At;
+            for(var i=0;i<8000&&race.Distance<junctionAt-200;i++)race.Step(RaceSimulation.FixedStep,new RaceInput(Mathf.Clamp(-race.Lateral*.5f,-1,1),true,false,false));
             world.RenderRace(race);
             Assert.IsFalse(junction.gameObject.activeSelf);
             race.SteeringAssist=Assist.Off;
-            for(var i=0;i<900&&race.Distance<2580;i++)race.Step(RaceSimulation.FixedStep,HoldEdge(race,-1,TrackSchedule.Get(1).Junctions[0].At,true));
+            for(var i=0;i<900&&race.Distance<junctionAt-20;i++)race.Step(RaceSimulation.FixedStep,HoldEdge(race,-1,junctionAt,true));
             world.RenderRace(race);
             Assert.IsTrue(junction.gameObject.activeSelf);
             Assert.AreEqual("RL_NEON",sign.GetComponent<MeshRenderer>().sharedMaterial.mainTexture.name);
@@ -540,7 +542,7 @@ public sealed class ArcadeArtTests
                 Assert.AreEqual("Body",car.sharedMesh.name, "Level "+level);
                 Assert.AreEqual("TurboVerse/OpenRoad",road.sharedMaterial.shader.name);
                 Assert.IsTrue(canvas.Find("Open Road HUD").gameObject.activeSelf);
-                Assert.AreEqual("6:00",canvas.Find("Open Road HUD/Dashboard/Position wing/Time").GetComponent<Text>().text);
+                Assert.AreEqual("3:00",canvas.Find("Open Road HUD/Dashboard/Position wing/Time").GetComponent<Text>().text);
                 Assert.AreEqual(level.ToString("D2")+"<size=24>/20</size>",canvas.Find("Open Road HUD/Dashboard/Position wing/Level").GetComponent<Text>().text);
                 StringAssert.Contains(">1</color>",canvas.Find("Open Road HUD/Dashboard/Position wing/Position").GetComponent<Text>().text);
                 Assert.IsTrue(sky.gameObject.activeSelf);

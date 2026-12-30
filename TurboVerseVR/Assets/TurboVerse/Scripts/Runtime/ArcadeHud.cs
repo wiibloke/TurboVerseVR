@@ -60,7 +60,7 @@ namespace TurboVerse
             Graphic("Score rim",scorePanel.rectTransform,Vector2.zero,new Vector2(290,112),Badge(true),ArcadeArt.Cyan);
             score=Label("Score",scorePanel.rectTransform,new Vector2(0,10),new Vector2(270,75),"000000",56,ArcadeArt.White);
             score.fontStyle=FontStyle.BoldAndItalic;
-            levelTime=Label("Level and time",scorePanel.rectTransform,new Vector2(0,-39),new Vector2(270,35),"LEVEL 1  6:00",19,ArcadeArt.Gold);
+            levelTime=Label("Level and time",scorePanel.rectTransform,new Vector2(0,-39),new Vector2(270,35),"LEVEL 1  3:00",19,ArcadeArt.Gold);
             damageRing=Graphic("Damage frame",race,new Vector2(-510,280),new Vector2(130,130),Ring(),ArcadeArt.Gold);
             damageFill=Graphic("Damage fill",damageRing.rectTransform,Vector2.zero,new Vector2(130,130),Ring(),ArcadeArt.ColorFrom("#66FFAA"));
             damageFill.type=Image.Type.Filled; damageFill.fillMethod=Image.FillMethod.Radial360; damageFill.fillOrigin=(int)Image.Origin360.Top; damageFill.fillClockwise=true;

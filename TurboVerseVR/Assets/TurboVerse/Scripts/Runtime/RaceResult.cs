@@ -11,7 +11,7 @@ namespace TurboVerse
 
     public sealed class RaceResult
     {
-        public const int Target=360,PerSecond=10;
+        public const int Target=180,PerSecond=10;
         public int Seconds {get;private set;}
         public int Points=>Seconds*PerSecond;
         public float Elapsed {get;private set;}

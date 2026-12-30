@@ -223,7 +223,7 @@ namespace TurboVerse
         {
             var raw=TrackData.Route(level);var n=raw.Length;
             var perimeter=0f;for(var i=0;i<n;i++)perimeter+=(raw[(i+1)%n]-raw[i]).Length;
-            var radius=TrackData.Radius(level)*perimeter/TrackSchedule.Distance;
+            var radius=TrackData.Radius(level)*perimeter/(level>=14?TrackSchedule.Distance:TrackSchedule.Distance*2);
             var start=TrackPoint.Lerp(raw[0],raw[1],.25f);
             var result=new List<TrackPoint>{start};
             for(var k=1;k<=n;k++)

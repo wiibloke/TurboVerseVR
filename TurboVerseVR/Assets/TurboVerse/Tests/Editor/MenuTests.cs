@@ -161,11 +161,14 @@ public sealed class MenuTests
         {
             var audio=go.AddComponent<ArcadeAudio>();audio.Build();
             var source=go.GetComponents<AudioSource>()[0];
+            var effects=go.GetComponents<AudioSource>()[1];
             Assert.AreEqual(.45f,audio.IntroVolume);Assert.AreEqual(.45f,audio.MusicVolume);Assert.AreEqual(.7f,audio.EffectsVolume);
             Assert.AreEqual("Turbo Accelerator",source.clip.name);
             Assert.IsFalse(source.loop);
             Assert.That(audio.IntroLength,Is.InRange(28f,30f));
             audio.MuteIntro();Assert.IsTrue(audio.IntroMuted);audio.EnableIntro();Assert.IsFalse(audio.IntroMuted);
+            audio.MuteIntro();audio.EffectsVolume=.5f;audio.ApplyVolumes();Assert.AreEqual(0,source.volume);Assert.AreEqual(.5f,effects.volume);
+            audio.EnableIntro();
             audio.PlayRace(4);
             Assert.AreEqual("First Tracks-2",source.clip.name);Assert.IsTrue(source.loop);
             audio.PlayIntro();Assert.AreEqual("Turbo Accelerator",source.clip.name);Assert.IsFalse(source.loop);
@@ -176,6 +179,25 @@ public sealed class MenuTests
                 Assert.AreEqual(group+" Tracks"+(level%2==0?"-2":""),source.clip.name);
                 Assert.AreEqual(string.Empty,audio.LastError);
             }
+        }
+        finally{Object.DestroyImmediate(go);}
+    }
+    [Test]
+    public void SharedPausePathPausesTheSimulationAndRaceAudio()
+    {
+        var go=new GameObject("Pause audio test");
+        try
+        {
+            var game=go.AddComponent<ArcadeGame>();
+            var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            typeof(ArcadeGame).GetMethod("Awake",flags).Invoke(game,null);
+            var race=(RaceSimulation)typeof(ArcadeGame).GetField("race",flags).GetValue(game);
+            var audio=(ArcadeAudio)typeof(ArcadeGame).GetField("audio",flags).GetValue(game);
+            race.Start(1);audio.PlayRace(1);
+            typeof(ArcadeGame).GetMethod("PauseRace",flags).Invoke(game,null);
+            Assert.IsTrue(race.Paused);Assert.IsTrue(audio.Paused);
+            typeof(ArcadeGame).GetMethod("ResumePause",flags).Invoke(game,null);
+            Assert.IsFalse(race.Paused);Assert.IsFalse(audio.Paused);
         }
         finally{Object.DestroyImmediate(go);}
     }
@@ -219,7 +241,8 @@ public sealed class MenuTests
         {
             var hud=go.AddComponent<ArcadeHud>();hud.Build(Camera.main??new GameObject("Camera",typeof(Camera)).GetComponent<Camera>(),go.transform);
             var race=new RaceSimulation();race.Start(7);race.AccelerationAssist=Assist.Medium;
-            for(var i=0;i<1500;i++)race.Step(RaceSimulation.FixedStep,new RaceInput(Mathf.Clamp(-race.Lateral*.5f,-1,1),true,false,false));
+            var patch=TrackSchedule.Get(7).Patches.Find(p=>p.Kind=="gravel");
+            for(var i=0;i<1500&&race.Distance<patch.At+15;i++)race.Step(RaceSimulation.FixedStep,new RaceInput(Mathf.Clamp(-race.Lateral*.5f,-1,1),true,false,false));
             hud.UpdateHud(race,true,false,false,7,"");
             hud.UpdateHud(race,true,false,false,7,"");
             var row=go.transform.Find("Arcade HUD/Road notifications/Notice 0");
