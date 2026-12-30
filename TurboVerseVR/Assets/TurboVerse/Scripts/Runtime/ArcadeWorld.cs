@@ -406,7 +406,7 @@ namespace TurboVerse
             }
             road.Visible(true);
             road.ClearGate();
-            gate.Render(road,0,0,false,false);
+            gate.Render(road,0,0,false,false,1);
             road.Render(distance,1);
             traffic.gameObject.SetActive(false);
             roadside.Visible(false);
@@ -472,7 +472,7 @@ namespace TurboVerse
             {
                 road.RenderEntryOnly(tunnelOnly?race:null);
                 road.ClearGate();
-                gate.Render(road,0,0,false,false);
+                gate.Render(road,0,0,false,false,1);
                 sun.gameObject.SetActive(false);
                 moon.gameObject.SetActive(false);
                 nightStars.gameObject.SetActive(false);
@@ -509,7 +509,7 @@ namespace TurboVerse
                 var delta=junction.At-race.Distance;
                 if(delta<=-24||delta>=170)continue;
                 found=true;at=junction.At;ahead=delta;
-                var branch=Mathf.Sign(race.Lateral)==junction.Side&&Mathf.Abs(race.Lateral)>=TrackSchedule.Width(junction.At)*.5f-.8f;
+                var branch=Mathf.Sign(race.Lateral)==junction.Side&&Mathf.Abs(race.Lateral)>=TrackSchedule.Width(junction.At,race.Level)*.5f-.8f;
                 var target=branch?junction.Branch:junction.Main;
                 var displayed=target;
                 if(ahead>0&&displayed!=race.World)
@@ -522,10 +522,10 @@ namespace TurboVerse
                 if(ahead<=0&&Mathf.Abs(lastGate-at)<.1f&&race.World==gateTo&&gateFrom!=gateTo)crossing=true;
                 break;
             }
-            if(!found){road.ClearGate();gate.Render(road,0,0,false,false);return;}
+            if(!found){road.ClearGate();gate.Render(road,0,0,false,false,1);return;}
             gate.Destination(preview?gateTo:race.World);
             road.Gate(race.Distance,preview?gateFrom:race.World,preview?gateTo:race.World,at,preview,veil);
-            gate.Render(road,at,ahead,preview,crossing);
+            gate.Render(road,at,ahead,preview,crossing,race.Level);
         }
 
         private void RenderTraffic(RaceSimulation race)
@@ -610,10 +610,10 @@ namespace TurboVerse
             }
             for(var i=0;i<roadBonuses.Length;i++)
             {
-                var root=roadBonuses[i];var at=TrackSchedule.BonusAt[i];var ahead=at-(race.Distance-8);
+                var root=roadBonuses[i];var at=TrackSchedule.BonusPosition(i,race.Level);var ahead=at-(race.Distance-8);
                 root.gameObject.SetActive(ahead>-5&&ahead<125&&!race.InMiniGame&&!race.RoadBonusCollected(i));
                 if(!root.gameObject.activeSelf)continue;
-                road.Place(root,at,TrackSchedule.BonusSide[i]*(TrackSchedule.Width(at)*.5f-1),0);
+                road.Place(root,at,TrackSchedule.BonusSide[i]*(TrackSchedule.Width(at,race.Level)*.5f-1),0);
                 root.rotation=Quaternion.LookRotation(root.position-View.transform.position,Vector3.up);
             }
         }
@@ -713,8 +713,8 @@ namespace TurboVerse
             var track=TrackCache.Get(level);
             for (var i=0;i<100;i++)
             {
-                var a=track.Position(i/100f*TrackSchedule.Distance);
-                var b=track.Position((i+1)/100f*TrackSchedule.Distance);
+                var a=track.Position(i/100f*TrackSchedule.Length(level));
+                var b=track.Position((i+1)/100f*TrackSchedule.Length(level));
                 var mark=previewRoot.GetChild(i);
                 mark.position=new Vector3((a.X-30)*.14f,1,(a.Y-30)*.14f+3);
                 mark.localScale=new Vector3(.18f,.08f,Mathf.Max(.2f,(b-a).Length*.14f));

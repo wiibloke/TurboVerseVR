@@ -157,7 +157,7 @@ namespace TurboVerse
             foreach(var obstacle in race.Schedule.Obstacles)
             {
                 var ahead=obstacle.At-race.Distance;
-                var x=obstacle.Side*(TrackSchedule.Width(obstacle.At)*.5f+(obstacle.Kind==0?.4f:1));
+                var x=obstacle.Side*(TrackSchedule.Width(obstacle.At,race.Level)*.5f+(obstacle.Kind==0?.4f:1));
                 if(ahead>0&&ahead<42&&Mathf.Abs(race.Lateral-x)<2.5f){target=-obstacle.Side*Mathf.Max(3,race.RoadWidthAt*.5f-2);break;}
             }
             if(race.UpcomingCyclone.HasValue)

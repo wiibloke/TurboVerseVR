@@ -82,7 +82,7 @@ public sealed class MiniGameTests
         Assert.Contains(expected, new List<RacePhase>(seen));
         Assert.Greater(resumedDistance, 0, "race should resume on the road");
         Assert.AreEqual(RacePhase.Road, race.Phase);
-        Assert.LessOrEqual(race.Elapsed, RaceSimulation.RaceDuration);
+        Assert.LessOrEqual(race.Elapsed, TrackSchedule.Duration(level));
         Assert.Contains(RacePhase.EntryLane, new List<RacePhase>(seen));
         Assert.AreEqual(1,events.FindAll(e=>e==GameEvent.BreakerStart||e==GameEvent.SpaceStart).Count);
         Assert.AreEqual(1,events.FindAll(e=>e==GameEvent.BreakerEnd||e==GameEvent.SpaceReturn).Count);

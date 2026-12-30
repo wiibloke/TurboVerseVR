@@ -162,12 +162,12 @@ public sealed class RaceSimulationTests
     {
         var race=new RaceSimulation();race.Start(1);
         var data=TrackSchedule.Get(1);
-        Assert.IsTrue(data.Obstacles.Exists(o=>o.Id==1&&o.Kind==1&&o.At==526.5f&&o.Side==1));
-        Assert.IsTrue(data.Obstacles.Exists(o=>o.Id==2&&o.Kind==2&&o.At==1111.5f&&o.Side==-1));
-        for(var i=0;i<10000&&race.Distance<531;i++)
+        Assert.IsTrue(data.Obstacles.Exists(o=>o.Id==1&&o.Kind==1&&o.At==526.5f*TrackSchedule.Stretch(1)&&o.Side==1));
+        Assert.IsTrue(data.Obstacles.Exists(o=>o.Id==2&&o.Kind==2&&o.At==1111.5f*TrackSchedule.Stretch(1)&&o.Side==-1));
+        for(var i=0;i<10000&&race.Distance<531*TrackSchedule.Stretch(1);i++)
         {
             var target=race.RoadWidthAt*.5f+.4f;
-            race.Step(RaceSimulation.FixedStep,new RaceInput(race.Distance>350?UnityEngine.Mathf.Clamp((target-race.Lateral)*3,-1,1):0,false,false,false));
+            race.Step(RaceSimulation.FixedStep,new RaceInput(race.Distance>350*TrackSchedule.Stretch(1)?UnityEngine.Mathf.Clamp((target-race.Lateral)*3,-1,1):0,false,false,false));
             for(var e=0;e<race.Enemies.Length;e++)race.Enemies[e].Active=false;
             for(var e=0;e<race.EnemyShots.Length;e++)race.EnemyShots[e].Active=false;
         }

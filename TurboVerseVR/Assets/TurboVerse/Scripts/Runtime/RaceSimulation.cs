@@ -135,7 +135,7 @@ namespace TurboVerse
         public void CompleteLevel(float actual)
         {
             if(State==RaceState.Complete)return;
-            finishTime=Mathf.Max(0,actual);RealElapsed=finishTime;Result=new RaceResult(finishTime);
+            finishTime=Mathf.Max(0,actual);RealElapsed=finishTime;Result=new RaceResult(finishTime,TrackSchedule.Duration(Level));
             Score+=Bonus;scoreProgress=Score;State=RaceState.Complete;if(!IsDemo)Unlocked=Mathf.Max(Unlocked,Progression.Slot(Progression.Next(Level))+1);Event?.Invoke(GameEvent.Complete);
         }
         public void Pause() {if(State==RaceState.Playing){State=RaceState.Paused;queuedFire=false;}}
@@ -219,7 +219,7 @@ namespace TurboVerse
             SnowActive=World==WorldKind.Terra&&!Split(Distance).Active&&currentPatch.HasValue&&currentPatch.Value.Kind=="snow"&&currentPatch.Value.Id<100;
             CheckRoadHazards(previous);
             CheckObstacles(previous);
-            if(junctionIndex<Schedule.Junctions.Count&&Distance>=Schedule.Junctions[junctionIndex].At){var j=Schedule.Junctions[junctionIndex++];if(Mathf.Sign(Lateral)==j.Side&&Mathf.Abs(Lateral)>=TrackSchedule.Width(j.At)*.5f-.8f)SetWorld(j.Branch);else SetWorld(j.Main);}
+            if(junctionIndex<Schedule.Junctions.Count&&Distance>=Schedule.Junctions[junctionIndex].At){var j=Schedule.Junctions[junctionIndex++];if(Mathf.Sign(Lateral)==j.Side&&Mathf.Abs(Lateral)>=TrackSchedule.Width(j.At,Level)*.5f-.8f)SetWorld(j.Branch);else SetWorld(j.Main);}
             Afterburner=!input.Brake && (input.Accelerate || TurboPower>0);
             if(Entry!=null&&previous<Entry.Start&&Distance>=Entry.Start)
             {
@@ -257,7 +257,7 @@ namespace TurboVerse
             if(input.Fire&&fireCooldown<=.00001f){Fire();fireCooldown=.2f;}
             for(var i=0;i<3;i++)if(boosts[i]>0){boosts[i]-=dt;if(boosts[i]<=0){boosts[i]=0;FireBoosts--;UpdateFire();}}
             Combat(dt,travel);
-            if(Distance>=TrackSchedule.Distance||Elapsed>=RaceDuration)CompleteLevel(RealElapsed>0?RealElapsed:Elapsed);
+            if(Distance>=TrackSchedule.Length(Level)||Elapsed>=TrackSchedule.Duration(Level))CompleteLevel(RealElapsed>0?RealElapsed:Elapsed);
         }
         private void CheckRoadHazards(float previous)
         {
@@ -276,9 +276,9 @@ namespace TurboVerse
             }
             for(var i=0;i<2;i++)
             {
-                var zone=TrackSchedule.BonusAt[i];
+                var zone=TrackSchedule.BonusPosition(i,Level);
                 if(roadBonuses.Contains(i)||Mathf.Abs(at-zone)>20||Mathf.Sign(Lateral)!=TrackSchedule.BonusSide[i]||
-                    Mathf.Abs(Lateral)<TrackSchedule.Width(at)*.5f-2)continue;
+                    Mathf.Abs(Lateral)<TrackSchedule.Width(at,Level)*.5f-2)continue;
                 roadBonuses.Add(i);RoadBonus=1.5f;RoadBonusCount++;AddPickup(150);Event?.Invoke(GameEvent.RoadBonus);
             }
         }
@@ -291,7 +291,7 @@ namespace TurboVerse
             foreach(var o in Schedule.Obstacles)
             {
                 if(HitObstacles.Contains(o.Id)||previous>o.At+1.5f||Distance<o.At-1.5f)continue;
-                var x=o.Side*(TrackSchedule.Width(o.At)*.5f+(o.Kind==0?.4f:1));
+                var x=o.Side*(TrackSchedule.Width(o.At,Level)*.5f+(o.Kind==0?.4f:1));
                 if(Mathf.Abs(Lateral-x)>(o.Kind==0?1.4f:1.2f))continue;
                 HitObstacles.Add(o.Id);collisionCooldown=1.1f;Lateral-=o.Side*.8f;Speed*=.8f;
                 if(Shield>0)continue;
@@ -574,7 +574,7 @@ namespace TurboVerse
         private int miniScore;
         private void AdvanceRoad(float travel)
         {
-            Distance+=travel;Elapsed=Mathf.Min(RaceDuration,Elapsed+travel/TrackSchedule.Pace);
+            Distance+=travel;Elapsed=Mathf.Min(TrackSchedule.Duration(Level),Elapsed+travel/TrackSchedule.Pace);
             DistancePoints+=Mathf.FloorToInt(travel*3);scoreProgress+=travel*3;Score=Mathf.FloorToInt(scoreProgress);
         }
         private void UpdateThrottle(float dt,RaceInput input)

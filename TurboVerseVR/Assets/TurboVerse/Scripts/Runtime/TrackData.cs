@@ -245,10 +245,11 @@ namespace TurboVerse
         public readonly float[] Lengths;
         public readonly bool Closed;
         public float Total => Lengths[Lengths.Length-1];
-        public float Scale => TrackSchedule.Distance/Total;
+        public readonly float Length;
+        public float Scale => Length/Total;
         public TrackSampler(int level)
         {
-            Closed=!TrackData.Open(level);
+            Closed=!TrackData.Open(level);Length=TrackSchedule.Length(level);
             var raw=TrackData.Route(level);var n=raw.Length;
             var perimeter=0f;for(var i=0;i<n;i++)perimeter+=(raw[(i+1)%n]-raw[i]).Length;
             var radius=TrackData.Radius(level)*perimeter/(level>=14?TrackSchedule.Distance:TrackSchedule.Distance*2);
@@ -284,12 +285,12 @@ namespace TurboVerse
             {
                 var forward=Points[1]-Points[0];return Points[0]+forward*(distance/Scale/Mathf.Max(.0001f,forward.Length));
             }
-            if(!Closed&&distance>TrackSchedule.Distance)
+            if(!Closed&&distance>Length)
             {
                 var last=Points.Length-1;var forward=Points[last]-Points[last-1];
-                return Points[last]+forward*((distance-TrackSchedule.Distance)/Scale/Mathf.Max(.0001f,forward.Length));
+                return Points[last]+forward*((distance-Length)/Scale/Mathf.Max(.0001f,forward.Length));
             }
-            var target=(Closed?((distance%TrackSchedule.Distance+TrackSchedule.Distance)%TrackSchedule.Distance):Mathf.Clamp(distance,0,TrackSchedule.Distance))/TrackSchedule.Distance*Total;
+            var target=(Closed?((distance%Length+Length)%Length):Mathf.Clamp(distance,0,Length))/Length*Total;
             var low=1;var high=Lengths.Length-1;
             while(low<high) {var mid=(low+high)/2;if(Lengths[mid]<target)low=mid+1;else high=mid;}
             var t=(target-Lengths[low-1])/Mathf.Max(.0001f,Lengths[low]-Lengths[low-1]);
@@ -305,8 +306,8 @@ namespace TurboVerse
             var point=Position(reference);var target=Position(distance);var tangent=Tangent(reference);var targetTangent=Tangent(distance);
             var right=new TrackPoint(-tangent.Y,tangent.X);var d=target-point;
             var x=(d.X*right.X+d.Y*right.Y)*Scale;var forward=(d.X*tangent.X+d.Y*tangent.Y)*Scale;
-            if(Closed&&distance-reference>TrackSchedule.Distance*.5f)forward+=TrackSchedule.Distance;
-            else if(Closed&&reference-distance>TrackSchedule.Distance*.5f)forward-=TrackSchedule.Distance;
+            if(Closed&&distance-reference>Length*.5f)forward+=Length;
+            else if(Closed&&reference-distance>Length*.5f)forward-=Length;
             var tx=targetTangent.X*right.X+targetTangent.Y*right.Y;var tf=targetTangent.X*tangent.X+targetTangent.Y*tangent.Y;
             return new Vector3(x,forward,-Mathf.Atan2(tx,tf));
         }

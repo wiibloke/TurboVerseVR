@@ -197,7 +197,7 @@ namespace TurboVerse
                 min=Vector2.one*float.MaxValue;max=Vector2.one*float.MinValue;
                 for(var i=0;i<Samples;i++)
                 {
-                    var p=track.Position(i*TrackSchedule.Distance/Samples);
+                    var p=track.Position(i*TrackSchedule.Length(level)/Samples);
                     var q=new Vector2(p.X,-p.Y);
                     min=Vector2.Min(min,q);max=Vector2.Max(max,q);
                 }
@@ -221,7 +221,7 @@ namespace TurboVerse
             mesh.Clear();
             if(level==0)return;
             var points=new Vector2[Samples];
-            for(var i=0;i<Samples;i++)points[i]=Point(i*TrackSchedule.Distance/Samples);
+            for(var i=0;i<Samples;i++)points[i]=Point(i*TrackSchedule.Length(level)/Samples);
             Strip(mesh,points,6.5f,new Color(0,0,0,.9f));
             Strip(mesh,points,3.4f,Color.white);
         }

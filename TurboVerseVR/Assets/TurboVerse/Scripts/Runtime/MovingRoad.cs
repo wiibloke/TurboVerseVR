@@ -413,7 +413,10 @@ namespace TurboVerse
             }
             for(var i=0;i<realProps.Length;i++)
             {
-                var at=Anchors[i];var ahead=at-distance;                var outback=theme.Terrain=="outback"||theme.Terrain=="sand";
+                // Repeat the roadside set along stretched courses so the extra road stays dressed.
+                var at=Anchors[i]+TrackSchedule.Distance*Mathf.Max(0,Mathf.Ceil((distance-45-Anchors[i])/TrackSchedule.Distance));
+                if(at>=TrackSchedule.Length(theme.Id))at=Anchors[i];
+                var ahead=at-distance;                var outback=theme.Terrain=="outback"||theme.Terrain=="sand";
                 var plains=theme.Terrain=="plains";
                 var active=theme.Id!=1&&ahead>-45&&ahead<360&&(!outback||i%3==2)&&(!plains||i%2==0);
                 if(fork&&at>=entry.Start-12&&at<=entry.Start+140)active=false;

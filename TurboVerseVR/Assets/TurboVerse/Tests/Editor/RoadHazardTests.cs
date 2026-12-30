@@ -60,12 +60,13 @@ public sealed class RoadHazardTests
     {
         var race=Race(1);
         var events=0;race.Event+=e=>{if(e==GameEvent.RoadBonus)events++;};
-        Drive(race,780);
-        Aim(race,852.5f,-9.2f);
+        var s=TrackSchedule.Stretch(1);
+        Drive(race,TrackSchedule.BonusPosition(0,1)-60);
+        Aim(race,TrackSchedule.BonusPosition(0,1)+12.5f,-9.2f);
         Assert.IsTrue(race.RoadBonusCollected(0),$"distance={race.Distance} lateral={race.Lateral} width={race.RoadWidthAt} state={race.State} damage={race.Damage} elapsed={race.Elapsed}");Assert.AreEqual(1,race.RoadBonusCount);
-        Aim(race,860,0);Assert.AreEqual(1,race.RoadBonusCount);
-        Drive(race,1850);
-        Aim(race,1910,9.5f);
+        Aim(race,TrackSchedule.BonusPosition(0,1)+20*s,0);Assert.AreEqual(1,race.RoadBonusCount);
+        Drive(race,TrackSchedule.BonusPosition(1,1)-50);
+        Aim(race,TrackSchedule.BonusPosition(1,1)+10,9.5f);
         Assert.IsTrue(race.RoadBonusCollected(1),$"distance={race.Distance} lateral={race.Lateral} width={race.RoadWidthAt}");Assert.AreEqual(2,race.RoadBonusCount);
         Assert.AreEqual(2,events);
     }

@@ -69,10 +69,11 @@ public sealed class ArcadeArtTests
         {
             var world=go.AddComponent<ArcadeWorld>();world.Build();
             var race=new RaceSimulation();race.Start(11);
-            typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Distance)).SetValue(race,900f);
+            var at=900f*TrackSchedule.Stretch(11);
+            typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Distance)).SetValue(race,at);
             race.Step(RaceSimulation.FixedStep,new RaceInput(0,false,false,true));
             world.RenderRace(race);
-            var expected=-Mathf.Atan(TrackSchedule.Grade(11,900))*Mathf.Rad2Deg;
+            var expected=-Mathf.Atan(TrackSchedule.Grade(11,at))*Mathf.Rad2Deg;
             Assert.AreEqual(expected,Mathf.DeltaAngle(0,world.Car.rotation.eulerAngles.x),.1f);
             var shot=go.transform.Find("Road traffic/Player shot");
             Assert.IsTrue(shot.gameObject.activeSelf);
@@ -174,7 +175,7 @@ public sealed class ArcadeArtTests
     // Holds the car just inside the road edge on one side, as a player does when choosing a world gate.
     private static RaceInput HoldEdge(RaceSimulation race,float side,float junctionAt,bool brake=false)
     {
-        var edge=Mathf.Min(TrackSchedule.Width(junctionAt)*.5f-.4f,race.RoadWidthAt*.5f+.6f);
+        var edge=Mathf.Min(TrackSchedule.Width(junctionAt,race.Level)*.5f-.4f,race.RoadWidthAt*.5f+.6f);
         return new RaceInput(Mathf.Clamp((side*edge-race.Lateral)*3,-1,1),!brake,brake,false);
     }
     [Test]
@@ -515,7 +516,7 @@ public sealed class ArcadeArtTests
             var race=new RaceSimulation();race.Start(1);
             var track=TrackCache.Get(1);
             var outward=0;
-            for(var i=0;i<6500&&race.Distance<1500;i++)
+            for(var i=0;i<13000&&race.Distance<1500*TrackSchedule.Stretch(1);i++)
             {
                 race.Step(RaceSimulation.FixedStep,new RaceInput(0,true,false,false));
                 world.RenderRace(race);
@@ -523,7 +524,7 @@ public sealed class ArcadeArtTests
                 var yaw=Mathf.DeltaAngle(0,world.Car.rotation.eulerAngles.y);
                 if(race.Finished)break;
                 // Drift carried out of the previous, opposite bend may still point the car this way until the new bend's drift builds.
-                if(Mathf.Abs(track.Curvature(race.Distance))>.007f&&race.Drift*Mathf.Sign(track.Curvature(race.Distance))<-1)
+                if(Mathf.Abs(track.Curvature(race.Distance))>.007f/TrackSchedule.Stretch(1)&&race.Drift*Mathf.Sign(track.Curvature(race.Distance))<-1)
                 {
                     Assert.LessOrEqual(track.Curvature(race.Distance)*yaw,0,$"The car must not turn itself into the bend at {race.Distance:0}.");
                     if(Mathf.Abs(yaw)>.2f)outward++;
@@ -662,7 +663,7 @@ public sealed class ArcadeArtTests
             Assert.IsTrue(effect.gameObject.activeSelf);
             Assert.IsTrue(effect.Find("Destination veil").gameObject.activeSelf);
             Drive(junctions[0].At+12,-1);
-            Assert.AreEqual(WorldKind.Neon,race.World,$"distance={race.Distance} lane={race.Lateral} width={TrackSchedule.Width(junctions[0].At)} junction={junctions[0].At} side={junctions[0].Side}");
+            Assert.AreEqual(WorldKind.Neon,race.World,$"distance={race.Distance} lane={race.Lateral} width={TrackSchedule.Width(junctions[0].At,1)} junction={junctions[0].At} side={junctions[0].Side}");
             Assert.IsFalse(destination.enabled);
             Assert.IsFalse(preview.gameObject.activeSelf);
             Assert.IsTrue(effect.gameObject.activeSelf);
@@ -776,7 +777,7 @@ public sealed class ArcadeArtTests
                 Assert.AreEqual("Body",car.sharedMesh.name, "Level "+level);
                 Assert.AreEqual("TurboVerse/OpenRoad",road.sharedMaterial.shader.name);
                 Assert.IsTrue(canvas.Find("Open Road HUD").gameObject.activeSelf);
-                Assert.AreEqual("3:00",canvas.Find("Open Road HUD/Dashboard/Time").GetComponent<Text>().text);
+                Assert.AreEqual(RaceResult.Clock(TrackSchedule.Duration(level)),canvas.Find("Open Road HUD/Dashboard/Time").GetComponent<Text>().text);
                 Assert.AreEqual(level.ToString("D2")+"<size=24>/20</size>",canvas.Find("Open Road HUD/Dashboard/Level").GetComponent<Text>().text);
                 StringAssert.Contains(">1</color>",canvas.Find("Open Road HUD/Dashboard/Position wing/Position").GetComponent<Text>().text);
                 Assert.IsTrue(sky.gameObject.activeSelf);

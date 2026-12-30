@@ -40,14 +40,14 @@ namespace TurboVerse
             }
             for(var i=0;i<=Samples;i++)
             {
-                var distance=i*TrackSchedule.Distance/Samples;
+                var distance=i*TrackSchedule.Length(level)/Samples;
                 var p=At(distance);
                 var direction=(At(distance+4)-At(distance-4)).normalized;
                 var profile=TrackSchedule.Profile(distance,level,1);
                 var offset=profile.Divided?new Vector2(-direction.y,direction.x)*(profile.Offset*road*.16f):Vector2.zero;
                 basePath[i]=p-offset;branch[i]=p+offset;divided[i]=profile.Divided;
                 if(i==Samples)continue;
-                var sample=distance+TrackSchedule.Distance/(2*Samples);
+                var sample=distance+TrackSchedule.Length(level)/(2*Samples);
                 var patch=schedule.PatchAt(sample);
                 surfaces[i]=Surface(patch?.Kind??TrackSchedule.SurfaceAt(level,sample),data.Rain);
             }
@@ -134,7 +134,7 @@ namespace TurboVerse
                     }
             }
             Checker(At(0)+Vector2.up*road*.96f,Ink);
-            if(!track.Closed)Checker(At(TrackSchedule.Distance)+Vector2.up*road*.96f,Gold);
+            if(!track.Closed)Checker(At(TrackSchedule.Length(level))+Vector2.up*road*.96f,Gold);
         }
 
         private static Color Surface(string surface,bool rain)

@@ -411,6 +411,8 @@ Three.js build. The default scene bootstraps the game automatically.
   forks stop at the neighbouring carriageway and are left out where the two
   roads still overlap or one deck passes over the other; drifting across an
   open fork puts the car on the other carriageway.
+- Length: all twenty circuits are stretched to 2× (5.85 km, 6:00 target) with
+  scenery, props and billboards filling the extra road; drag strips are unchanged.
 - Hills: sand, outback and coast tracks (levels 4–6 and 18–20) and the drag
   strips are flat; the other tracks keep their climbs and descents.
 - Space Battle: the player car and the raiders have headlights that point in

@@ -89,7 +89,9 @@ graphics enabled. The PNGs are saved under `Builds/Menus`.
 
 The result dock keeps the course visible and shows `LEVEL COMPLETE`, the
 six-digit level score and total, and an animated time bonus/penalty panel.
-The target is 3:00; each rounded second faster/slower is worth 10 points.
+The target is 6:00 on the circuits (3:00 on the drag strips); each rounded second faster/slower is worth 10 points.
+
+Courses can be stretched per level with `TrackSchedule.Stretch(level)`: the layout, hills, junctions, obstacles, pickups, bonus zones, timer and finish line all scale with it, and roadside scenery repeats along the extra road. All twenty circuits are 2× long (5.85 km), so climbs are about half as steep and bends twice as wide; the drag strips are not stretched. Bonus lanes are built after the stretch so their entry and return points match the stretched splits.
 The final score is available immediately even while the countdown runs.
 Levels 1–19 include NEXT LEVEL, HOME and a clickable next-course preview.
 Level 20 shows `CAMPAIGN COMPLETE` and RESTART CAMPAIGN instead. Game Over

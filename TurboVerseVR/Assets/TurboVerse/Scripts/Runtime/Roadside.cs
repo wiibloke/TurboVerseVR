@@ -99,8 +99,8 @@ namespace TurboVerse
                 cue.localPosition=new Vector3(lane.Centre,4.1f,-.55f);
             }
             for(int i=0;i<junctions.Count;i++)
-                FitGantry(junctions[i],i<gates.Count?TrackSchedule.Width(gates[i].At):16);
-            FitGantry(finish,TrackSchedule.Width(TrackSchedule.Distance-8));
+                FitGantry(junctions[i],i<gates.Count?TrackSchedule.Width(gates[i].At,level):16);
+            FitGantry(finish,TrackSchedule.Width(TrackSchedule.Length(level)-8,level));
             SetSign(finish.Find("World sign"),"FINISH!",true);
         }
 
@@ -128,7 +128,7 @@ namespace TurboVerse
 
         private bool BillboardSafe(TrackScheduleData data,float at)
         {
-            if(at<150||at>TrackSchedule.Distance-200)return false;
+            if(at<150||at>TrackSchedule.Length(level)-200)return false;
             if(data.Entry!=null&&at>data.Entry.Start-220&&at<data.Entry.Start+150)return false;
             if(data.Junctions.Exists(j=>Mathf.Abs(at-j.At)<105))return false;
             if(data.Obstacles.Exists(o=>Mathf.Abs(o.At-at)<30))return false;
@@ -146,7 +146,7 @@ namespace TurboVerse
                 board.gameObject.SetActive(visible);
                 if(!visible)continue;
                 var side=station%2==0?-1:1;
-                road.Place(board,at-3,side*(TrackSchedule.Width(at)*.5f+5.5f),0);
+                road.Place(board,at-3,side*(TrackSchedule.Width(at,level)*.5f+5.5f),0);
                 board.Find("Ground mount").gameObject.SetActive(race.World==WorldKind.Terra);
                 board.Find("Jetpack mount").gameObject.SetActive(race.World==WorldKind.Neon);
                 if(billboardStations[i]!=station)
@@ -362,7 +362,7 @@ namespace TurboVerse
                 var t=junctions[i];var valid=i<data.Junctions.Count;
                 if(!valid){t.gameObject.SetActive(false);continue;}
                 var j=data.Junctions[i];var ahead=j.At-distance;
-                var branch=Mathf.Sign(race.Lateral)==j.Side && Mathf.Abs(race.Lateral)>=TrackSchedule.Width(j.At)*.5f-.8f;
+                var branch=Mathf.Sign(race.Lateral)==j.Side && Mathf.Abs(race.Lateral)>=TrackSchedule.Width(j.At,level)*.5f-.8f;
                 var target=branch?j.Branch:j.Main;
                 var displayed=target;
                 var visible=ahead>-24&&ahead<170&&displayed!=race.World;
@@ -371,7 +371,7 @@ namespace TurboVerse
                 road.Place(t,j.At,0,0);
                 var cue=t.Find("Lane cue");
                 cue.gameObject.SetActive(displayed==j.Branch);
-                cue.localPosition=new Vector3(j.Side*(TrackSchedule.Width(j.At)*.5f-.35f),5.8f,-.55f);
+                cue.localPosition=new Vector3(j.Side*(TrackSchedule.Width(j.At,level)*.5f-.35f),5.8f,-.55f);
                 SetSign(t.Find("World sign"),WorldName(displayed),true);
             }
             for(var i=0;i<obstacles.Count;i++)
@@ -382,7 +382,7 @@ namespace TurboVerse
                 var o=data.Obstacles[i];var ahead=o.At-distance;
                 t.gameObject.SetActive(ahead>-12&&ahead<160&&!race.HitObstacles.Contains(o.Id));
                 if(!t.gameObject.activeSelf)continue;
-                var x=o.Side*(TrackSchedule.Width(o.At)*.5f+(o.Kind==0?.4f:1));
+                var x=o.Side*(TrackSchedule.Width(o.At,level)*.5f+(o.Kind==0?.4f:1));
                 road.Place(t,o.At,x,0);
                 for(var n=0;n<3;n++)t.GetChild(n).gameObject.SetActive(n==o.Kind);
                 if(o.Kind==2)
@@ -400,9 +400,9 @@ namespace TurboVerse
                 if(!t.gameObject.activeSelf)continue;
                 SetSign(t.Find("Warning"),"SPLIT AHEAD",false);
                 SetSign(t.Find("Instruction"),"CHOOSE LANE",false);
-                road.Place(t,at,TrackSchedule.Width(at)*.5f+.7f,0);
+                road.Place(t,at,TrackSchedule.Width(at,level)*.5f+.7f,0);
             }
-            var atFinish=TrackSchedule.Distance-8;var finishAhead=atFinish-distance;
+            var atFinish=TrackSchedule.Length(level)-8;var finishAhead=atFinish-distance;
             finish.gameObject.SetActive(finishAhead>-15&&finishAhead<100);
             if(finish.gameObject.activeSelf)
             {

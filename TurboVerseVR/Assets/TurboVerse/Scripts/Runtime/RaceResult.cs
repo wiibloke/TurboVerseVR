@@ -20,7 +20,8 @@ namespace TurboVerse
         public bool Bonus=>Seconds>0;
         public bool Penalty=>Seconds<0;
         public string Heading=>Bonus?"TIME BONUS":Penalty?"TIME PENALTY":"ON TARGET";
-        public RaceResult(float actual=Target){Seconds=Mathf.FloorToInt(Target-Mathf.Max(0,actual)+.5f);}
+        public float TargetTime {get;private set;}
+        public RaceResult(float actual=Target,float target=Target){TargetTime=target;Seconds=Mathf.FloorToInt(target-Mathf.Max(0,actual)+.5f);}
         public void Tick(float dt){Elapsed+=Mathf.Max(0,dt);}
         public TimeBonusFrame Display
         {

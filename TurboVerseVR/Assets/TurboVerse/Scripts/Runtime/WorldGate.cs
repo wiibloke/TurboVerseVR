@@ -48,14 +48,14 @@ namespace TurboVerse
             mist.color=value==WorldKind.Neon?ArcadeArt.ColorFrom("#9FE1FF"):ArcadeArt.ColorFrom("#FFE0A0");
         }
 
-        public void Render(MovingRoad road,float at,float ahead,bool preview,bool crossing)
+        public void Render(MovingRoad road,float at,float ahead,bool preview,bool crossing,int level)
         {
             root.gameObject.SetActive(preview||crossing);
             if(!root.gameObject.activeSelf)return;
             road.Place(root,at,0,0);
             if(crossing&&root.position.z<3)
                 root.position+=root.rotation*Vector3.forward*(3-root.position.z);
-            var span=TrackSchedule.Width(at)*.5f+2.2f;
+            var span=TrackSchedule.Width(at,level)*.5f+2.2f;
             if(Mathf.Abs(span-width)>.05f)
             {
                 width=span;root.localScale=new Vector3(span,1,1);

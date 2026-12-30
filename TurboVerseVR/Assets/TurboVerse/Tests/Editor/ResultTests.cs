@@ -20,7 +20,7 @@ public sealed class ResultTests
     [Test]
     public void ResultScoresBankImmediatelyAndRetryKeepsOnlyTheBankedRun()
     {
-        var race=new RaceSimulation();race.Start(1,RaceMode.Campaign,1);race.AddPickup(100);race.CompleteLevel(150);
+        var race=new RaceSimulation();race.Start(1,RaceMode.Campaign,1);race.AddPickup(100);race.CompleteLevel(TrackSchedule.Duration(1)-30);
         Assert.AreEqual(400,race.Score);Assert.AreEqual(100,race.DisplayedScore);
         race.AdvanceTimeBonus(2);Assert.AreEqual(400,race.DisplayedScore);
         race.Next();Assert.AreEqual(2,race.Level);Assert.AreEqual(400,race.BankedScore);Assert.AreEqual(400,race.Score);
@@ -54,7 +54,7 @@ public sealed class ResultTests
         try
         {
             var hud=go.AddComponent<ArcadeHud>();hud.Build(Camera.main??new GameObject("Camera",typeof(Camera)).GetComponent<Camera>(),go.transform);
-            var race=new RaceSimulation();race.Start(1);race.AddPickup(1976);race.CompleteLevel(150);
+            var race=new RaceSimulation();race.Start(1);race.AddPickup(1976);race.CompleteLevel(TrackSchedule.Duration(1)-30);
             var flow=new ResultFlow();var board=new Leaderboard();
             hud.Result(race,flow,board,new[]{'A','A','A'},0,false);
             var root=go.transform.Find("Arcade HUD/Front menu/Result");
