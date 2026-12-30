@@ -522,7 +522,8 @@ public sealed class ArcadeArtTests
                 if(race.Distance<110)continue;
                 var yaw=Mathf.DeltaAngle(0,world.Car.rotation.eulerAngles.y);
                 if(race.Finished)break;
-                if(Mathf.Abs(track.Curvature(race.Distance))>.007f)
+                // Drift carried out of the previous, opposite bend may still point the car this way until the new bend's drift builds.
+                if(Mathf.Abs(track.Curvature(race.Distance))>.007f&&race.Drift*Mathf.Sign(track.Curvature(race.Distance))<-1)
                 {
                     Assert.LessOrEqual(track.Curvature(race.Distance)*yaw,0,$"The car must not turn itself into the bend at {race.Distance:0}.");
                     if(Mathf.Abs(yaw)>.2f)outward++;

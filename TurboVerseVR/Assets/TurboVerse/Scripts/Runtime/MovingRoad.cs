@@ -343,8 +343,10 @@ namespace TurboVerse
                 var leftRail=TrackSchedule.RailOffset(at,data,theme.Id,side,world,profile,-1);
                 var rightRail=TrackSchedule.RailOffset(at,data,theme.Id,side,world,profile,1);
                 var shoulderWidth=TrackSchedule.ShoulderWidth(profile,world);
-                var leftBorder=leftRail<0?shoulderWidth:leftRail;
-                var rightBorder=rightRail<0?shoulderWidth:rightRail;
+                var innerEdge=0;
+                if(profile.Divided){var o=TrackSchedule.Profile(at,theme.Id,-side,world).Offset;innerEdge=o<0||o==0&&side>0?-1:1;}
+                var leftBorder=leftRail<0?(innerEdge==-1?0:shoulderWidth):leftRail;
+                var rightBorder=rightRail<0?(innerEdge==1?0:shoulderWidth):rightRail;
                 roadPoints[2*i]=leftEdge; roadPoints[2*i+1]=rightEdge;
                 secondPoints[2*i]=secondPoints[2*i+1]=center;
                 if(profile.Divided)

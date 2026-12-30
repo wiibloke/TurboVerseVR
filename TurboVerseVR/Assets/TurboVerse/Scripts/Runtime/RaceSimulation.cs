@@ -31,7 +31,7 @@ namespace TurboVerse
         public float Turbo {get;private set;} public float TurboPower {get;private set;} public bool TurboActive=>Turbo>0; public float JumpHeight=>0;
         public float CornerLoad {get;private set;} public float CornerDrag {get;private set;}
         public float SpeedFraction=>Mathf.Clamp01(Mathf.Min(Speed,25)*Drive/(25f*TrackSchedule.Gears[TrackSchedule.Gears.Length-1]));
-        public float SteeringVelocity {get;private set;} public float Cornering {get;private set;} public float Recovery {get;private set;} public float CrashAge {get;private set;}
+        public float SteeringVelocity {get;private set;} public float Cornering {get;private set;} public float BendPush {get;private set;} public float Drift {get;private set;} public float Recovery {get;private set;} public float CrashAge {get;private set;}
         public float VisualTime {get;private set;} public float MiniTime {get;private set;} public float PhaseTime {get;private set;}
         public int FireEncountered {get;private set;} public int FireCollected {get;private set;} public int FireBoosts {get;private set;}
         public int Bonus=>Result?.Points??0; public int DistancePoints {get;private set;} public int Branch {get;private set;}=1;
@@ -92,7 +92,7 @@ namespace TurboVerse
         public void Start(int level) => Start(level,Mode,Seed);
         public void Start(int level,RaceMode mode,int seed=1)
         {
-            Level=Progression.IsDrag(level)?level:Mathf.Clamp(level,1,LevelCount);Mode=mode;Seed=seed;rng=new SeedRandom(seed);Distance=Elapsed=RealElapsed=VisualTime=MiniTime=PhaseTime=0;Speed=25;Lateral=0;Score=DistancePoints=Damage=0;scoreProgress=0;FireMultiplier=1;FireLocked=false;FireBoosts=FireEncountered=FireCollected=0;Shield=Turbo=TurboPower=0;turboEnding=false;SteeringVelocity=Cornering=CornerLoad=CornerDrag=Recovery=CrashAge=0;State=RaceState.Playing;Phase=RacePhase.Road;World=WorldKind.Real;accumulator=gearTime=fireCooldown=boostTimer=collisionCooldown=spin=enemyTimer=lastSpawn=0;junctionIndex=bagIndex=spawnCount=killCount=0;bagIndex=3;lastLane=-99;branchChosen=false;lastSplit=0;Result=null;finishTime=0;BankedScore=0;LevelsPlayed=1;for(var i=0;i<boosts.Length;i++)boosts[i]=0;
+            Level=Progression.IsDrag(level)?level:Mathf.Clamp(level,1,LevelCount);Mode=mode;Seed=seed;rng=new SeedRandom(seed);Distance=Elapsed=RealElapsed=VisualTime=MiniTime=PhaseTime=0;Speed=25;Lateral=0;Score=DistancePoints=Damage=0;scoreProgress=0;FireMultiplier=1;FireLocked=false;FireBoosts=FireEncountered=FireCollected=0;Shield=Turbo=TurboPower=0;turboEnding=false;SteeringVelocity=Cornering=Drift=BendPush=CornerLoad=CornerDrag=Recovery=CrashAge=0;State=RaceState.Playing;Phase=RacePhase.Road;World=WorldKind.Real;accumulator=gearTime=fireCooldown=boostTimer=collisionCooldown=spin=enemyTimer=lastSpawn=0;junctionIndex=bagIndex=spawnCount=killCount=0;bagIndex=3;lastLane=-99;branchChosen=false;lastSplit=0;Result=null;finishTime=0;BankedScore=0;LevelsPlayed=1;for(var i=0;i<boosts.Length;i++)boosts[i]=0;
             wallCooldown=0;
             for(var i=0;i<Enemies.Length;i++)Enemies[i]=default;for(var i=0;i<Shots.Length;i++)Shots[i]=default;for(var i=0;i<EnemyShots.Length;i++)EnemyShots[i]=default;for(var i=0;i<Pickups.Length;i++)Pickups[i]=default;Breaker.Reset();Maze.Reset();BreakerReturning=false;BreakerResult=BreakerEnd.None;BreakerWon=false;BreakerReward=string.Empty;ReturnSpin=SpaceRoadReturn=0;SpaceAttempted=SpaceMissed=SpaceFailed=false;miniScore=0;
             SpeedGear=0;Drive=1;Branch=1;featureZone=0;featureOrigin=WorldKind.Real;LastPickup=null;Afterburner=queuedFire=false;
@@ -191,9 +191,16 @@ namespace TurboVerse
             if(IsDemo&&!guiding&&Mathf.Abs(steering)<.05f&&Mathf.Abs(Lateral)>boundary*.8f)
                 SteeringVelocity=Mathf.MoveTowards(SteeringVelocity,-Mathf.Sign(Lateral)*4,85*dt);
             if(guiding)corner=0;
-            Cornering=corner;
+            BendPush=corner;
+            // The car holds its heading: each bend builds a sideways drift that persists, even on the following
+            // straight, until the player steers against it. Nothing realigns the car with the road on its own.
+            // Growth stays below DriftBleed so full opposite lock can always hold the sharpest bend.
+            Drift=Mathf.Clamp(Drift+Mathf.Clamp(corner*DriftGain,-DriftGrowth,DriftGrowth)*dt,-14,14);
+            if(steering*Drift<0)Drift=Mathf.MoveTowards(Drift,0,Mathf.Abs(steering)*DriftBleed*Mathf.Lerp(1,patchGrip,.75f)*dt);
+            if(IsDemo||guiding)Drift=0;
+            Cornering=Drift;
             // Loose surfaces dull steering, but not so far that lane changes become sluggish at speed.
-            Lateral+= (SteeringVelocity*Mathf.Lerp(1,patchGrip,.75f)+corner)*dt;
+            Lateral+= (SteeringVelocity*Mathf.Lerp(1,patchGrip,.75f)+Drift)*dt;
             var scrub=SpeedFraction*(.05f*Mathf.Abs(SteeringVelocity)/11+.2f*Mathf.Clamp01((CornerLoad-.6f)/.6f));
             CornerDrag=Mathf.MoveTowards(CornerDrag,scrub,(scrub>CornerDrag?.8f:.4f)*dt);
             if(GravelActive)Lateral+=Mathf.Sin(Elapsed*4)*2.8f*dt;
@@ -224,7 +231,7 @@ namespace TurboVerse
                     EntrySpeed=RoadTravelSpeed();
                     Phase=RacePhase.EntryLane;PhaseTime=MiniTime=0;
                     Spin=CycloneHit=0;
-                    Cornering=0;
+                    Cornering=Drift=BendPush=0;
                     ClearPools();
                     Event?.Invoke(GameEvent.BonusEntry);
                     return;
@@ -320,6 +327,7 @@ namespace TurboVerse
         private void WallHit(float boundary)
         {
             var side=Mathf.Sign(Lateral);
+            if(Drift*side>0)Drift=0;
             if(IsDemo){Lateral=side*(boundary-.8f);SteeringVelocity=0;return;}
             if(wallCooldown>0){Lateral=side*boundary;return;}
             wallCooldown=.7f;Lateral=side*(boundary-.45f);
@@ -333,6 +341,14 @@ namespace TurboVerse
             const float carHalfWidth=.85f;
             var profile=TrackSchedule.Profile(at,Level,Branch,World);
             var width=profile.Width(at);
+            if(profile.Divided&&Mathf.Abs(Lateral)>width*.5f)
+            {
+                // Drifting across an open fork puts the car on the neighbouring carriageway, not behind a divider.
+                var other=TrackSchedule.Profile(at,Level,-Branch,World);
+                var across=Lateral+profile.Offset-other.Offset;
+                if(Mathf.Abs(across)<other.Width(at)*.5f&&Mathf.Abs(other.Height-profile.Height)<.2f)
+                {Branch=-Branch;Lateral=across;profile=other;width=other.Width(at);}
+            }
             var side=Lateral<0?-1:1;
             var rail=TrackSchedule.RailOffset(at,Schedule,Level,Branch,World,profile,side);
             if(rail<0)return;
@@ -589,15 +605,18 @@ namespace TurboVerse
         public static float SteerLimit(float speedFraction)=>11*Mathf.Lerp(1,.7f,speedFraction);
         private void UpdateSteering(float dt,float steer,float speedFraction=0)=>
             SteeringVelocity=Mathf.MoveTowards(SteeringVelocity,steer*SteerLimit(speedFraction),(steer==0?Mathf.Lerp(85,55,speedFraction):Mathf.Lerp(75,42,speedFraction))*dt);
-        // Keep an outward drift in low gears, with stronger load in fast corners.
+        // The road bends away under a car that holds its heading: the outward drift is the bend times the
+        // travel speed over a short heading-hold distance, so an unsteered car meets the outside rail in every
+        // real bend. Full lock still holds the line at all but the fastest speeds in the tightest bends.
+        public const float HeadingHold=11f,DriftGain=1.6f,DriftBleed=30f,DriftGrowth=18f;
         public static float CornerPush(float sweep,float speedFraction,int level,float grip,WorldKind world)
         {
-            var progression=Mathf.Lerp(.8f,1.15f,(Mathf.Clamp(level,1,LevelCount)-1)/(float)(LevelCount-1));
+            var progression=Mathf.Lerp(.9f,1.1f,(Mathf.Clamp(level,1,LevelCount)-1)/(float)(LevelCount-1));
             var surface=Mathf.Lerp(1.1f,1,Mathf.Clamp01(grip));
             var hover=world==WorldKind.Neon?.8f:1;
             var n=Mathf.Clamp01(speedFraction);
-            var response=Mathf.Max(n*n*n,Mathf.Min(.37f,3.7f*n));
-            return -Mathf.Sign(sweep)*Mathf.Min(14,2.6f*Mathf.Abs(sweep)*TopTravel*response*progression*surface*hover);
+            var travel=TopTravel*Mathf.Pow(n,1.2f);
+            return -Mathf.Sign(sweep)*HeadingHold*Mathf.Abs(sweep)*travel*progression*surface*hover;
         }
         public const float TopTravel=25*.5525f*8;
         private float RoadTravelSpeed()
@@ -648,7 +667,7 @@ namespace TurboVerse
             Lateral=lane.Centre;
             if(lane.Space)EnterSpace();else EnterBreaker();
         }
-        private void Snapshot(){originDistance=Distance;originElapsed=Elapsed;originReal=RealElapsed;originPoints=DistancePoints;originLane=Lateral;miniScore=0;PhaseTime=0;MiniTime=0;Turbo=0;TurboPower=0;turboEnding=false;SteeringVelocity=0;CornerLoad=CornerDrag=0;ClearPools();}
+        private void Snapshot(){originDistance=Distance;originElapsed=Elapsed;originReal=RealElapsed;originPoints=DistancePoints;originLane=Lateral;miniScore=0;PhaseTime=0;MiniTime=0;Turbo=0;TurboPower=0;turboEnding=false;SteeringVelocity=Drift=BendPush=0;CornerLoad=CornerDrag=0;ClearPools();}
         private void EnterBreaker(){Snapshot();BreakerReturning=false;BreakerResult=BreakerEnd.None;BreakerWon=false;BreakerReward=string.Empty;Breaker.Reset();Maze.Reset();if(Entry.Maze)Maze.Start(Level);Phase=RacePhase.TunnelBreakerTravel;Event?.Invoke(GameEvent.BreakerStart);}
         private void EnterSpace(){Snapshot();SpaceAttempted=true;SpaceFailed=false;SpaceGame.Start(FireMultiplier,Level);SpaceGame.Demo=IsDemo;Lateral=0;Phase=RacePhase.SpaceLaunch;Event?.Invoke(GameEvent.SpaceStart);}
         /// <summary>Explicit exit from an active bonus (pause menu).</summary>
@@ -715,8 +734,9 @@ namespace TurboVerse
             Phase=SpaceGame.Phase==SpacePhase.Launch?RacePhase.SpaceLaunch:SpaceGame.Phase==SpacePhase.Flight?RacePhase.SpaceFlight:SpaceGame.Phase==SpacePhase.Battle?RacePhase.SpaceBattle:RacePhase.SpaceReturn;
         }
         // ---- Airfield drag race: a straight 6-lane runway against a rival pacing the target average multiplier.
-        public const float DragLength=2400f,DragLaneWidth=4f,DragHalfWidth=12f,DragUnit=25*.5525f,DragRivalLane=2f,DragStartLane=-2f,DragRivalLaunch=4f;
-        public const int DragCarCount=36;
+        public const float DragLength=7200f,DragLaneWidth=4f,DragHalfWidth=12f,DragUnit=25*.5525f,DragRivalLane=2f,DragStartLane=-2f,DragRivalLaunch=4f;
+        public const int DragCarCount=120;
+        public static float DragTurboSpacing(int level)=>level==Progression.DragTwo?420f:560f;
         public bool Drag=>Progression.IsDrag(Level);
         public int DragTarget=>Progression.DragTarget(Level);
         public float RivalDistance {get;private set;}
@@ -740,11 +760,15 @@ namespace TurboVerse
             Lateral=DragStartLane;SpeedGear=0;Drive=1;RivalDistance=RivalSpeed=0;
             for(var i=0;i<Pickups.Length;i++)Pickups[i]=default;
             var random=new SeedRandom(Level*7919+Seed);
-            var turbos=Level==Progression.DragTwo?9:7;
-            for(var i=0;i<turbos;i++)
+            // One 3 s turbo carries the car ~660 m, so turbos closer than that can be chained all the way down the strip.
+            // Each turbo is at most two lanes from the last, so a chain can be steered at full turbo speed.
+            var turboSpacing=DragTurboSpacing(Level);var turbos=0;var turboLane=1;
+            for(var at=120f;at<DragLength-300&&turbos<Pickups.Length;at+=turboSpacing)
             {
-                var lane=random.Range(0,6);if(lane==3)lane=random.Next()<.5f?2:4;
-                Pickups[i]=new Pickup{Active=true,Kind="turbo",At=260+i*(DragLength-520)/(turbos-1)+(random.Next()-.5f)*60,Lane=DragLaneX(lane)};
+                var lane=turboLane;while(lane==turboLane||lane==3)lane=Mathf.Clamp(turboLane+random.Range(-2,3),0,5);
+                turboLane=lane;
+                var jitter=turbos==0?0:(random.Next()-.5f)*60;
+                Pickups[turbos++]=new Pickup{Active=true,Kind="turbo",At=at+jitter,Lane=DragLaneX(lane)};
             }
             var spacing=Level==Progression.DragTwo?62f:88f;var count=0;var lastLane=-1;
             for(var at=320f;at<DragLength-60&&count<DragCars.Length;at+=spacing*(.75f+random.Next()*.5f))

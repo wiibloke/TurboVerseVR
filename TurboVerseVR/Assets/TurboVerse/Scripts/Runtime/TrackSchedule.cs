@@ -150,7 +150,11 @@ namespace TurboVerse
                 if(edge==(onLeft?-1:1))
                 {
                     var sameDeck=1-Mathf.InverseLerp(.2f,1.5f,Mathf.Abs(other.Height-profile.Height));
-                    shoulder=Mathf.Lerp(shoulder,Mathf.Clamp(Mathf.Abs(other.Offset-profile.Offset)-profile.Width(at),0,shoulder),profile.Blend*sameDeck);
+                    // Never let the inner barrier reach into the neighbouring carriageway on the same deck.
+                    var gap=Mathf.Abs(other.Offset-profile.Offset)-(profile.Width(at)+other.Width(at))*.5f;
+                    shoulder=Mathf.Lerp(shoulder,Mathf.Clamp(gap,0,shoulder),sameDeck);
+                    // Where the carriageways still overlap (or the other deck passes overhead) there is no room for a divider.
+                    if(InsideOther(at,profile,other,edge,shoulder))return -1;
                 }
             }
             var entry=data.Entry;
@@ -158,6 +162,12 @@ namespace TurboVerse
                 return at<entry.Path[entry.Nose].At?-1:
                     Mathf.Lerp(.28f,shoulder,Mathf.InverseLerp(entry.Start+60,entry.Start+75,at));
             return shoulder;
+        }
+
+        internal static bool InsideOther(float at,SplitProfile profile,SplitProfile other,int edge,float rail)
+        {
+            var x=profile.Offset+edge*(profile.Width(at)*.5f+rail);
+            return Mathf.Abs(x-other.Offset)<other.Width(at)*.5f-.05f&&other.Height-profile.Height>-.2f;
         }
 
         internal static bool TunnelAt(float at,int level,WorldKind world,TrackScheduleData data)

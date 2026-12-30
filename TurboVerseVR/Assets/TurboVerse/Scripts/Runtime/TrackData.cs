@@ -53,7 +53,7 @@ namespace TurboVerse
         public static readonly int[] Order={1,2,3,4,5,DragOne,6,7,8,9,10,11,12,13,DragTwo,14,15,16,17,18,19,20};
         public static int Count=>Order.Length;
         public static bool IsDrag(int level)=>level==DragOne||level==DragTwo;
-        public static int DragTarget(int level)=>level==DragTwo?8:6;
+        public static int DragTarget(int level)=>level==DragTwo?14:10;
         public static int Slot(int level){var i=Array.IndexOf(Order,level);return i<0?0:i;}
         public static int At(int slot)=>Order[Mathf.Clamp(slot,0,Order.Length-1)];
         public static int Next(int level)=>At(Slot(level)+1);

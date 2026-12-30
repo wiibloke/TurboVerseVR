@@ -158,7 +158,7 @@ public sealed class MenuTests
             }
             front.Find("Levels/Level 22").GetComponent<Button>().onClick.Invoke();Assert.AreEqual(20,chosen);
             front.Find("Levels/Level 6").GetComponent<Button>().onClick.Invoke();Assert.AreEqual(Progression.DragOne,chosen);
-            Assert.AreEqual("DRAG x6 • AIRFIELD",front.Find("Levels/Level 6/Course number 6").GetComponent<Text>().text);
+            Assert.AreEqual("DRAG x10 • AIRFIELD",front.Find("Levels/Level 6/Course number 6").GetComponent<Text>().text);
             hud.Levels(20,1,true);
             Assert.IsEmpty(front.Find("Levels/Level 22/Course status 22").GetComponent<Text>().text);
             Assert.AreEqual("ALL COURSES UNLOCKED",front.Find("Levels/Selector unlock").GetComponent<Text>().text);

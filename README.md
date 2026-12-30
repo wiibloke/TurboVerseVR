@@ -398,10 +398,19 @@ Three.js build. The default scene bootstraps the game automatically.
   illuminated gates and energy pickups.
 - Shared HUD: central score, damage shield gauge, digital speed and fire gauge.
 - Campaign: 22 stages. Two airfield drag races sit between levels 5 and 6
-  (average ×6 to win) and between levels 13 and 14 (average ×8). Each is a
-  straight 2.4 km, six-lane runway against a rival car that averages exactly
-  the target, with turbo pickups, oncoming cars and crash barriers at the
-  runway edges. Older saves are migrated to the new stage order.
+  (average ×10 to win) and between levels 13 and 14 (average ×14). Each is a
+  straight 7.2 km, six-lane runway against a rival car that averages exactly
+  the target, with oncoming cars and crash barriers at the runway edges. Full
+  throttle alone only averages about ×8: a 3 s turbo carries the car ~660 m,
+  and turbos are laid every ~560 m (race 1) or ~420 m (race 2), each within two
+  lanes of the last, so only a chained run wins. Older saves are migrated to
+  the new stage order.
+- Steering: with assistance off nothing steers for the player. Each bend
+  builds a sideways drift that persists until the player steers against it,
+  so a car left unsteered runs wide into the crash barrier. Inner barriers at
+  forks stop at the neighbouring carriageway and are left out where the two
+  roads still overlap or one deck passes over the other; drifting across an
+  open fork puts the car on the other carriageway.
 - Hills: sand, outback and coast tracks (levels 4–6 and 18–20) and the drag
   strips are flat; the other tracks keep their climbs and descents.
 - Space Battle: the player car and the raiders have headlights that point in

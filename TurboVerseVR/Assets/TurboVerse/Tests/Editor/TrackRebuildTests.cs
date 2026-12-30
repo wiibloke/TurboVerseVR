@@ -157,14 +157,28 @@ public sealed class TrackRebuildTests
                     var sweep=track.Sweep(at,30);
                     if(assist==Assist.Off&&Mathf.Abs(sweep)>.002f&&
                         !TrackSchedule.Profile(at-31,5,race.Branch).Active&&!TrackSchedule.Profile(at+31,5,race.Branch).Active)
-                        Assert.LessOrEqual(race.Cornering*sweep,0,"Off must never pull the car into a bend.");
-                    maximum=Mathf.Max(maximum,Mathf.Abs(race.Cornering));
+                        Assert.LessOrEqual(race.BendPush*sweep,0,"Off must never pull the car into a bend.");
+                    maximum=Mathf.Max(maximum,Mathf.Abs(race.BendPush));
                 }
             }
             return maximum;
         }
         var off=Drive(Assist.Off);var low=Drive(Assist.Low);var medium=Drive(Assist.Medium);var high=Drive(Assist.High);
         Assert.Greater(off,low);Assert.Greater(low,medium);Assert.Greater(medium,high);Assert.Greater(high,0);
+    }
+    [Test]
+    public void AnUnsteeredCarKeepsItsDriftAfterABendAndRunsIntoTheBarrier()
+    {
+        var race=new RaceSimulation();race.Start(1);race.SteeringAssist=Assist.Off;var heldOnStraight=false;
+        for(var i=0;i<60*120&&race.Distance<1000;i++)
+        {
+            for(var j=0;j<race.Enemies.Length;j++)race.Enemies[j].Active=false;
+            race.Step(RaceSimulation.FixedStep,new RaceInput(0,true,false,false));
+            if(Mathf.Abs(race.BendPush)<.01f&&Mathf.Abs(race.Drift)>3)heldOnStraight=true;
+            if(Mathf.Abs(race.Lateral)+.85f>=race.RoadWidthAt*.5f)break;
+        }
+        Assert.IsTrue(heldOnStraight,"Drift must persist on the straight after a bend. d="+race.Distance+" drift="+race.Drift+" lat="+race.Lateral);
+        Assert.Less(race.Distance,1000,"Without steering the car must reach the barrier.");
     }
     [Test]
     public void CornersPushOutwardWithSpeedAndSurfaceAndCostSpeedWhenOverdriven()
@@ -198,5 +212,50 @@ public sealed class TrackRebuildTests
         Assert.Greater(looseWidest,1,"Ignoring a fast alpine bend runs the car off the road.");
         Drive(17,true,out _,out var heldDrag);
         Assert.Greater(heldDrag,.02f,"Fighting a fast bend scrubs speed.");
+    }
+
+    private static readonly System.Reflection.MethodInfo RailOffset=typeof(TrackSchedule).GetMethod("RailOffset",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic);
+    [Test]
+    public void InnerBarriersNeverSitInsideOrUnderTheNeighbouringCarriageway()
+    {
+        for(var level=1;level<=TrackData.CircuitCount;level++)
+        {
+            var data=TrackSchedule.Get(level);var hidden=0;
+            foreach(var world in new[]{WorldKind.Real,WorldKind.Terra,WorldKind.Neon})
+            for(var side=-1;side<=1;side+=2)
+            for(var at=0f;at<TrackSchedule.Distance;at+=2)
+            {
+                var p=TrackSchedule.Profile(at,level,side,world);
+                if(!p.Divided)continue;
+                var o=TrackSchedule.Profile(at,level,-side,world);
+                for(var edge=-1;edge<=1;edge+=2)
+                {
+                    var rail=(float)RailOffset.Invoke(null,new object[]{at,data,level,side,world,p,edge});
+                    if(rail<0){hidden++;continue;}
+                    var x=p.Offset+edge*(p.Width(at)*.5f+rail);
+                    var inside=Mathf.Abs(x-o.Offset)<o.Width(at)*.5f-.05f;
+                    Assert.IsFalse(inside&&o.Height-p.Height>-.2f,"Level "+level+" "+world+" side "+side+" edge "+edge+" at "+at);
+                }
+            }
+            if(level>=3&&level<=14)Assert.Greater(hidden,0,"Overlapping forks drop the divider on level "+level);
+        }
+    }
+    [Test]
+    public void DriftingAcrossAnOpenForkMovesOntoTheOtherCarriagewayWithoutAWallHit()
+    {
+        const int level=5;
+        var zone=System.Array.Find(TrackSchedule.Get(level).Splits,z=>!TrackSchedule.Feature(level,z.Id).HasValue);
+        var at=zone.At-80;
+        var race=new RaceSimulation();race.Start(level);
+        typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Distance)).SetValue(race,at);
+        race.Step(RaceSimulation.FixedStep,new RaceInput());
+        var branch=race.Branch;
+        var p=TrackSchedule.Profile(race.Distance,level,branch);var o=TrackSchedule.Profile(race.Distance,level,-branch);
+        var toward=Mathf.Sign(o.Offset-p.Offset);if(toward==0)toward=-branch;
+        typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Lateral)).SetValue(race,toward*(p.Width(race.Distance)*.5f+.4f));
+        race.Step(RaceSimulation.FixedStep,new RaceInput());
+        Assert.AreEqual(-branch,race.Branch);
+        Assert.AreEqual(0,race.Damage);
+        Assert.Less(Mathf.Abs(race.Lateral),TrackSchedule.Profile(race.Distance,level,race.Branch).Width(race.Distance)*.5f);
     }
 }

@@ -13,8 +13,8 @@ public sealed class DragRaceTests
         Assert.AreEqual(Progression.DragTwo,Progression.Next(13));
         Assert.AreEqual(14,Progression.Next(Progression.DragTwo));
         Assert.IsTrue(Progression.IsLast(20));
-        Assert.AreEqual(6,Progression.DragTarget(Progression.DragOne));
-        Assert.AreEqual(8,Progression.DragTarget(Progression.DragTwo));
+        Assert.AreEqual(10,Progression.DragTarget(Progression.DragOne));
+        Assert.AreEqual(14,Progression.DragTarget(Progression.DragTwo));
         Assert.AreEqual(Progression.Slot(6)+1,Progression.StageFromLegacy(6));
         var race=new RaceSimulation();race.Start(5,RaceMode.Campaign);race.CompleteLevel(100);race.Next();
         Assert.AreEqual(Progression.DragOne,race.Level);Assert.IsTrue(race.Drag);
@@ -31,8 +31,8 @@ public sealed class DragRaceTests
         foreach(var level in new[]{1,11,15})Assert.IsFalse(TrackSchedule.Flat(level));
     }
 
-    [TestCase(6)]
-    [TestCase(8)]
+    [TestCase(10)]
+    [TestCase(14)]
     public void RivalFinishesTheRunwayExactlyOnTheTargetAverage(int target)
     {
         var time=RaceSimulation.RivalFinishTime(target);
@@ -48,14 +48,26 @@ public sealed class DragRaceTests
         return race;
     }
 
-    [Test]
-    public void BeatingTheTargetAverageWinsTheDragRace()
+    private static float SteerToNextTurbo(RaceSimulation race)
     {
-        var race=Drag(Progression.DragOne);
-        for(var i=0;i<60*200&&race.State==RaceState.Playing;i++)race.Step(RaceSimulation.FixedStep,new RaceInput(0,true,false,false));
+        var target=race.Lateral;var nearest=float.MaxValue;
+        foreach(var p in race.Pickups)if(p.Active&&p.At>race.Distance-1&&p.At<nearest){nearest=p.At;target=p.Lane;}
+        return Mathf.Clamp((target-race.Lateral)*.8f-race.SteeringVelocity*.05f,-1,1);
+    }
+
+    [TestCase(Progression.DragOne,6)]
+    [TestCase(Progression.DragTwo,14)]
+    public void ChainingTurbosBeatsTheTargetButFullThrottleAloneLoses(int level,int next)
+    {
+        var race=Drag(level);
+        for(var i=0;i<60*200&&race.State==RaceState.Playing;i++)race.Step(RaceSimulation.FixedStep,new RaceInput(SteerToNextTurbo(race),true,false,false));
         Assert.AreEqual(RaceState.Complete,race.State,"Average x"+race.DragAverage);
-        Assert.GreaterOrEqual(race.DragAverage,6);
-        Assert.AreEqual(Progression.Slot(6)+1,race.Unlocked);
+        Assert.GreaterOrEqual(race.DragAverage,race.DragTarget);
+        Assert.AreEqual(Progression.Slot(next)+1,race.Unlocked);
+        var plain=Drag(level);
+        for(var i=0;i<plain.Pickups.Length;i++)plain.Pickups[i].Active=false;
+        for(var i=0;i<60*200&&plain.State==RaceState.Playing;i++)plain.Step(RaceSimulation.FixedStep,new RaceInput(0,true,false,false));
+        Assert.AreEqual(RaceState.Over,plain.State,"Average x"+plain.DragAverage);
     }
 
     [Test]
@@ -88,9 +100,17 @@ public sealed class DragRaceTests
     {
         var race=new RaceSimulation();race.Start(Progression.DragTwo,RaceMode.ExplicitLevel);
         var turbos=0;foreach(var p in race.Pickups)if(p.Active&&p.Kind=="turbo")turbos++;
-        Assert.AreEqual(9,turbos);
+        Assert.AreEqual(17,turbos);
+        var last=race.Pickups[0];
+        for(var i=1;i<turbos;i++)
+        {
+            var p=race.Pickups[i];
+            Assert.Less(p.At-last.At,600,"A 3 s turbo must reach the next one.");
+            Assert.LessOrEqual(Mathf.Abs(p.Lane-last.Lane),2*RaceSimulation.DragLaneWidth+.01f);
+            last=p;
+        }
         var cars=0;foreach(var c in race.DragCars)if(c.Active){cars++;Assert.Greater(Mathf.Abs(c.X-RaceSimulation.DragLaneX(3)),1.5f);}
-        Assert.Greater(cars,20);
+        Assert.Greater(cars,90);
     }
 
     [Test]
