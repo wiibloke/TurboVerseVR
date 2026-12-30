@@ -31,24 +31,23 @@ namespace TurboVerse
         public bool HomeVisible=>home.gameObject.activeSelf;
         public bool LevelsVisible=>levels.gameObject.activeSelf;
         public bool OptionsVisible=>options.gameObject.activeSelf;
-        private bool homeFraming;
-        private void FrameHome(bool active,Camera view=null)
+        private bool anchored;
+        private void Frame()
         {
-            if(!active)
-            {
-                if(!homeFraming)return;
-                homeFraming=false;
-                root.localPosition=new Vector2(0,ArcadeHud.MenuY);
-                root.localRotation=Quaternion.identity;
-                root.localScale=Vector3.one*ArcadeHud.MenuScale;
-                return;
-            }
-            if(!ArcadeHud.Xr||!view)return;
-            homeFraming=true;
-            root.SetPositionAndRotation(view.transform.TransformPoint(0,0,4),view.transform.rotation);
-            root.localScale=Vector3.one*2.1f;
+            if(!ArcadeHud.Xr||anchored)return;
+            var view=root.GetComponentInParent<Canvas>().worldCamera;
+            if(!view)return;
+            var camera=view.transform;
+            var forward=Vector3.ProjectOnPlane(camera.forward,Vector3.up);
+            if(forward.sqrMagnitude<.01f)return;
+            var rotation=Quaternion.LookRotation(forward.normalized,Vector3.up);
+            var position=camera.position+rotation*Vector3.forward*4;
+            root.localPosition=root.parent.InverseTransformPoint(position);
+            root.localRotation=Quaternion.Inverse(root.parent.rotation)*rotation;
+            root.localScale=Vector3.one*ArcadeHud.MenuScale;
+            anchored=true;
         }
-        public void FollowHome(Camera view){if(home.gameObject.activeSelf)FrameHome(true,view);}
+        public void Recenter(){anchored=false;if(root.gameObject.activeSelf)Frame();}
 
         public ArcadeMenuUI(RectTransform canvas,Font font)
         {
@@ -87,14 +86,14 @@ namespace TurboVerse
             music.gameObject.SetActive(false);
             for(var i=0;i<3;i++)
             {
-                var x=i==0?-530:i==1?530:0;var y=i==2?-120:420;
+                var x=i==0?-500:i==1?500:0;var y=i==2?-120:390;
                 var name=i==0?"Settings":i==1?"Leaderboard":"Race";
-                var button=Graphic(name,home,x,y,i==2?322:116,i==2?97:76,i==2?cell:plate,Color.white);
+                var button=Graphic(name,home,x,y,i==2?322:160,i==2?97:76,i==2?cell:plate,Color.white);
                 button.raycastTarget=true;
                 homeButtons[i]=button;
                 var icon=Graphic(name+" icon",button.rectTransform,0,i==2?0:12,i==2?0:42,i==2?0:42,ring,White);
                 if(i==0)Wheel(icon);else if(i==1)Trophy(icon);else icon.gameObject.SetActive(false);
-                var text=Text(name+" label",button.rectTransform,0,i==2?0:-18,i==2?270:105,i==2?62:22,i==2?"RACE":name.ToUpperInvariant(),i==2?40:17,White);
+                var text=Text(name+" label",button.rectTransform,0,i==2?0:-18,i==2?270:145,i==2?62:22,i==2?"RACE":name.ToUpperInvariant(),i==2?40:17,White);
                 text.fontStyle=FontStyle.BoldAndItalic;
             }
             flag=Rect("Checkered flag",home,0,-120,284,88);
@@ -138,7 +137,7 @@ namespace TurboVerse
             Text("Level helper",levels,0,-319,1140,35,"A / ENTER  COURSE MAP   •   STICK / ARROWS  NAVIGATE   •   B / ESC  HOME",19,muted);
             options=Rect("Options",root,0,0,1280,720);
             Text("Options title",options,0,298,800,60,"SETTINGS",36,Gold);
-            optionsBack=Graphic("Options back button",options,520,298,145,46,plate,White).gameObject.AddComponent<Button>();
+            optionsBack=Graphic("Options back button",options,0,-410,180,46,plate,White).gameObject.AddComponent<Button>();
             Text("Options back label",optionsBack.GetComponent<RectTransform>(),0,0,140,30,"BACK",21,White);
             optionTitle=Text("Options selected",options,0,251,900,32,"",19,White);
             for(var i=0;i<rows.Length;i++)
@@ -157,10 +156,10 @@ namespace TurboVerse
                     volumes[i-10,1]=Action("Volume up "+i,row.rectTransform,315,0,42,30,"+",White);
                 }
             }
-            optionValue=Text("Options value",options,0,-335,900,32,"",20,Cyan);
-            optionHelp=Text("Options help",options,0,-380,1050,42,"",22,White);
-            qualityHelp=Text("Quality help",options,0,-420,1100,28,"",16,muted);
-            Text("Options back",options,0,-460,1100,28,"UP / DOWN  OPTION   •   LEFT / RIGHT  CHANGE   •   B / ESC  BACK",15,White);
+            optionValue=Text("Options value",options,0,-325,900,32,"",20,Cyan);
+            optionHelp=Text("Options help",options,0,-365,1050,42,"",22,White);
+            qualityHelp=Text("Quality help",options,0,-450,1100,28,"",16,muted);
+            Text("Options back",options,0,-480,1100,28,"UP / DOWN  OPTION   •   LEFT / RIGHT  CHANGE   •   B / ESC  BACK",15,White);
             preview=Rect("Preview",root,0,0,1280,720);
             preview.localScale=levels.localScale;
             CoursePanel(preview,"Preview backing",menuMetal);
@@ -274,13 +273,12 @@ namespace TurboVerse
 
         public void Hide()
         {
-            FrameHome(false);
             root.gameObject.SetActive(false);
             home.gameObject.SetActive(false);levels.gameObject.SetActive(false);options.gameObject.SetActive(false);preview.gameObject.SetActive(false);result.gameObject.SetActive(false);
         }
         public void ShowHome(ArcadeMenuState state,int level,int unlocked,bool all,float time,bool muted)
         {
-            FrameHome(true,root.GetComponentInParent<Canvas>().worldCamera);
+            Frame();
             root.gameObject.SetActive(true);veil.gameObject.SetActive(true);
             veil.color=new Color(.025f,.045f,.085f,.52f);
             home.gameObject.SetActive(true);levels.gameObject.SetActive(false);options.gameObject.SetActive(false);preview.gameObject.SetActive(false);result.gameObject.SetActive(false);
@@ -296,7 +294,7 @@ namespace TurboVerse
         }
         public void ShowLevels(int selected,int unlocked,bool all)
         {
-            FrameHome(false);
+            Frame();
             root.gameObject.SetActive(true);veil.gameObject.SetActive(true);
             home.gameObject.SetActive(false);levels.gameObject.SetActive(true);options.gameObject.SetActive(false);preview.gameObject.SetActive(false);result.gameObject.SetActive(false);
             if(lastLevel==selected&&lastUnlocked==unlocked&&lastAll==all)return;
@@ -314,7 +312,7 @@ namespace TurboVerse
         }
         public void ShowOptions(ArcadeMenuState state,QuestTier tier,RaceSimulation race)
         {
-            FrameHome(false);
+            Frame();
             root.gameObject.SetActive(true);veil.gameObject.SetActive(true);
             home.gameObject.SetActive(false);levels.gameObject.SetActive(false);options.gameObject.SetActive(true);preview.gameObject.SetActive(false);result.gameObject.SetActive(false);
             option=state.Option;
@@ -327,14 +325,15 @@ namespace TurboVerse
                 rowLabels[i].text=labels[i];rowValues[i].text=values[i];
                 rowLabels[i].color=i==option?Gold:White;rowValues[i].color=i==option?Cyan:White;
             }
-            optionValue.text=values[option];
-            optionHelp.text=option==0?(state.LeftHand?"LEFT HANDED: RIGHT STICK STEERS / RIGHT TRIGGER ACCELERATES":"RIGHT HANDED: LEFT STICK STEERS / LEFT TRIGGER ACCELERATES"):option==1?"HOLD GAS for maximum control, or enable automatic acceleration.":option==2?"OFF: PLAYER STEERS  /  LOW: 5%  /  MEDIUM: 10%  /  HIGH: 20%":option==3?"Immersive VR switches between chase and cockpit; Classic uses exterior views.":option==4?ArcadeMenuState.QualityHint(state.Quality):option==5?"A subtle edge vignette at speed and during turbo; Immersive only.":option==6?"Feedback on pickups, collisions, crashes and mini-game events.":option==7?"Dashboard speedometer in miles per hour (MPH) or kilometres per hour (KPH).":option==8?"Reset the headset-facing origin without changing the race.":option==9?"Restore controls and quality without deleting progress or scores.":option==10?"Race music volume. Left / right adjusts in 25% steps.":option==11?"Title music volume. Left / right adjusts in 25% steps.":"Sound effects volume. Left / right adjusts in 25% steps.";
+            Mark(optionsBack.GetComponent<Image>(),option==ArcadeMenuState.BackOption);
+            optionValue.text=option==ArcadeMenuState.BackOption?"BACK":values[option];
+            optionHelp.text=option==ArcadeMenuState.BackOption?"A / ENTER  RETURN TO THE PREVIOUS SCREEN":option==0?(state.LeftHand?"LEFT HANDED: RIGHT STICK STEERS / RIGHT TRIGGER ACCELERATES":"RIGHT HANDED: LEFT STICK STEERS / LEFT TRIGGER ACCELERATES"):option==1?"HOLD GAS for maximum control, or enable automatic acceleration.":option==2?"OFF: PLAYER STEERS  /  LOW: 5%  /  MEDIUM: 10%  /  HIGH: 20%":option==3?"Immersive VR switches between chase and cockpit; Classic uses exterior views.":option==4?ArcadeMenuState.QualityHint(state.Quality):option==5?"A subtle edge vignette at speed and during turbo; Immersive only.":option==6?"Feedback on pickups, collisions, crashes and mini-game events.":option==7?"Dashboard speedometer in miles per hour (MPH) or kilometres per hour (KPH).":option==8?"Reset the headset-facing origin without changing the race.":option==9?"Restore controls and quality without deleting progress or scores.":option==10?"Race music volume. Left / right adjusts in 25% steps.":option==11?"Title music volume. Left / right adjusts in 25% steps.":"Sound effects volume. Left / right adjusts in 25% steps.";
             if(option>=8&&state.Status.Length>0)optionHelp.text=state.Status;
             qualityHelp.text=tier==QuestTier.Quest3?"MEDIUM: 72 HZ  •  HIGH: 90 HZ  •  ULTRA: 120 HZ":tier==QuestTier.Quest2?"QUEST 2: MEDIUM / 72 HZ  •  HIGH AND ULTRA REQUIRE QUEST 3":"ULTRA REQUIRES QUEST 3  •  MEDIUM / HIGH AVAILABLE";
         }
         public void ShowPreview(int level,int selection,bool canPlay,bool all)
         {
-            FrameHome(false);
+            Frame();
             root.gameObject.SetActive(true);veil.gameObject.SetActive(true);
             home.gameObject.SetActive(false);levels.gameObject.SetActive(false);options.gameObject.SetActive(false);preview.gameObject.SetActive(true);result.gameObject.SetActive(false);
             var playImage=play.GetComponent<Image>();
@@ -358,7 +357,7 @@ namespace TurboVerse
 
         public void ShowResult(RaceSimulation race,ResultFlow flow,Leaderboard board,char[] initials,int cursor,bool submitted)
         {
-            FrameHome(false);
+            Frame();
             root.gameObject.SetActive(true);veil.gameObject.SetActive(true);veil.color=new Color(.025f,.045f,.085f,.62f);
             home.gameObject.SetActive(false);levels.gameObject.SetActive(false);options.gameObject.SetActive(false);preview.gameObject.SetActive(false);result.gameObject.SetActive(true);
             var over=race.State==RaceState.Over;var final=Progression.IsLast(race.Level)&&race.State==RaceState.Complete;var split=!over&&!final;

@@ -122,8 +122,10 @@ top centre; the segmented BOOST bar and small track map sit at the bottom centre
 The corner layout stays clear of the road in both chase and cockpit views; the cockpit adds only the round racing wheel and the
 old dash shell has been removed. In VR the menus are centred at eye level and
 fill the view. The race HUD follows head movement, with the lower dials raised
-and the four corners closer to the centre of the player's view. The comfort vignette is head-locked and darkens only the edges.
-The VR home screen starts centred on the headset and slightly farther away.
+and the four corners spread around the centre of the player's view. The comfort vignette is head-locked and darkens only the edges.
+The VR menus share a fixed, centred view slightly farther away from the headset;
+they do not follow head movement. The settings Back button is centred below the
+options and is also reachable with up/down navigation.
 Steering assist defaults to Off. Low, Medium and High reduce corner drift by
 up to 5%, 10% and 20%, but never steer the car away from a rail. Curves,
 including split approaches, still require player correction. Ultra on Quest 3 increases scenery

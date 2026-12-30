@@ -176,15 +176,15 @@ namespace TurboVerse
                 result.Selection=result.Move(level!=0?level:vertical,race.State==RaceState.Complete&&!Progression.IsLast(race.Level)?3:2);
             if(screen==Screen.Preview)menuState.Preview=ArcadeMenuState.MovePreview(menuState.Preview,level,vertical,CanPlaySelected());
             if(screen==Screen.Levels&&(level!=0||vertical!=0))selected=ArcadeMenuState.MoveLevel(selected,level,vertical);
-            if(level!=0){if(screen==Screen.Home)menuState.Home=menuState.Move(menuState.Home,level,ArcadeMenuState.HomeCount);if(screen==Screen.Settings)ChangeSetting(level);}
-            if(vertical!=0){if(screen==Screen.Home)menuState.Home=menuState.Move(menuState.Home,vertical,ArcadeMenuState.HomeCount);if(screen==Screen.Settings){menuState.Option=menuState.Move(menuState.Option,vertical,ArcadeMenuState.ControlCount);menuState.Status=string.Empty;}}
+            if(level!=0){if(screen==Screen.Home)menuState.Home=menuState.Move(menuState.Home,level,ArcadeMenuState.HomeCount);if(screen==Screen.Settings&&menuState.Option!=ArcadeMenuState.BackOption)ChangeSetting(level);}
+            if(vertical!=0){if(screen==Screen.Home)menuState.Home=menuState.Move(menuState.Home,vertical,ArcadeMenuState.HomeCount);if(screen==Screen.Settings){menuState.Option=menuState.MoveOption(menuState.Option,vertical);menuState.Status=string.Empty;}}
             if(camera&&screen==Screen.Home&&UnityEngine.InputSystem.Keyboard.current?.cKey.wasPressedThisFrame==true){immersive=!immersive;menuState.Immersive=immersive;PlayerPrefs.SetInt("turbo.immersive",immersive?1:0);PlayerPrefs.Save();return;}
             if(select)
             {
                 if(screen==Screen.Home)HomeAction(menuState.Home);
                 else if(screen==Screen.Levels)LevelAction(selected);
                 else if(screen==Screen.Preview){if(menuState.Preview==0)StartRace();else if(menuState.Preview==1)StartDemo(false);else if(menuState.Preview==2)screen=Screen.Levels;else ReturnHome();}
-                else if(screen==Screen.Settings)ChangeSetting(1,true);
+                else if(screen==Screen.Settings){if(menuState.Option==ArcadeMenuState.BackOption)BackSettings();else ChangeSetting(1,true);}
                 else if(screen==Screen.Leaderboard)board.SetConsent(board.Consent!=true);
                 else if(screen==Screen.Result){if(result.Selection==1)HomeResult();else PrimaryResult();}
             }

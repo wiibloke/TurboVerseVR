@@ -35,7 +35,7 @@ namespace TurboVerse
         // In VR the camera looks level, so menus centre on eye level and fill most of the view;
         // the desktop camera is pitched down 10 degrees and keeps the original framing.
         public static float MenuY=>Xr?-.35f/.0018f:-400;
-        public static float MenuScale=>Xr?2.4f:2;
+        public static float MenuScale=>Xr?2.1f:2;
 
         public void Build(Camera view, Transform rig)
         {
@@ -109,10 +109,11 @@ namespace TurboVerse
             dashboard.gameObject.SetActive(false);
             instruments=new OpenRoadInstruments(root,rig,font);
             front=new ArcadeMenuUI(root,font);
+            var world=rig.GetComponentInParent<ArcadeWorld>();if(world)world.HeadsetAligned+=front.Recenter;
             celebration=new ArcadeCelebration(root);
             notifications=new ArcadeNotifications(root,font);
             loading=Panel("Level loading",root,new Vector2(0,MenuY),new Vector2(1280,720));
-            loading.localScale=Vector3.one*(Xr?2.4f:1.4f);
+            loading.localScale=Vector3.one*(Xr?MenuScale:1.4f);
             var blocker=Graphic("Loading blocker",loading,Vector2.zero,new Vector2(1280,720),null,Color.clear);blocker.raycastTarget=true;
             Graphic("Loading backing",loading,Vector2.zero,new Vector2(760,190),Badge(),ArcadeArt.ColorFrom("#09182C"));
             loadingTitle=Label("Loading title",loading,new Vector2(0,45),new Vector2(700,55),"LOADING LEVEL",34,ArcadeArt.White);
@@ -140,7 +141,7 @@ namespace TurboVerse
             loading.gameObject.SetActive(active);
             if(!active)return;
             loading.anchoredPosition=new Vector2(0,MenuY);
-            loading.localScale=Vector3.one*(Xr?2.4f:1.4f);
+            loading.localScale=Vector3.one*(Xr?MenuScale:1.4f);
             loadingTitle.text="LOADING LEVEL "+level;
             loadingDetail.text=detail;
             loadingFill.fillAmount=Mathf.Clamp01(progress);
@@ -276,7 +277,7 @@ namespace TurboVerse
             return ("ISLAND MAZE",(m.Choice<0?"TAKING LEFT":"TAKING RIGHT")+" • "+seconds+hits);
         }
 
-        private static readonly Vector3 HudAnchor=new Vector3(0,.35f,3.5f);
+        private static Vector3 HudAnchor=>new Vector3(0,.35f,Xr?4:3.5f);
         // Keep the road framing (10 degree pitch, 62 degree FOV) relative to steeper camera views.
         private void FollowViewTilt(bool follow)
         {
@@ -296,7 +297,6 @@ namespace TurboVerse
         {
             celebration.Tick(Time.unscaledDeltaTime);
             FollowViewTilt(running&&!race.OnEntryLane);
-            front.FollowHome(canvas.worldCamera);
             var road=running&&!race.InMiniGame;
             notifications.Show(road&&!paused);
             if(running&&!paused)notifications.Tick(Time.unscaledDeltaTime);
@@ -340,7 +340,7 @@ namespace TurboVerse
             menuAction.text=paused?"A / ENTER  RESUME":"LEVEL "+selected+"  /  "+(preview?"DEMO / AUTOPILOT":"RACE");
             menuHint.text=paused?"A / ENTER  RESUME    •    B / Y  EXIT":"A / ENTER  RACE    •    P  PREVIEW    •    STICK / ARROWS  LEVEL";
             if(running&&paused)options.gameObject.SetActive(false);
-            menu.localScale=Vector3.one*(Xr?running&&paused?2.3f:2:running&&paused?1.3f:1);
+            menu.localScale=Vector3.one*(Xr?running&&paused?MenuScale:2:running&&paused?1.3f:1);
             menu.anchoredPosition=new Vector2(0,Xr?MenuY:0);
             pauseResume.gameObject.SetActive(running&&paused);pauseExit.gameObject.SetActive(running&&paused);pauseSettings.gameObject.SetActive(running&&paused);
             pauseMini.gameObject.SetActive(running&&paused&&(race.Phase==RacePhase.TunnelBreaker||race.Phase==RacePhase.Maze||race.SpaceGame.Active));

@@ -170,7 +170,7 @@ public sealed class ArcadeArtTests
     }
 
     [Test]
-    public void VrHomeStartsCentredAndFurtherAwayAndLeavesOtherMenusUnchanged()
+    public void VrMenusShareAFixedCentredAnchorAndSettingsBackIsReachable()
     {
         var go=new GameObject("VR home alignment");
         var simulated=ArcadeHud.SimulateXr;
@@ -191,14 +191,32 @@ public sealed class ArcadeArtTests
             Assert.AreEqual(0,relative.y,.001f);
             Assert.AreEqual(4,relative.z,.001f);
             Assert.AreEqual(2.1f,front.localScale.x,.001f);
+            var anchored=front.position;var facing=front.rotation;
             camera.localRotation=Quaternion.Euler(0,17,0);
             hud.UpdateHud(race,false,false,false,2,"");
             relative=camera.InverseTransformPoint(front.position);
-            Assert.AreEqual(0,relative.x,.001f);
-            Assert.AreEqual(0,Quaternion.Angle(camera.rotation,front.rotation),.001f);
+            Assert.AreEqual(0,Vector3.Distance(anchored,front.position),.001f);
+            Assert.AreEqual(0,Quaternion.Angle(facing,front.rotation),.001f);
             hud.Levels(2,20,true);
             Assert.AreEqual(ArcadeHud.MenuScale,front.localScale.x,.001f);
-            Assert.AreEqual(ArcadeHud.MenuY,front.localPosition.y,.001f);
+            Assert.AreEqual(0,Vector3.Distance(anchored,front.position),.001f);
+            var leaderboard=front.Find("Home/Leaderboard").GetComponent<RectTransform>();
+            Assert.AreEqual(160,leaderboard.sizeDelta.x);
+            Assert.AreEqual(145,leaderboard.Find("Leaderboard label").GetComponent<RectTransform>().sizeDelta.x);
+            state.Option=state.MoveOption(0,-1);
+            Assert.AreEqual(ArcadeMenuState.BackOption,state.Option);
+            Assert.AreEqual(0,state.MoveOption(state.Option,1));
+            hud.Options(state,QuestTier.Quest3,race);
+            var back=front.Find("Options/Options back button").GetComponent<RectTransform>();
+            Assert.AreEqual(0,back.anchoredPosition.x);
+            Assert.Less(back.anchoredPosition.y,-300);
+            Assert.IsTrue(back.GetComponent<Button>().interactable);
+            Assert.AreEqual("BACK",front.Find("Options/Options value").GetComponent<Text>().text);
+            Assert.AreEqual(0,Vector3.Distance(anchored,front.position),.001f);
+            typeof(ArcadeWorld).GetMethod("ApplyHeadsetAlignment",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
+                .Invoke(world,new object[]{Quaternion.Euler(0,-17,0)});
+            Assert.AreEqual(0,Quaternion.Angle(camera.rotation,front.rotation),.001f);
+            Assert.AreEqual(0,camera.InverseTransformPoint(front.position).x,.001f);
         }
         finally{ArcadeHud.SimulateXr=simulated;Object.DestroyImmediate(go);}
     }
@@ -365,7 +383,7 @@ public sealed class ArcadeArtTests
         finally{Object.DestroyImmediate(go);}
     }
     [Test]
-    public void VrHudFollowsTheHeadAndBringsTheLowerDialsIntoView()
+    public void VrHudFollowsTheHeadAndSpreadsTheDialsAroundTheCentre()
     {
         var go=new GameObject("VR HUD alignment");
         var simulated=ArcadeHud.SimulateXr;
@@ -383,11 +401,11 @@ public sealed class ArcadeArtTests
             var hull=bar.Find("Hull corner").GetComponent<RectTransform>();
             var fire=bar.Find("Boost wing").GetComponent<RectTransform>();
             var boost=bar.Find("Boost corner").GetComponent<RectTransform>();
-            Assert.AreEqual(260,position.anchoredPosition.y);
+            Assert.AreEqual(320,position.anchoredPosition.y);
             Assert.AreEqual(position.anchoredPosition.y,speed.anchoredPosition.y);
-            Assert.AreEqual(-220,hull.anchoredPosition.y);
+            Assert.AreEqual(-320,hull.anchoredPosition.y);
             Assert.AreEqual(hull.anchoredPosition.y,fire.anchoredPosition.y);
-            Assert.AreEqual(hull.anchoredPosition.y,boost.anchoredPosition.y);
+            Assert.AreEqual(-300,boost.anchoredPosition.y);
             var camera=world.View.transform;
             camera.localPosition=new Vector3(.05f,.1f,.02f);
             camera.localRotation=Quaternion.Euler(10,20,0);
@@ -398,9 +416,9 @@ public sealed class ArcadeArtTests
             Assert.AreEqual(1.7f,centre.z,.001f);
             Assert.AreEqual(0,Quaternion.Angle(camera.rotation,group.rotation),.001f);
             var hullCentre=camera.InverseTransformPoint(hull.position);
-            Assert.Greater(hullCentre.y,-.2f);
+            Assert.Greater(hullCentre.y,-.4f);
             var topCentre=camera.InverseTransformPoint(speed.position);
-            Assert.Less(topCentre.y,.7f);
+            Assert.Less(topCentre.y,.8f);
             ArcadeHud.SimulateXr=false;
             hud.UpdateHud(race,true,false,false,2,"");
             Assert.AreEqual(320,position.anchoredPosition.y);

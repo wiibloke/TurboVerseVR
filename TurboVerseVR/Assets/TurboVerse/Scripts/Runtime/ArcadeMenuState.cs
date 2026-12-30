@@ -6,7 +6,7 @@ namespace TurboVerse
 
     public sealed class ArcadeMenuState
     {
-        public const int HomeCount=3,ControlCount=13,IdleSeconds=30,LevelColumns=8;
+        public const int HomeCount=3,ControlCount=13,BackOption=ControlCount,IdleSeconds=30,LevelColumns=8;
         public int Home=2,Option,Preview,Level=1,Page,Camera,DemoCamera,LastDemo,LastCamera=-1;
         public float Idle;
         public bool Immersive,LeftHand,Comfort=true,Haptics=true,Kph;
@@ -14,6 +14,7 @@ namespace TurboVerse
         public string Status=string.Empty;
         public QualityPreset Quality=QualityPreset.High;
         public int Move(int value,int direction,int count)=> (value+direction+count)%count;
+        public int MoveOption(int value,int direction)=>Move(value,direction,BackOption+1);
         public int LevelPage(int level)=>0;
         /// <summary>The unlocked value is the 1-based campaign stage (see <see cref="Progression"/>), not a level id.</summary>
         public bool CanPlay(int level,int unlocked,bool all)=>all||Progression.Slot(level)+1<=unlocked;

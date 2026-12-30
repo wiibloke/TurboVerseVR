@@ -53,6 +53,7 @@ namespace TurboVerse
         public Transform Rig { get; private set; }
         public Camera View { get; private set; }
         public float Travel { get; private set; }
+        public event System.Action HeadsetAligned;
         public int WarmedVariants=>VisualWarmup.Variants;
         public bool Recenter()
         {
@@ -113,6 +114,7 @@ namespace TurboVerse
             // Only the tracked camera is offset; menus and instruments stay on the course rig.
             headsetOrigin.localRotation=alignment;
             headsetAligned=true;
+            HeadsetAligned?.Invoke();
         }
         public void MenuCamera(){if(!UnityEngine.XR.XRSettings.enabled)View.transform.localRotation=Quaternion.Euler(10,0,0);}
 
