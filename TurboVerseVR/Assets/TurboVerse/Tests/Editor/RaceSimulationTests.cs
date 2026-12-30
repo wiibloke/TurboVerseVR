@@ -3,6 +3,39 @@ using TurboVerse;
 
 public sealed class RaceSimulationTests
 {
+    [Test]
+    public void RoadPickupsDoNotJumpOrAbruptlyAccelerateTheCar()
+    {
+        foreach(var kind in new[]{"speed","fire","health","shield","ammo","turbo"})
+        {
+            var race=new RaceSimulation();race.Start(2);
+            for(var i=0;i<race.Pickups.Length;i++)race.Pickups[i].Active=false;
+            for(var i=0;i<race.Enemies.Length;i++)race.Enemies[i].Active=false;
+            race.Pickups[0]=new Pickup{Active=true,Kind=kind,At=1};
+            race.Step(RaceSimulation.FixedStep,new RaceInput(0,true,false,false));
+            var distance=race.Distance;
+            race.Step(RaceSimulation.FixedStep,new RaceInput(0,true,false,false));
+            Assert.AreEqual(RacePhase.Road,race.Phase,kind);
+            Assert.AreEqual(0,race.JumpHeight,kind);
+            Assert.Less(race.Distance-distance,.4f,kind);
+            Assert.IsFalse(race.Pickups[0].Active,kind);
+        }
+    }
+
+    [Test]
+    public void RemovedRoadJumpsNeverLiftTheCarOnAnyLevel()
+    {
+        for(var level=1;level<=20;level++)
+        {
+            var race=new RaceSimulation();race.Start(level,RaceMode.LevelPreviewDemo);
+            for(var i=0;i<360*60&&!race.Finished;i++)
+            {
+                race.Step(RaceSimulation.FixedStep,new RaceInput(0,true,false,false));
+                if(race.Phase==RacePhase.Road)Assert.AreEqual(0,race.JumpHeight,"level "+level);
+            }
+        }
+    }
+
     [TestCase(2)] [TestCase(7)] [TestCase(15)] [TestCase(20)]
     public void LaterLevelsHarmThePlayerOnDirectRivalContact(int level)
     {

@@ -23,20 +23,18 @@ namespace TurboVerse
         public string Name;
         public float Bend, EnemyFactor;
         public TrackPoint[] Points;
-        public int[] JumpTimes, JumpGears, JumpLengths, Gravel, Snow;
+        public int[] Gravel, Snow;
         public string Theme, Weather, Terrain, Lighting;
         public string TerraNote,NeonNote,Surface="tarmac";
         public float Wind;
         public bool Rain,Snowfall,Cyclones,Clearing,Coastal;
         public Color Sky, Horizon, Fog, Ground, Hill, Tree, Water, Sand, Light;
         public bool River, Beach;
-        public TrackDefinition(int id,string name,float bend,float enemy,string points,string jumps="",string gravel="",string snow="")
+        public TrackDefinition(int id,string name,float bend,float enemy,string points,string gravel="",string snow="")
         {
             Id=id; Name=name; Bend=bend; EnemyFactor=enemy;
             var raw=points.Split(' '); Points=new TrackPoint[raw.Length];
             for(var i=0;i<raw.Length;i++) {var p=raw[i].Split(','); Points[i]=new TrackPoint(float.Parse(p[0]),float.Parse(p[1]));}
-            var j=Numbers(jumps); JumpTimes=new int[j.Length/3];JumpGears=new int[j.Length/3];JumpLengths=new int[j.Length/3];
-            for(var i=0;i<j.Length/3;i++) {JumpTimes[i]=j[i*3];JumpGears[i]=j[i*3+1];JumpLengths[i]=j[i*3+2];}
             Gravel=Numbers(gravel); Snow=Numbers(snow);
         }
         public static int[] Numbers(string data)
@@ -52,25 +50,25 @@ namespace TurboVerse
     {
         public static readonly TrackDefinition[] Levels = {
             new TrackDefinition(1,"OPEN ROAD",.35f,.65f,"12,18 46,18 54,30 46,42 14,42 6,30"),
-            new TrackDefinition(2,"FIRST FLIGHT",.5f,.75f,"12,16 40,16 52,24 54,36 42,44 14,44 6,34 6,24","35 1 18 68 1 22"),
-            new TrackDefinition(3,"LIFT OFF",.65f,.85f,"12,16 34,16 46,20 54,28 52,38 42,44 26,42 14,44 6,34 6,24","28 2 28 55 2 32 78 2 32"),
-            new TrackDefinition(4,"GRAVEL RUN",.8f,.95f,"10,18 28,14 44,18 54,28 52,40 42,48 28,44 20,48 8,38 6,28","30 4 38 65 4 42","18 46 76"),
-            new TrackDefinition(5,"LONG HAUL",.95f,1.05f,"10,16 30,16 36,22 46,16 56,26 52,38 44,44 34,38 24,46 12,42 6,30","25 4 56 55 4 60 78 4 60","18 45 70"),
-            new TrackDefinition(6,"WHITEOUT",1.1f,1.15f,"12,14 30,14 36,20 46,14 56,24 54,36 44,44 34,38 26,48 14,44 6,32 6,24","25 4 56 55 4 60 78 4 60","18 45 70","25 52 78"),
-            new TrackDefinition(7,"CROSSWIND",1.25f,1.25f,"10,16 26,12 36,18 46,12 56,24 52,34 42,40 34,34 26,42 16,48 6,38 6,26","22 4 60 48 4 64 74 4 64","15 40 68"),
-            new TrackDefinition(8,"NIGHT RUN",1.4f,1.35f,"10,14 28,14 34,20 44,14 56,24 54,34 46,40 38,34 30,44 20,48 10,40 6,30 6,22","20 4 64 45 4 68 70 4 68","15 38 62"),
-            new TrackDefinition(9,"FINAL APPROACH",1.6f,1.45f,"10,14 26,12 34,18 44,12 56,22 54,32 46,38 38,32 30,40 22,46 12,42 6,32 8,22","18 4 68 40 4 72 62 4 72 80 4 72","12 34 56 76"),
-            new TrackDefinition(10,"TURBO RUN",1.8f,1.55f,"10,12 26,12 34,18 44,12 56,22 54,30 46,36 38,30 30,38 22,46 12,42 6,32 8,20","16 4 72 36 4 76 56 4 76 76 4 80","12 32 52 72"),
-            new TrackDefinition(11,"AMBER SWITCHBACK",1.95f,1.65f,"10,14 44,14 54,22 50,28 56,36 46,42 38,36 30,44 20,40 12,46 6,34 10,26 6,20","18 4 76 40 4 80 62 4 80 80 4 84","12 34 56 76"),
-            new TrackDefinition(12,"BLUE HOUR",2.05f,1.75f,"10,14 42,14 50,20 56,28 52,36 44,42 36,34 28,42 20,38 12,46 6,36 10,28 6,20","18 4 80 39 4 80 61 4 84 80 4 84","12 34 56 76"),
-            new TrackDefinition(13,"FROZEN SWITCHES",2.15f,1.85f,"10,14 40,14 48,20 56,18 54,28 48,34 56,40 44,46 34,38 26,44 16,40 8,46 6,34 10,26","17 4 80 38 4 84 60 4 84 79 4 88","12 34 56 76","22 44 66 84"),
-            new TrackDefinition(14,"DUST DEVIL",2.25f,1.95f,"10,14 38,14 46,20 54,16 56,26 50,32 56,40 44,44 36,36 28,44 18,40 10,46 6,34 10,26","17 4 84 38 4 84 59 4 88 79 4 88","12 34 56 76"),
-            new TrackDefinition(15,"CANOPY RUSH",2.35f,2.05f,"10,14 44,14 52,18 56,24 56,34 52,40 44,44 36,38 28,44 20,38 12,44 6,34 10,26 6,18","16 4 84 37 4 88 58 4 88 78 4 92","12 34 56 76"),
-            new TrackDefinition(16,"MIDNIGHT BLITZ",2.45f,2.15f,"10,14 44,14 52,18 56,24 56,34 52,40 44,44 36,40 28,44 20,36 12,44 6,34 10,26 6,18","16 4 88 37 4 88 58 4 92 78 4 92","12 34 56 76"),
-            new TrackDefinition(17,"ASHEN CIRCUIT",2.55f,2.25f,"10,14 44,14 52,18 56,24 56,34 52,40 44,44 36,38 28,46 20,38 12,44 6,34 10,26 6,18","15 4 88 36 4 92 57 4 92 77 4 96","12 34 56 76"),
-            new TrackDefinition(18,"CRIMSON GAUNTLET",2.65f,2.35f,"10,14 44,14 52,18 56,24 56,34 52,40 44,44 36,42 28,36 20,44 12,38 6,34 10,26 6,18","15 4 92 36 4 92 57 4 96 77 4 96","12 34 56 76"),
-            new TrackDefinition(19,"STORM CHASER",2.75f,2.45f,"10,14 44,14 52,18 56,24 56,34 52,40 44,44 36,38 28,44 20,36 12,44 6,34 10,26 6,18","14 4 92 35 4 96 56 4 96 76 4 100","12 34 56 76"),
-            new TrackDefinition(20,"FINAL HORIZON",2.85f,2.55f,"10,14 44,14 52,18 56,24 56,34 52,40 44,44 36,46 28,36 20,44 12,36 6,34 10,24 6,18","14 4 96 35 4 96 56 4 100 76 4 100","12 34 56 76")
+            new TrackDefinition(2,"FIRST FLIGHT",.5f,.75f,"12,16 40,16 52,24 54,36 42,44 14,44 6,34 6,24"),
+            new TrackDefinition(3,"LIFT OFF",.65f,.85f,"12,16 34,16 46,20 54,28 52,38 42,44 26,42 14,44 6,34 6,24"),
+            new TrackDefinition(4,"GRAVEL RUN",.8f,.95f,"10,18 28,14 44,18 54,28 52,40 42,48 28,44 20,48 8,38 6,28","18 46 76"),
+            new TrackDefinition(5,"LONG HAUL",.95f,1.05f,"10,16 30,16 36,22 46,16 56,26 52,38 44,44 34,38 24,46 12,42 6,30","18 45 70"),
+            new TrackDefinition(6,"WHITEOUT",1.1f,1.15f,"12,14 30,14 36,20 46,14 56,24 54,36 44,44 34,38 26,48 14,44 6,32 6,24","18 45 70","25 52 78"),
+            new TrackDefinition(7,"CROSSWIND",1.25f,1.25f,"10,16 26,12 36,18 46,12 56,24 52,34 42,40 34,34 26,42 16,48 6,38 6,26","15 40 68"),
+            new TrackDefinition(8,"NIGHT RUN",1.4f,1.35f,"10,14 28,14 34,20 44,14 56,24 54,34 46,40 38,34 30,44 20,48 10,40 6,30 6,22","15 38 62"),
+            new TrackDefinition(9,"FINAL APPROACH",1.6f,1.45f,"10,14 26,12 34,18 44,12 56,22 54,32 46,38 38,32 30,40 22,46 12,42 6,32 8,22","12 34 56 76"),
+            new TrackDefinition(10,"TURBO RUN",1.8f,1.55f,"10,12 26,12 34,18 44,12 56,22 54,30 46,36 38,30 30,38 22,46 12,42 6,32 8,20","12 32 52 72"),
+            new TrackDefinition(11,"AMBER SWITCHBACK",1.95f,1.65f,"10,14 44,14 54,22 50,28 56,36 46,42 38,36 30,44 20,40 12,46 6,34 10,26 6,20","12 34 56 76"),
+            new TrackDefinition(12,"BLUE HOUR",2.05f,1.75f,"10,14 42,14 50,20 56,28 52,36 44,42 36,34 28,42 20,38 12,46 6,36 10,28 6,20","12 34 56 76"),
+            new TrackDefinition(13,"FROZEN SWITCHES",2.15f,1.85f,"10,14 40,14 48,20 56,18 54,28 48,34 56,40 44,46 34,38 26,44 16,40 8,46 6,34 10,26","12 34 56 76","22 44 66 84"),
+            new TrackDefinition(14,"DUST DEVIL",2.25f,1.95f,"10,14 38,14 46,20 54,16 56,26 50,32 56,40 44,44 36,36 28,44 18,40 10,46 6,34 10,26","12 34 56 76"),
+            new TrackDefinition(15,"CANOPY RUSH",2.35f,2.05f,"10,14 44,14 52,18 56,24 56,34 52,40 44,44 36,38 28,44 20,38 12,44 6,34 10,26 6,18","12 34 56 76"),
+            new TrackDefinition(16,"MIDNIGHT BLITZ",2.45f,2.15f,"10,14 44,14 52,18 56,24 56,34 52,40 44,44 36,40 28,44 20,36 12,44 6,34 10,26 6,18","12 34 56 76"),
+            new TrackDefinition(17,"ASHEN CIRCUIT",2.55f,2.25f,"10,14 44,14 52,18 56,24 56,34 52,40 44,44 36,38 28,46 20,38 12,44 6,34 10,26 6,18","12 34 56 76"),
+            new TrackDefinition(18,"CRIMSON GAUNTLET",2.65f,2.35f,"10,14 44,14 52,18 56,24 56,34 52,40 44,44 36,42 28,36 20,44 12,38 6,34 10,26 6,18","12 34 56 76"),
+            new TrackDefinition(19,"STORM CHASER",2.75f,2.45f,"10,14 44,14 52,18 56,24 56,34 52,40 44,44 36,38 28,44 20,36 12,44 6,34 10,26 6,18","12 34 56 76"),
+            new TrackDefinition(20,"FINAL HORIZON",2.85f,2.55f,"10,14 44,14 52,18 56,24 56,34 52,40 44,44 36,46 28,36 20,44 12,36 6,34 10,24 6,18","12 34 56 76")
         };
         private static readonly string[] Themes = {
             "FROST FOREST|snow|snow|overcast|294b68|91b6ce|6a8390|8fa8ba|356b72|79cde7|dce8e8|bdefff|1|0",

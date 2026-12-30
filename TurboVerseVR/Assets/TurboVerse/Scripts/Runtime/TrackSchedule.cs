@@ -141,12 +141,7 @@ namespace TurboVerse
             }
             if(TrackSchedule.Breaker(level)||TrackSchedule.Maze(level))Entry=new BonusLane(level,Splits[0],false,TrackSchedule.Maze(level));
             if(TrackSchedule.Space(level))Entry=new BonusLane(level,Splits[1],true);
-            Jumps=new Jump[d.JumpTimes.Length];
-            for(var i=0;i<Jumps.Length;i++)
-            {
-                var time=OutsideSplit(d.JumpTimes[i]*4f,d.JumpLengths[i]/TrackSchedule.Pace+1);
-                Jumps[i]=new Jump{Id=i+1,At=time*TrackSchedule.Pace,Time=time,Required=d.JumpGears[i],Length=d.JumpLengths[i],Surface=(LandingSurface)((level-2+i)%3)};
-            }
+            Jumps=Array.Empty<Jump>();
             var occupied=new List<float>();var assigned=new Dictionary<string,float>();var requests=new List<KeyValuePair<string,int>>();
             for(var i=0;i<d.Gravel.Length;i++)requests.Add(new KeyValuePair<string,int>("gravel:"+i,d.Gravel[i]));
             for(var i=0;i<d.Snow.Length;i++)requests.Add(new KeyValuePair<string,int>("snow:"+i,d.Snow[i]));
@@ -157,7 +152,6 @@ namespace TurboVerse
             }
             for(var i=0;i<d.Gravel.Length;i++)if(assigned.TryGetValue("gravel:"+i,out var value))AddPatch(i+1,"gravel",value);
             for(var i=0;i<d.Snow.Length;i++)if(assigned.TryGetValue("snow:"+i,out var value))AddPatch(i+20,"snow",value);
-            foreach(var jump in Jumps) Patches.Add(new Patch{Id=100+jump.Id,Kind=jump.Surface.ToString().ToLowerInvariant(),Time=jump.Time,At=jump.At+jump.Length,Length=TrackSchedule.LandingLength(jump.Surface),Fade=false});
             Patches.RemoveAll(p=>Array.Exists(Splits,z=>p.At<z.At+z.Length+TrackSchedule.Transition&&p.At+p.Length>z.At-TrackSchedule.Transition));
             var seeds=new[]{2600,3400,4400,5400};
             for(var i=0;i<seeds.Length;i++)
@@ -177,7 +171,7 @@ namespace TurboVerse
             if(d.Cyclones)
             {
                 bool Safe(float at)=>at>150&&at<TrackSchedule.Distance-150&&Array.TrueForAll(Splits,z=>at<z.At-TrackSchedule.Transition-25||at>z.At+z.Length+TrackSchedule.Transition+25)&&
-                    Array.TrueForAll(Jumps,j=>at<j.At-25||at>j.At+j.Length+TrackSchedule.LandingLength(j.Surface)+25)&&Junctions.TrueForAll(j=>Mathf.Abs(at-j.At)>25);
+                    Junctions.TrueForAll(j=>Mathf.Abs(at-j.At)>25);
                 var targets=new[]{840,2400,4200};
                 for(var i=0;i<targets.Length;i++)
                 {
@@ -200,8 +194,7 @@ namespace TurboVerse
                 var side=(i+level)%2==0?-1:1;
                 if(Array.Exists(Splits,z=>at>=z.At-TrackSchedule.Transition&&at<=z.At+z.Length+TrackSchedule.Transition)||
                     Junctions.Exists(j=>Mathf.Abs(j.At-at)<35)||
-                    side==1&&Array.Exists(Splits,z=>Mathf.Abs(z.At-120-at)<12)||
-                    Array.Exists(Jumps,j=>at>=j.At-30&&at<=j.At+j.Length+30||side==1&&Mathf.Abs(j.At-150-at)<12))continue;
+                    side==1&&Array.Exists(Splits,z=>Mathf.Abs(z.At-120-at)<12))continue;
                 Obstacles.Add(new RoadObstacle{Id=i+1,At=at,Side=side,Kind=(i+level)%3});
             }
         }
@@ -224,12 +217,11 @@ namespace TurboVerse
         public float? OutsidePatch(float time,List<float> occupied)
         {
             var desired=OutsideSplit(time)*TrackSchedule.Pace;var length=TrackSchedule.Pace*4.25f;
-            bool Safe(float at) => at>=0&&at+length<=TrackSchedule.Distance&&!Array.Exists(Splits,z=>at<z.At+z.Length+110&&at+length>z.At-110)&&!Array.Exists(Jumps,j=>at<j.At+j.Length+30&&at+length>j.At-8)&&!occupied.Exists(o=>at<o+length+8&&at+length+8>o);
+            bool Safe(float at) => at>=0&&at+length<=TrackSchedule.Distance&&!Array.Exists(Splits,z=>at<z.At+z.Length+110&&at+length>z.At-110)&&!occupied.Exists(o=>at<o+length+8&&at+length+8>o);
             if(Safe(desired))return desired/TrackSchedule.Pace;
             var candidates=new List<float>();
             for(var at=0f;at+length<=TrackSchedule.Distance;at+=4)if(Safe(at))candidates.Add(at);
             foreach(var o in occupied)foreach(var at in new[]{o-length-8,o+length+8})if(Safe(at))candidates.Add(at);
-            foreach(var j in Jumps)foreach(var at in new[]{j.At-8-length,j.At+j.Length+30})if(Safe(at))candidates.Add(at);
             foreach(var z in Splits)foreach(var at in new[]{z.At-110-length,z.At+z.Length+110})if(Safe(at))candidates.Add(at);
             candidates.Sort((a,b)=>{var d=Mathf.Abs(a-desired).CompareTo(Mathf.Abs(b-desired));return d!=0?d:a.CompareTo(b);});
             return candidates.Count==0?(float?)null:candidates[0]/TrackSchedule.Pace;
@@ -239,22 +231,18 @@ namespace TurboVerse
             if(at<120||at>TrackSchedule.Distance-80)return false;
             foreach(var z in Splits)if(at>=z.At-126&&at<=z.At+z.Length+126)return false;
             foreach(var z in Splits)if(branch==WorldKind.Real&&TrackSchedule.Feature(Level,z.Id)==WorldKind.SciFi&&at>z.At+z.Length+110&&at<=z.At+z.Length+200)return false;
-            foreach(var j in Jumps)if(at>=j.At-45&&at<=j.At+j.Length+45)return false;
             return true;
         }
         public void BuildPickups(int level,int seed)
         {
             Pickups.Clear();var d=TrackData.Get(level);var rng=new SeedRandom(seed);
-            var required=1;foreach(var jump in Jumps)required=Mathf.Max(required,jump.Required);
-            var needed=required<=1?0:Mathf.CeilToInt((required-1)/.5f);var count=level<=2?2:needed+2;var first=Jumps.Length>0?Jumps[0].Time:RaceSimulation.RaceDuration;
-            if(level<=2){Pickups.Add(new PickupSchedule{Time=32+Jitter(rng,4),Kind="speed"});Pickups.Add(new PickupSchedule{Time=96+Jitter(rng,4),Kind="speed"});}
-            else {var spacing=Mathf.Min(8,Mathf.Max(3,(first-10)/(count-1)));var start=Mathf.Max(1,first-10-(count-1)*spacing);var gap=Mathf.Min(2,spacing*.65f);
-                for(var i=0;i<count;i++)Pickups.Add(new PickupSchedule{Time=Mathf.Max(i==0?1:Pickups[i-1].Time+gap,Mathf.Min(first-3,start+i*spacing+Jitter(rng,Mathf.Min(2.5f,spacing*.3f)))),Kind="speed"});}
+            var count=level<=2?2:level<=6?3:4;var spacing=level<=2?64f:level<=6?48f:38f;
+            for(var i=0;i<count;i++)Pickups.Add(new PickupSchedule{Time=Mathf.Max(1,32+i*spacing+Jitter(rng,4)),Kind="speed"});
             var targets=level>=6?new[]{84,188,284}:new[]{84,224};foreach(var target in targets)Pickups.Add(new PickupSchedule{Time=target-5.5f,Kind="shield"});
             var fire=56+Jitter(rng,8);Pickups.Add(new PickupSchedule{Time=Mathf.Clamp(fire,1,RaceSimulation.RaceDuration-5),Kind="fire"});
             if(level%3==1)Pickups.Add(new PickupSchedule{Time=Mathf.Clamp(220+Jitter(rng,8),1,RaceSimulation.RaceDuration-5),Kind="fire"});
             var health=level<=5?new[]{150}:level<=12?new[]{130,260}:new[]{110,210,310};
-            foreach(var target in health){var desired=target+Jitter(rng,4);var best=desired;var score=float.MaxValue;for(var candidate=target-14;candidate<=target+14;candidate+=2){var value=Mathf.Abs(candidate-desired)*.15f;foreach(var jump in Jumps)value+=Mathf.Pow(Mathf.Max(0,8-Mathf.Abs(jump.Time-candidate)),2);foreach(var junction in Junctions)value+=Mathf.Pow(Mathf.Max(0,8-Mathf.Abs(junction.At/16.25f-candidate)),2);foreach(var p in Pickups)value+=Mathf.Pow(Mathf.Max(0,3-Mathf.Abs(p.Time-candidate)),2);if(value<score){score=value;best=candidate;}}Pickups.Add(new PickupSchedule{Time=best,Kind="health"});}
+            foreach(var target in health){var desired=target+Jitter(rng,4);var best=desired;var score=float.MaxValue;for(var candidate=target-14;candidate<=target+14;candidate+=2){var value=Mathf.Abs(candidate-desired)*.15f;foreach(var junction in Junctions)value+=Mathf.Pow(Mathf.Max(0,8-Mathf.Abs(junction.At/16.25f-candidate)),2);foreach(var p in Pickups)value+=Mathf.Pow(Mathf.Max(0,3-Mathf.Abs(p.Time-candidate)),2);if(value<score){score=value;best=candidate;}}Pickups.Add(new PickupSchedule{Time=best,Kind="health"});}
             Pickups.Add(new PickupSchedule { Time=TurboPosition(level,rng)/TrackSchedule.Pace, Kind="turbo" });
             Pickups.Sort((a,b)=>a.Time.CompareTo(b.Time));
         }
@@ -270,7 +258,7 @@ namespace TurboVerse
                 var end=at+length;
                 bool TooClose(float hazard) => Mathf.Abs(hazard-at)<60 || Mathf.Abs(hazard-end)<20;
                 if (Pickups.Exists(p=>Mathf.Abs(p.Time*TrackSchedule.Pace-at)<26) ||
-                    Junctions.Exists(j=>TooClose(j.At)) || Array.Exists(Jumps,j=>TooClose(j.At))) continue;
+                    Junctions.Exists(j=>TooClose(j.At))) continue;
                 if(Entry!=null&&end>Entry.Start-60&&at<Entry.ReturnAt+25)continue;
                 var score=rng.Next()+(at>TrackSchedule.Distance*.5f ? 4 : 0);
                 var consecutive=0;

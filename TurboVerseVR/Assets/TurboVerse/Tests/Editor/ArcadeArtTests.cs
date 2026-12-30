@@ -83,7 +83,7 @@ public sealed class ArcadeArtTests
     }
     private static Canvas HudCanvas(GameObject go)=>System.Array.Find(go.GetComponentsInChildren<Canvas>(true),c=>c.name=="Arcade HUD");
     [Test]
-    public void ChaseHudIsOneIntegratedDashboardWithLiveReadouts()
+    public void ChaseHudUsesALowIntegratedBarWithLiveReadouts()
     {
         var go=new GameObject("HUD alignment");
         try
@@ -95,11 +95,16 @@ public sealed class ArcadeArtTests
             var bar=root.Find("Dashboard");
             var left=bar.Find("Position wing").GetComponent<RectTransform>();var right=bar.Find("Boost wing").GetComponent<RectTransform>();
             Assert.AreEqual(left.anchoredPosition.y,right.anchoredPosition.y);
-            Assert.AreEqual(-left.anchoredPosition.x,right.anchoredPosition.x);
-            Assert.Greater(bar.GetComponent<RectTransform>().anchoredPosition.y,300,"Dashboard hangs at the top of the chase view");
-            Assert.Less(bar.Find("Speed pod").GetComponent<RectTransform>().anchoredPosition.y,0,"Pod hangs below the straight top edge");
-            Assert.AreEqual(-1,left.Find("Frame").localScale.y,"Dashboard art is flipped so its straight line is at the top");
-            Assert.AreEqual(-1,right.Find("Frame").localScale.x,"Right wing mirrors the left");
+            Assert.Less(left.anchoredPosition.x,-300);
+            Assert.Greater(right.anchoredPosition.x,400);
+            Assert.AreEqual(OpenRoadInstruments.BottomDesktop,bar.GetComponent<RectTransform>().anchoredPosition.y,"The whole bar is anchored to the bottom");
+            Assert.AreEqual(0,bar.Find("Speed pod").GetComponent<RectTransform>().anchoredPosition.x,"Speed is centred in the bottom bar");
+            Assert.IsTrue(bar.Find("Bottom bar").gameObject.activeSelf);
+            Assert.IsTrue(bar.Find("Bottom rim").gameObject.activeSelf);
+            Assert.Greater(left.Find("Level").GetComponent<RectTransform>().anchoredPosition.x,600,"Level and time sit on the right side");
+            Assert.IsFalse(left.Find("Frame").gameObject.activeSelf,"The large wing background is hidden");
+            Assert.IsFalse(right.Find("Frame").gameObject.activeSelf);
+            Assert.AreEqual(Image.Type.Filled,bar.Find("Speed pod/Speed arc").GetComponent<Image>().type);
             Assert.AreEqual("MPH",bar.Find("Speed pod/Units").GetComponent<Text>().text);
             var mph=int.Parse(bar.Find("Speed pod/Speed").GetComponent<Text>().text);
             Assert.AreEqual(Mathf.RoundToInt(OpenRoadInstruments.Readout(race,Mathf.RoundToInt(race.Drive),false)),mph);
@@ -252,7 +257,7 @@ public sealed class ArcadeArtTests
             Assert.IsNotNull(interior.Find("Steering column/Steering wheel"));
             var look=world.View.transform.InverseTransformPoint(display.Find("Dashboard").position);
             var pitch=Mathf.Atan2(look.y,look.z)*Mathf.Rad2Deg;
-            Assert.That(pitch,Is.InRange(15f,35f),"Cockpit dashboard sits above the road, high enough for a glance");
+            Assert.That(pitch,Is.InRange(-30f,-10f),"Cockpit dials are low and do not obscure the road");
             world.SetCamera(0,false);hud.Cockpit=false;
             race.Start(2);world.RenderRace(race);hud.UpdateHud(race,true,false,false,2,"");
             Assert.IsTrue(sky.gameObject.activeInHierarchy);

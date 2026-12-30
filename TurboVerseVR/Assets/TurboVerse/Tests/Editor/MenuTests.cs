@@ -197,7 +197,7 @@ public sealed class MenuTests
             var hud=go.AddComponent<ArcadeHud>();hud.Build(Camera.main??new GameObject("Camera",typeof(Camera)).GetComponent<Camera>(),go.transform);
             var race=new RaceSimulation();race.Start(1);
             var root=go.transform.Find("Arcade HUD/Road notifications");
-            foreach(var e in new[]{GameEvent.RoadBonus,GameEvent.Cyclone,GameEvent.Landing,GameEvent.World,GameEvent.Obstacle,GameEvent.Collision})hud.Notify(race,e);
+            foreach(var e in new[]{GameEvent.RoadBonus,GameEvent.Cyclone,GameEvent.World,GameEvent.Obstacle,GameEvent.Collision,GameEvent.MazeBoost})hud.Notify(race,e);
             hud.UpdateHud(race,true,false,false,1,"");
             var active=0;for(var i=0;i<5;i++)if(root.Find("Notice "+i).gameObject.activeSelf)active++;
             Assert.AreEqual(5,active);
@@ -207,6 +207,24 @@ public sealed class MenuTests
             hud.UpdateHud(race,false,false,false,1,"");Assert.IsFalse(root.gameObject.activeSelf);
             var resume=false;hud.BindPause(()=>resume=true,()=>{},()=>{});
             go.transform.Find("Arcade HUD/Menu/Resume race").GetComponent<Button>().onClick.Invoke();Assert.IsTrue(resume);
+        }
+        finally{Object.DestroyImmediate(go);}
+    }
+
+    [Test]
+    public void GravelDoesNotShowTheGenericWarningTile()
+    {
+        var go=new GameObject("Gravel notification test");
+        try
+        {
+            var hud=go.AddComponent<ArcadeHud>();hud.Build(Camera.main??new GameObject("Camera",typeof(Camera)).GetComponent<Camera>(),go.transform);
+            var race=new RaceSimulation();race.Start(7);race.AccelerationAssist=Assist.Medium;
+            for(var i=0;i<1500;i++)race.Step(RaceSimulation.FixedStep,new RaceInput(Mathf.Clamp(-race.Lateral*.5f,-1,1),true,false,false));
+            hud.UpdateHud(race,true,false,false,7,"");
+            hud.UpdateHud(race,true,false,false,7,"");
+            var row=go.transform.Find("Arcade HUD/Road notifications/Notice 0");
+            Assert.IsTrue(race.GravelActive,$"distance={race.Distance} phase={race.Phase}");
+            Assert.IsFalse(row.gameObject.activeSelf,"The gravel hazard should not leave a generic warning tile on the HUD");
         }
         finally{Object.DestroyImmediate(go);}
     }

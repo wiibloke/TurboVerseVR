@@ -28,7 +28,7 @@ namespace TurboVerse
         public Assist AccelerationAssist=Assist.Low,SteeringAssist=Assist.Low; public bool Paused=>State==RaceState.Paused; public bool IsDemo=>Mode==RaceMode.AttractDemo||Mode==RaceMode.LevelPreviewDemo;
         public static float SteeringHelp(Assist assist)=>assist==Assist.High?.5f:assist==Assist.Medium?.3f:assist==Assist.Low?.15f:0;
         public int Seed {get;private set;} public int LevelsPlayed {get;private set;}=1; public int Unlocked {get;private set;}=1; public float Shield {get;private set;}
-        public float Turbo {get;private set;} public float TurboPower {get;private set;} public bool TurboActive=>Turbo>0; public float JumpHeight {get;private set;}
+        public float Turbo {get;private set;} public float TurboPower {get;private set;} public bool TurboActive=>Turbo>0; public float JumpHeight=>0;
         public float CornerLoad {get;private set;} public float CornerDrag {get;private set;}
         public float SpeedFraction=>Mathf.Clamp01(Mathf.Min(Speed,25)*Drive/(25f*TrackSchedule.Gears[TrackSchedule.Gears.Length-1]));
         public float SteeringVelocity {get;private set;} public float Cornering {get;private set;} public float Recovery {get;private set;} public float CrashAge {get;private set;}
@@ -41,7 +41,6 @@ namespace TurboVerse
         public int DisplayedScore=>State==RaceState.Complete?BankedScore+LevelBaseScore+DisplayedBonus:Score;
         public int DisplayedLevelScore=>DisplayedScore-BankedScore;
         public int DisplayedBonus=>Result?.Display.Points??0;
-        public bool JumpFailed {get;private set;}
         public bool GravelActive {get;private set;}
         public bool SnowActive {get;private set;}
         public string RoadSurface {get;private set;}="tarmac";
@@ -57,7 +56,7 @@ namespace TurboVerse
         private float finishTime;
         public float FinishTime=>finishTime;
         public event Action<GameEvent> Event;
-        private float accumulator,scoreProgress,gearTime,fireCooldown,boostTimer,collisionCooldown,spin,landing,landingGrip; private int jumpIndex,junctionIndex; private bool turboEnding;
+        private float accumulator,scoreProgress,gearTime,fireCooldown,boostTimer,collisionCooldown,spin; private int junctionIndex; private bool turboEnding;
         private float originDistance,originElapsed,originReal,originLane;private int originPoints;
         private readonly float[] boosts=new float[3];private bool branchChosen;private int lastSplit; private float enemyTimer;private int featureZone;private WorldKind featureOrigin;
         public const int PickupCount=23, ShotCount=112, EnemyShotCount=48;
@@ -93,7 +92,7 @@ namespace TurboVerse
         public void Start(int level) => Start(level,Mode,Seed);
         public void Start(int level,RaceMode mode,int seed=1)
         {
-            Level=Mathf.Clamp(level,1,LevelCount);Mode=mode;Seed=seed;rng=new SeedRandom(seed);Distance=Elapsed=RealElapsed=VisualTime=MiniTime=PhaseTime=0;Speed=25;Lateral=0;Score=DistancePoints=Damage=0;scoreProgress=0;FireMultiplier=1;FireLocked=false;FireBoosts=FireEncountered=FireCollected=0;Shield=Turbo=TurboPower=0;turboEnding=false;JumpHeight=0;SteeringVelocity=Cornering=CornerLoad=CornerDrag=Recovery=CrashAge=0;State=RaceState.Playing;Phase=RacePhase.Road;World=WorldKind.Real;accumulator=gearTime=fireCooldown=boostTimer=collisionCooldown=spin=landing=landingGrip=enemyTimer=lastSpawn=0;jumpIndex=junctionIndex=bagIndex=spawnCount=killCount=0;bagIndex=3;lastLane=-99;branchChosen=false;lastSplit=0;Result=null;finishTime=0;JumpFailed=false;BankedScore=0;LevelsPlayed=1;for(var i=0;i<boosts.Length;i++)boosts[i]=0;
+            Level=Mathf.Clamp(level,1,LevelCount);Mode=mode;Seed=seed;rng=new SeedRandom(seed);Distance=Elapsed=RealElapsed=VisualTime=MiniTime=PhaseTime=0;Speed=25;Lateral=0;Score=DistancePoints=Damage=0;scoreProgress=0;FireMultiplier=1;FireLocked=false;FireBoosts=FireEncountered=FireCollected=0;Shield=Turbo=TurboPower=0;turboEnding=false;SteeringVelocity=Cornering=CornerLoad=CornerDrag=Recovery=CrashAge=0;State=RaceState.Playing;Phase=RacePhase.Road;World=WorldKind.Real;accumulator=gearTime=fireCooldown=boostTimer=collisionCooldown=spin=enemyTimer=lastSpawn=0;junctionIndex=bagIndex=spawnCount=killCount=0;bagIndex=3;lastLane=-99;branchChosen=false;lastSplit=0;Result=null;finishTime=0;BankedScore=0;LevelsPlayed=1;for(var i=0;i<boosts.Length;i++)boosts[i]=0;
             for(var i=0;i<Enemies.Length;i++)Enemies[i]=default;for(var i=0;i<Shots.Length;i++)Shots[i]=default;for(var i=0;i<EnemyShots.Length;i++)EnemyShots[i]=default;for(var i=0;i<Pickups.Length;i++)Pickups[i]=default;Breaker.Reset();Maze.Reset();BreakerReturning=false;BreakerResult=BreakerEnd.None;BreakerWon=false;BreakerReward=string.Empty;ReturnSpin=SpaceRoadReturn=0;SpaceAttempted=SpaceMissed=SpaceFailed=false;miniScore=0;
             SpeedGear=0;Drive=1;Branch=1;featureZone=0;featureOrigin=WorldKind.Real;LastPickup=null;Afterburner=queuedFire=false;
             LastEnemyWeapon=0;
@@ -178,7 +177,7 @@ namespace TurboVerse
             foreach(var zone in Schedule.Splits){var forced=TrackSchedule.Feature(Level,zone.Id);if(!forced.HasValue)continue;if(featureZone==0&&Distance>=zone.At&&Distance<=zone.At+zone.Length){featureZone=zone.Id;featureOrigin=World;SetWorld(forced.Value);}if(featureZone==zone.Id&&Distance>zone.At+zone.Length){featureZone=0;SetWorld(featureOrigin);}}
             if(Mathf.Abs(steering)<.05f&&assistance>0&&Mathf.Abs(Lateral)>boundary*.8f)SteeringVelocity=Mathf.MoveTowards(SteeringVelocity,-Mathf.Sign(Lateral)*assistance*4,response*dt);
             var curvature=TrackCache.Get(Level).Sweep(Distance,30);
-            var load=Phase==RacePhase.Jump?0:CornerPush(curvature,SpeedFraction,Level,patchGrip,World)*(1-profile.Blend);
+            var load=CornerPush(curvature,SpeedFraction,Level,patchGrip,World)*(1-profile.Blend);
             CornerLoad=Mathf.Abs(load)/Mathf.Max(.01f,SteerLimit(SpeedFraction)*Mathf.Lerp(1,patchGrip,.75f));
             var corner=load*(1-assistance);
             if(assistance>0&&Mathf.Abs(Lateral)>road*.5f)corner+=Mathf.Sign(Lateral)*2.4f*assistance;
@@ -197,16 +196,7 @@ namespace TurboVerse
             if(Spin>0)Lateral+=Mathf.Sign(Lateral==0?1:Lateral)*(Mathf.Abs(Lateral)>boundary?4:1.5f)*dt;
             var clamp=road*.5f+(SteeringAssist==Assist.Off?1.05f:.8f);Lateral=Mathf.Clamp(Lateral,-clamp,clamp);
             if(Mathf.Abs(Lateral)>road*.5f+1)Crash();
-            var jump=jumpIndex<Jumps.Length?Jumps[jumpIndex]:default;
-            if(jumpIndex<Jumps.Length&&Distance>=jump.At&&Distance<=jump.At+jump.Length)
-            {
-                if(Phase!=RacePhase.Jump){Phase=RacePhase.Jump;PhaseTime=0;if(!input.Accelerate&&AccelerationAssist!=Assist.High||Speed<34&&TurboPower<.5f||SpeedMultiplier<jump.Required) {JumpFailed=true;landing=TrackSchedule.LandingLength(jump.Surface);landingGrip=jump.Surface==LandingSurface.Water?.55f:jump.Surface==LandingSurface.Sand?.7f:.85f;Phase=RacePhase.Landing;Event?.Invoke(GameEvent.Landing);}}
-                if(Phase==RacePhase.Jump&&(!input.Accelerate&&AccelerationAssist!=Assist.High||input.Brake)){Phase=RacePhase.Landing;landing=TrackSchedule.LandingLength(jump.Surface);landingGrip=jump.Surface==LandingSurface.Water?.55f:jump.Surface==LandingSurface.Sand?.7f:.85f;Event?.Invoke(GameEvent.Landing);}
-            }
-            if(jumpIndex<Jumps.Length&&Distance>jump.At+jump.Length){jumpIndex++;Phase=RacePhase.Road;JumpHeight=0;}
-            if(Phase==RacePhase.Jump){PhaseTime+=dt;JumpHeight=Mathf.Sin(Mathf.Clamp01((Distance-jump.At)/jump.Length)*Mathf.PI)*4;}
-            if(Phase==RacePhase.Landing){landing-=dt*Speed*.5525f;if(landing<=0){Phase=RacePhase.Road;landingGrip=0;}}
-            var travel=RoadTravelSpeed(landingGrip)*dt;
+            var travel=RoadTravelSpeed()*dt;
             var previous=Distance;
             AdvanceRoad(travel);
             var currentPatch=Schedule.PatchAt(Distance-8);
@@ -223,7 +213,7 @@ namespace TurboVerse
                 {
                     EntryDistance=Distance-Entry.Start;
                     EntryOffset=Mathf.Clamp(Lateral-Entry.Centre,-1.35f,1.35f);
-                    EntrySpeed=RoadTravelSpeed(landingGrip);
+                    EntrySpeed=RoadTravelSpeed();
                     Phase=RacePhase.EntryLane;PhaseTime=MiniTime=0;
                     Spin=CycloneHit=0;
                     Cornering=0;
@@ -253,7 +243,6 @@ namespace TurboVerse
             Combat(dt,travel);
             if(Distance>=TrackSchedule.Distance||Elapsed>=RaceDuration)CompleteLevel(RealElapsed>0?RealElapsed:Elapsed);
         }
-        private Jump[] Jumps=>Schedule.Jumps;
         private void CheckRoadHazards(float previous)
         {
             var at=Distance-8;var old=previous-8;
@@ -282,7 +271,7 @@ namespace TurboVerse
         public void Repair(int amount) {Damage=Mathf.Clamp(Damage-Mathf.Max(0,amount),0,100);}
         private void CheckObstacles(float previous)
         {
-            if(IsDemo||Phase==RacePhase.Jump||collisionCooldown>0)return;
+            if(IsDemo||collisionCooldown>0)return;
             foreach(var o in Schedule.Obstacles)
             {
                 if(HitObstacles.Contains(o.Id)||previous>o.At+1.5f||Distance<o.At-1.5f)continue;
@@ -333,7 +322,7 @@ namespace TurboVerse
         private void Fire()
         {
             var offsets=Fans[FireMultiplier==8?3:FireMultiplier==4?2:FireMultiplier==2?1:0];
-            var height=TrackSchedule.Profile(Distance,Level,Branch,World).Height+JumpHeight;
+            var height=TrackSchedule.Profile(Distance,Level,Branch,World).Height;
             var slot=0;
             foreach(var o in offsets)
             {
@@ -355,7 +344,7 @@ namespace TurboVerse
 
         private void Combat(float dt,float travel)
         {
-            var playerHeight=TrackSchedule.Profile(Distance,Level,Branch,World).Height+JumpHeight;
+            var playerHeight=TrackSchedule.Profile(Distance,Level,Branch,World).Height;
             enemyTimer-=dt;var cap=Mathf.Min(18,3+Mathf.Max(1,Level));var active=0;for(var i=0;i<Enemies.Length;i++)if(Enemies[i].Active)active++;
             if(enemyTimer<=0&&active<cap){enemyTimer=1.65f/TrackData.Get(Level).EnemyFactor+(rng.Next()-.5f)*1.2f;SpawnEnemy();}
             for(var i=0;i<Enemies.Length;i++)
@@ -398,7 +387,7 @@ namespace TurboVerse
                 }
                 e.FireTimer-=dt;
                 e.Flash=Mathf.Max(0,e.Flash-dt);
-                if(e.FireTimer<=0 && JumpHeight==0 && e.Branch==Branch && Mathf.Abs(e.Height-playerHeight)<1.5f &&
+                if(e.FireTimer<=0 && e.Branch==Branch && Mathf.Abs(e.Height-playerHeight)<1.5f &&
                     (e.Z<3&&e.Z>-80 || e.Z>11&&e.Z<22))
                 {
                     EnemyFire(e);
@@ -524,7 +513,7 @@ namespace TurboVerse
         public bool SpaceAttempted {get;private set;}
         public bool SpaceMissed {get;private set;}
         public bool SpaceFailed {get;private set;}
-        public bool InMiniGame=>Phase!=RacePhase.Road&&Phase!=RacePhase.Jump&&Phase!=RacePhase.Landing;
+        public bool InMiniGame=>Phase!=RacePhase.Road;
         public float BreakerTravelProgress=>Mathf.Clamp01(PhaseTime/(BreakerReturning?TunnelBreaker.TravelDuration:TunnelBreaker.EntryDuration));
         private int miniScore;
         private void AdvanceRoad(float travel)
@@ -542,7 +531,7 @@ namespace TurboVerse
             var target=input.Brake?13:input.Accelerate?43:coast;var rate=target>Speed?16f:26f;
             var traction=TrackSchedule.Grip(TrackSchedule.SurfaceAt(Level,Distance,World));
             Speed=Mathf.MoveTowards(Speed,target,rate*Mathf.Lerp(.65f,1,traction)*dt);
-            if(Turbo>0){Turbo=Mathf.Max(0,Turbo-dt);TurboPower=Mathf.MoveTowards(TurboPower,1,dt/.16f);if(Turbo==0)turboEnding=true;}else if(turboEnding){TurboPower=Mathf.MoveTowards(TurboPower,0,dt/.24f);if(TurboPower==0)turboEnding=false;}
+            if(Turbo>0){Turbo=Mathf.Max(0,Turbo-dt);TurboPower=Mathf.MoveTowards(TurboPower,1,dt/.35f);if(Turbo==0)turboEnding=true;}else if(turboEnding){TurboPower=Mathf.MoveTowards(TurboPower,0,dt/.4f);if(TurboPower==0)turboEnding=false;}
         }
         // Full lateral steering at low speed, calmer and heavier to turn in at top gear.
         public static float SteerLimit(float speedFraction)=>11*Mathf.Lerp(1,.7f,speedFraction);
@@ -559,11 +548,11 @@ namespace TurboVerse
             return -Mathf.Sign(sweep)*Mathf.Min(14,2.6f*Mathf.Abs(sweep)*TopTravel*n*n*n*progression*surface*hover);
         }
         public const float TopTravel=25*.5525f*8;
-        private float RoadTravelSpeed(float grip=0)
+        private float RoadTravelSpeed()
         {
             var speed=Mathf.Min(Speed,25)*.5525f;
-            var travel=speed*Drive*(grip>0?grip:1)*(1-CornerDrag);
-            return TurboPower>0?Mathf.Max(travel,speed*Mathf.Lerp(Drive,16,TurboPower)):travel;
+            var travel=speed*Drive*(1-CornerDrag);
+            return TurboPower>0?Mathf.Max(travel,speed*Mathf.Lerp(Drive,16,TurboPower*TurboPower*TurboPower)):travel;
         }
         private void AdvanceEntry(float dt,RaceInput input)
         {

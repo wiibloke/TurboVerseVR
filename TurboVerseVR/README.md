@@ -106,16 +106,15 @@ leaderboard screenshots to `Builds/Results`.
 
 Select **Race** on any level. With **Immersive VR** selected on the
 home screen, B/Y (C on desktop) switches between chase and cockpit during a
-race. In Classic Arcade it selects the lower exterior view instead. The
-The race HUD is one integrated dashboard bar: POS, LEVEL, TIME and hull on
-the left; an arched speedometer, units, gear and score in the centre; and the
-segmented BOOST bar, track map and fire power on the right. In both chase and
-cockpit views it hangs along the top of the view, about 25 degrees above eye
-level, with its straight edge uppermost and the speed pod and score tab hanging
-below. It is tipped and wrapped to face the player, so it can be read at a glance
-without covering the road. The cockpit shows only the round racing wheel; the
+race. In Classic Arcade it selects the lower exterior view instead.
+The race HUD is a slim integrated bar at the bottom of the screen: POS and hull
+on the left, a large half-dial speedometer in the centre, then LEVEL and TIME
+on the right beside the segmented BOOST bar, small track map and fire power.
+It stays low in both chase and cockpit views; the cockpit adds only the round racing wheel and the
 old dash shell has been removed. In VR the menus are centred at eye level and
 fill the view. The comfort vignette is head-locked and darkens only the edges.
+Road jumps and their warnings have been removed. Pickups stay on the road and
+turbo builds smoothly instead of producing a sudden lurch.
 `-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureHeadset` renders a
 simulated Quest eye to `Builds/Headset`.
 `-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureHud` writes chase,

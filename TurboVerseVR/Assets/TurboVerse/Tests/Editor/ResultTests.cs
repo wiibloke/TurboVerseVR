@@ -76,15 +76,14 @@ public sealed class ResultTests
         finally{Object.DestroyImmediate(go);}
     }
     [Test]
-    public void FailedJumpIsShownIfTheRaceEndsInGameOver()
+    public void GameOverDoesNotReportARoadJumpFailure()
     {
         var race=new RaceSimulation();race.Start(2);race.AccelerationAssist=Assist.Off;
-        var at=TrackSchedule.Get(2).Jumps[0].At;
-        for(var i=0;i<10000&&race.Distance<at-2;i++)race.Step(RaceSimulation.FixedStep,new RaceInput(0,true,false,false));
-        for(var i=0;i<120&&!race.JumpFailed;i++)race.Step(RaceSimulation.FixedStep,new RaceInput());
-        Assert.IsTrue(race.JumpFailed);
+        for(var i=0;i<120;i++)race.Step(RaceSimulation.FixedStep,new RaceInput());
+        Assert.AreEqual(RacePhase.Road,race.Phase);
+        Assert.AreEqual(0,race.JumpHeight);
         race.ApplyDamage(100);
         for(var i=0;i<80&&race.State!=RaceState.Over;i++)race.Step(RaceSimulation.FixedStep,new RaceInput());
-        Assert.AreEqual(RaceState.Over,race.State);Assert.IsTrue(race.JumpFailed);
+        Assert.AreEqual(RaceState.Over,race.State);
     }
 }

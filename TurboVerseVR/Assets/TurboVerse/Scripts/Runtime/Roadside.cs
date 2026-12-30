@@ -8,7 +8,7 @@ namespace TurboVerse
     {
         private readonly Transform root;
         private readonly MovingRoad road;
-        private readonly List<Transform> junctions=new List<Transform>(), obstacles=new List<Transform>(), warnings=new List<Transform>();
+        private readonly List<Transform> junctions=new List<Transform>(), obstacles=new List<Transform>();
         private readonly List<Transform> splitSigns=new List<Transform>();
         private readonly Transform[] billboards=new Transform[6];
         private readonly int[] billboardStations=new int[6];
@@ -46,7 +46,6 @@ namespace TurboVerse
             bonus=Gantry("Bonus gantry");
             bonus.gameObject.SetActive(false);
             for(var i=0;i<4;i++) obstacles.Add(Obstacle(i));
-            for(var i=0;i<5;i++) warnings.Add(Warning("Jump warning "+i));
             for(var i=0;i<3;i++) splitSigns.Add(Warning("Split warning "+i));
             for(var i=0;i<billboards.Length;i++)billboards[i]=Billboard(i);
             finish=Gantry("Finish");finishLabel=Board(finish,"Finish line label","FINISH!",true);
@@ -128,7 +127,6 @@ namespace TurboVerse
             if(at<150||at>TrackSchedule.Distance-200)return false;
             if(data.Entry!=null&&at>data.Entry.Start-220&&at<data.Entry.Start+150)return false;
             if(data.Junctions.Exists(j=>Mathf.Abs(at-j.At)<105))return false;
-            if(System.Array.Exists(data.Jumps,j=>at>j.At-180&&at<j.At+j.Length+80))return false;
             if(data.Obstacles.Exists(o=>Mathf.Abs(o.At-at)<30))return false;
             if(System.Array.Exists(data.Splits,z=>at>z.At-70&&at<z.At+z.Length+70))return false;
             return true;
@@ -374,15 +372,6 @@ namespace TurboVerse
                 {
                     t.Find("Sign/SLOW").localPosition=new Vector3(-o.Side*1.3f,3.8f,-.2f);
                 }
-            }
-            for(var i=0;i<warnings.Count;i++)
-            {
-                var t=warnings[i];var valid=i<data.Jumps.Length;
-                t.gameObject.SetActive(valid);
-                if(!valid)continue;
-                var jump=data.Jumps[i];var at=jump.At-150;var ahead=at-distance;
-                t.gameObject.SetActive(ahead>-8&&ahead<165);
-                if(t.gameObject.activeSelf)road.Place(t,at,TrackSchedule.Width(at)*.5f+.7f,0);
             }
             for(var i=0;i<splitSigns.Count;i++)
             {

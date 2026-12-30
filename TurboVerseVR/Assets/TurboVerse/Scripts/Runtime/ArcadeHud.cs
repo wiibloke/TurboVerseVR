@@ -145,7 +145,6 @@ namespace TurboVerse
                 case GameEvent.Pickup:var pickup=race.LastPickup??"FIRE";notifications.Push(key+pickup,pickup.ToUpperInvariant(),"UPGRADE COLLECTED","pickup",PickupArt(pickup,race.World));break;
                 case GameEvent.RoadBonus:notifications.Push(key,"B BONUS","+150 POINTS","bonus");break;
                 case GameEvent.Cyclone:notifications.Push(key,"CYCLONE","STEER CLEAR / 1.1s SPIN","cyclone");break;
-                case GameEvent.Landing:notifications.Push(key,"JUMP LANDING","REDUCED GRIP","warning");break;
                 case GameEvent.World:notifications.Push(key,ArcadeArt.WorldName(race.World),"WORLD CHANGED","world");break;
                 case GameEvent.Obstacle:case GameEvent.Collision:notifications.Push("collision","COLLISION","CHECK DAMAGE","warning");break;
                 case GameEvent.BreakerStart:case GameEvent.SpaceStart:notifications.Push(key,e==GameEvent.BreakerStart?race.Entry.Name:"SPACE BATTLE","BONUS ENTERED","mini");break;
@@ -170,9 +169,6 @@ namespace TurboVerse
         {
             if(race.UpcomingCyclone.HasValue){notifications.Hazard("cyclone","CYCLONE AHEAD","STEER CLEAR","cyclone");return;}
             if(race.SnowActive){notifications.Hazard("snow","SNOW","LOW GRIP / WATCH THE EDGE","snow");return;}
-            if(race.GravelActive){notifications.Hazard("gravel","GRAVEL","CORRECT YOUR STEERING","warning");return;}
-            if(race.Phase==RacePhase.Landing){notifications.Hazard("landing","LANDING","REDUCED GRIP","warning");return;}
-            foreach(var jump in race.Schedule.Jumps)if(jump.At-race.Distance>0&&jump.At-race.Distance<110){notifications.Hazard("jump","JUMP AHEAD","HOLD GAS / GEAR "+jump.Required,"warning");return;}
             foreach(var junction in race.Schedule.Junctions)if(junction.At-race.Distance>0&&junction.At-race.Distance<65){notifications.Hazard("junction",ArcadeArt.WorldName(junction.Branch)+" AHEAD",junction.Side<0?"LEFT LANE":"RIGHT LANE","world");return;}
             notifications.Hazard(null,null,null,null);
         }

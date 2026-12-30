@@ -496,11 +496,11 @@ This is a static game and can be hosted on GitHub Pages without a backend.
 The Vite base is relative, so assets work under a repository URL such as
 `https://<username>.github.io/<repository>/`.
 
-The repository is `wiibloke/TurboVerseVR`. Every push to `main`
-runs formatting, TypeScript, ESLint and tests, builds `dist/`, and publishes
-to GitHub Pages. Pull requests targeting `main` run the same checks and build
-without publishing. The workflow can also be started manually from **Actions**.
-After deployment it verifies the live HTML and its built assets.
+The repository is `wiibloke/TurboVerseVR`. The TurboVerseVR workflow is
+manual-only from **Actions**; pushes and pull requests do not run CI or publish.
+The TurboVerseLite repository retains its automatic CI workflow. A manual VR
+run on `main` checks formatting, TypeScript, ESLint and tests, builds `dist/`,
+publishes to GitHub Pages and verifies the live HTML and built assets.
 
 GitHub Pages is enabled for the public repository with **GitHub Actions** as
 the source. The game is published at

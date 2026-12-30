@@ -37,8 +37,7 @@ public sealed class RoadHazardTests
             {
                 foreach(var split in data.Splits)
                     Assert.IsTrue(cyclone.At<split.At-135||cyclone.At>split.At+split.Length+135);
-                foreach(var jump in data.Jumps)
-                    Assert.IsTrue(cyclone.At<jump.At-25||cyclone.At>jump.At+jump.Length+TrackSchedule.LandingLength(jump.Surface)+25);
+                Assert.IsEmpty(data.Jumps);
                 foreach(var junction in data.Junctions)Assert.Greater(Mathf.Abs(cyclone.At-junction.At),25);
             }
         }

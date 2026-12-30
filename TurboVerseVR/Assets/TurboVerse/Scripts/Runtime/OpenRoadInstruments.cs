@@ -5,13 +5,12 @@ using static TurboVerse.ArcadeArt;
 
 namespace TurboVerse
 {
-    // Integrated race dashboard: position wing, speedometer pod and boost/map wing in one bar,
-    // hung along the top of the view (straight edge uppermost) in both chase and cockpit cameras.
+    // A slim bottom bar with a central speed pod, keeping the road and cockpit wheel clear.
     public sealed class OpenRoadInstruments
     {
-        public const float MphPerMultiplier=22.5f,KphPerMph=1.609344f,Tilt=26,Wrap=22,TopXr=840,TopDesktop=330;
+        public const float MphPerMultiplier=22.5f,KphPerMph=1.609344f,BottomXr=-500,BottomDesktop=-450;
         public bool Kph;
-        private readonly RectTransform group,bar,car,left,right;
+        private readonly RectTransform group,bar,car,left,right,scoreTab;
         private readonly Text position,level,time,hullLabel,speed,units,gear,score,boostLabel,fire,notice,status,statusDetail;
         private readonly Image hull,arc,firePower,bolt,entryPlate;
         private readonly Image[] cells=new Image[6];
@@ -30,40 +29,45 @@ namespace TurboVerse
             this.font=font;
             group=Rect("Open Road HUD",canvas,0,0,1280,720);
             bar=Rect("Dashboard",group,0,0,1340,300);
+            var bottom=new[]{new Vector2(.02f,.08f),new Vector2(.1f,.25f),new Vector2(.34f,.65f),new Vector2(.66f,.65f),new Vector2(.9f,.25f),new Vector2(.98f,.08f),new Vector2(.95f,0),new Vector2(.05f,0)};
+            Image(bar,"Bottom bar",0,-22,1500,110,DashboardArt.Panel("Low HUD bar",1500,110,(u,v)=>DashboardArt.Inside(bottom,u,v),DashboardArt.Layer.Fill));
+            rims.Add(Image(bar,"Bottom rim",0,-22,1500,110,DashboardArt.Panel("Low HUD bar",1500,110,(u,v)=>DashboardArt.Inside(bottom,u,v),DashboardArt.Layer.Rim)));
 
-            left=Frame("Position wing",-420,0,500,130,(u,v)=>DashboardArt.Inside(DashboardArt.Wing,u,v),(u,v)=>u<.1f,false);
-            Caption(left,"POS",-140,34);Caption(left,"LEVEL",-15,34);Caption(left,"TIME",108,34);
-            position=Label(left,"Position",-140,-5,50,130);
-            level=Label(left,"Level",-15,-5,40,120);
-            time=Label(left,"Time",108,-5,40,120);
-            hullLabel=Label(left,"Hull label",-168,-47,14,80);
-            hull=Meter(left,"Hull",38,-47,320,false);
+            left=Frame("Position wing",-450,-8,500,130,(u,v)=>DashboardArt.Inside(DashboardArt.Wing,u,v),(u,v)=>u<.1f,false);
+            var posDial=Image(left,"Position dial",0,-9,220,110,HalfDial());posDial.color=Cyan;
+            var levelDial=Image(left,"Level dial",810,-9,220,110,HalfDial());levelDial.color=Cyan;
+            Caption(left,"POS",0,34);Caption(left,"LEVEL",810,34);
+            var timeCaption=Caption(left,"TIME",810,-45);timeCaption.gameObject.SetActive(false);
+            position=Label(left,"Position",0,-5,75,130);
+            level=Label(left,"Level",810,-5,60,120);
+            time=Label(left,"Time",810,-42,25,120);
+            hullLabel=Label(left,"Hull label",-65,-48,16,75);
+            hull=Meter(left,"Hull",35,-48,140,false);
 
-            right=Frame("Boost wing",420,0,500,130,(u,v)=>DashboardArt.Inside(DashboardArt.Wing,u,v),(u,v)=>u<.1f,true);
-            boostLabel=Label(right,"Boost label",-140,34,24,130);
-            bolt=Image(right,"Bolt",-62,34,22,32,DashboardArt.Solid("Bolt",32,48,(u,v)=>DashboardArt.Inside(DashboardArt.Bolt,u,v)));
-            for(var i=0;i<cells.Length;i++)cells[i]=Image(right,"Boost "+i,-195+i*38,-4,36,26,DashboardArt.Segment());
-            var mapFrame=Rect("Track map",right,118,4,150,104);
+            right=Frame("Boost wing",560,-8,500,130,(u,v)=>DashboardArt.Inside(DashboardArt.Wing,u,v),(u,v)=>u<.1f,true);
+            boostLabel=Label(right,"Boost label",0,34,24,130);
+            bolt=Image(right,"Bolt",-65,30,18,28,DashboardArt.Solid("Bolt",32,48,(u,v)=>DashboardArt.Inside(DashboardArt.Bolt,u,v)));
+            for(var i=0;i<cells.Length;i++)cells[i]=Image(right,"Boost "+i,-75+i*25,-4,24,22,DashboardArt.Segment());
+            var mapFrame=Rect("Track map",right,125,0,64,46);
             map=mapFrame.gameObject.AddComponent<HudTrackMap>();map.raycastTarget=false;
-            car=Image(mapFrame,"Car marker",0,0,15,15,ArcadeArt.Sprite("Marker",32,(x,y)=>{
+            car=Image(mapFrame,"Car marker",0,0,12,12,ArcadeArt.Sprite("Marker",32,(x,y)=>{
                 var r=Vector2.Distance(new Vector2(x,y),new Vector2(15.5f,15.5f));
                 return r<12?ColorFrom("#FF2B2B"):r<15.5f?new Color(1,1,1,Mathf.Clamp01(15.5f-r)):Color.clear;
             })).rectTransform;
-            fire=Label(right,"Fire",172,-47,14,90);
-            firePower=Meter(right,"Fire power",-38,-47,320,true);
+            fire=Label(right,"Fire",0,-45,16,90);
+            firePower=Meter(right,"Fire power",0,-60,140,true);
 
-            // The pod hangs below the bar, so its dial is a bowl rather than a dome.
-            var pod=Frame("Speed pod",0,-30,420,200,DashboardArt.Pod,(u,v)=>v<.3f,false);
-            var track=Image(pod,"Speed arc track",0,-19,300,150,DashboardArt.Arc());
-            track.color=new Color(.22f,.28f,.4f,.55f);track.rectTransform.localScale=new Vector3(1,-1,1);
-            arc=Image(pod,"Speed arc",0,-19,300,150,DashboardArt.Arc());arc.rectTransform.localScale=new Vector3(1,-1,1);
+            var pod=Frame("Speed pod",0,48,360,240,DashboardArt.Pod,(u,v)=>v<.3f,false);
+            var track=Image(pod,"Speed arc track",0,-15,360,180,HalfDial());
+            track.color=new Color(.17f,.26f,.37f,.7f);
+            arc=Image(pod,"Speed arc",0,-15,360,180,DashboardArt.Arc());
             arc.type=UnityEngine.UI.Image.Type.Filled;arc.fillMethod=UnityEngine.UI.Image.FillMethod.Radial180;
             arc.fillOrigin=(int)UnityEngine.UI.Image.Origin180.Bottom;arc.fillClockwise=true;
-            speed=Label(pod,"Speed",0,12,80,280);
-            units=Label(pod,"Units",0,-36,22,140);
-            gear=Label(pod,"Gear",0,76,16,240);
-            var tab=Frame("Score tab",0,-124,260,42,(u,v)=>DashboardArt.Inside(DashboardArt.Tab,u,v),null,false);
-            score=Label(tab,"Score value",0,0,23,240);
+            speed=Label(pod,"Speed",0,0,110,240);
+            units=Label(pod,"Units",0,-48,22,125);
+            gear=Label(pod,"Gear",0,77,17,190);
+            scoreTab=Frame("Score tab",0,-108,220,34,(u,v)=>DashboardArt.Inside(DashboardArt.Tab,u,v),null,false);
+            score=Label(scoreTab,"Score value",0,0,19,210);
 
             notice=Label(group,"Message",0,0,26,700);
             entryPlate=Rect("Entry cue",group,0,0,480,96).gameObject.AddComponent<Image>();
@@ -76,7 +80,7 @@ namespace TurboVerse
             var black=ColorFrom("#101927");
             var column=new GameObject("Steering column").transform;
             column.SetParent(shell,false);
-            column.localPosition=new Vector3(0,-.66f,.55f);column.localRotation=Quaternion.Euler(24,0,0);
+            column.localPosition=new Vector3(0,-1.07f,.9f);column.localRotation=Quaternion.Euler(24,0,0);column.localScale=Vector3.one*.75f;
             var rim=new ArcadeMesh();
             rim.Torus(black,Vector3.zero,.27f,.026f);
             rim.Torus(Gold,Vector3.zero,.271f,.029f,-.1f,.1f);
@@ -117,8 +121,14 @@ namespace TurboVerse
             Image(art,"Fill",0,0,width,height,DashboardArt.Panel(name,width,height,shape,DashboardArt.Layer.Fill));
             rims.Add(Image(art,"Rim",0,0,width,height,DashboardArt.Panel(name,width,height,shape,DashboardArt.Layer.Rim)));
             if(accent!=null)accents.Add(Image(art,"Accent",0,0,width,height,DashboardArt.Panel(name,width,height,shape,DashboardArt.Layer.Accent,accent)));
+            art.gameObject.SetActive(false);
             return panel;
         }
+
+        private static Sprite HalfDial()=>ArcadeArt.Sprite("Low HUD half dial",128,(x,y)=>{
+            var radius=Vector2.Distance(new Vector2(x,y),new Vector2(63.5f,0));
+            return radius>=55&&radius<=62?new Color(1,1,1,Mathf.Clamp01(Mathf.Min(radius-55,62-radius))):Color.clear;
+        });
 
         private Text Label(RectTransform parent,string name,float x,float y,int size,int width)
         {
@@ -131,7 +141,7 @@ namespace TurboVerse
             return text;
         }
 
-        private void Caption(RectTransform parent,string content,float x,float y)=>Label(parent,content,x,y,19,110).text=content;
+        private Text Caption(RectTransform parent,string content,float x,float y){var label=Label(parent,content,x,y,22,110);label.text=content;return label;}
 
         private Image Meter(RectTransform parent,string name,float x,float y,float width,bool fromRight)
         {
@@ -162,27 +172,23 @@ namespace TurboVerse
             cockpit=inside;
             entry=showingEntry;
             var xr=ArcadeHud.Xr;
-            var y=xr?340:380;
-            var top=!entry;
+            var y=xr?290:325;
             var dashEntry=inside&&entry;
-            group.localPosition=dashEntry?new Vector3(0,-.77f,-2.5f)/.0018f:new Vector3(0,xr?-.15f:-.29f,-1.5f)/.0018f;
+            group.localPosition=dashEntry?new Vector3(0,-.77f,-2.5f)/.0018f:new Vector3(0,xr?-.75f:-.8f,-1.5f)/.0018f;
             group.localRotation=dashEntry?Quaternion.Euler(20,0,0):Quaternion.identity;
-            group.localScale=Vector3.one*(dashEntry?.5f:xr?.64f:.745f);
-            bar.localScale=Vector3.one*(top?xr?1.6f:2.2f:1);
-            // The bar sits well above the road, so tip it forward and wrap the wings in to face the player.
-            bar.localRotation=Quaternion.Euler(top?-Tilt:0,0,0);
-            left.localRotation=Quaternion.Euler(0,top?-Wrap:0,0);
-            right.localRotation=Quaternion.Euler(0,top?Wrap:0,0);
+            group.localScale=Vector3.one*(dashEntry?.5f:xr?.95f:1.05f);
+            bar.localScale=Vector3.one*(dashEntry?.8f:1);
+            bar.localRotation=Quaternion.identity;
+            left.localRotation=right.localRotation=Quaternion.identity;
             if(entry&&!inside)
             {
-                // Keep the world-space instruments in front of the walls on a tight bend.
-                group.localPosition=new Vector3(0,xr?-.35f:-.55f,-.8f)/.0018f;
-                group.localScale=Vector3.one*(xr?1.5f:1.75f)*.65f;
+                group.localPosition=new Vector3(0,xr?-.8f:-.85f,-.8f)/.0018f;
+                group.localScale=Vector3.one*(xr?.85f:.95f);
             }
-            bar.anchoredPosition=new Vector2(0,dashEntry?0:top?xr?TopXr:TopDesktop:-y-20);
-            if(top)y=(int)bar.anchoredPosition.y-(xr?330:380);
+            bar.anchoredPosition=new Vector2(0,dashEntry?-70:xr?BottomXr:BottomDesktop);
+            scoreTab.anchoredPosition=new Vector2(inside?-450:0,-108);
             entryPlate.gameObject.SetActive(entry);
-            var centre=dashEntry?810:y+(entry&&!xr?63:0);
+            var centre=dashEntry?690:entry?210:230;
             entryPlate.rectTransform.anchoredPosition=new Vector2(0,centre);
             status.fontSize=entry?38:28;
             statusDetail.fontSize=entry?20:18;
@@ -218,7 +224,7 @@ namespace TurboVerse
             var readout=Readout(race,multiplier,Kph);
             speed.text=Mathf.RoundToInt(readout).ToString();
             units.text=Kph?"KPH":"MPH";
-            arc.fillAmount=Mathf.Clamp01(readout/((Kph?KphPerMph:1)*200));
+            arc.fillAmount=1;
             gear.text="GEAR "+(race.SpeedGear+1)+"  •  x"+multiplier;
             gear.color=race.TurboActive?boostOn:cellOn;
             score.text=race.Score.ToString("D6");

@@ -49,8 +49,6 @@ namespace TurboVerse
                 var sample=distance+TrackSchedule.Distance/(2*Samples);
                 var patch=schedule.PatchAt(sample);
                 surfaces[i]=Surface(patch?.Kind??TrackSchedule.SurfaceAt(level,sample),data.Rain);
-                foreach(var jump in schedule.Jumps)
-                    if(sample>=jump.At&&sample<jump.At+jump.Length)surfaces[i]=Cyan;
             }
             Landscape(mesh,rect,data,basePath,unit);
             foreach(var junction in schedule.Junctions)
@@ -105,7 +103,6 @@ namespace TurboVerse
                 if(divided[i]&&divided[i+1]&&(basePath[i]-branch[i]).sqrMagnitude>road*road)
                     Stroke(branch,branchNormals,i,road*.095f,Cyan,Cyan);
             }
-            foreach(var jump in schedule.Jumps)Dot(mesh,At(jump.At),road*.52f,Cyan);
             foreach(var junction in schedule.Junctions)
             {
                 var neon=junction.Branch==WorldKind.Neon;

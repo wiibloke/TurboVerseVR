@@ -313,7 +313,6 @@ namespace TurboVerse
                 previewDetails.text=d.Theme+"  •  "+Weather(d)+"  •  "+(d.Surface=="mixed pass"?"tarmac / gravel":d.Surface);
                 var split=Array.Find(schedule.Splits,z=>!TrackSchedule.Feature(level,z.Id).HasValue);
                 previewFeatures.text=(split.Lanes>0?split.Lanes+"-LANE "+(split.Wrap?"WRAP":"SPLIT")+"  •  ":"")+
-                    (schedule.Jumps.Length>0?schedule.Jumps.Length+" JUMPS  •  ":"")+
                     (TrackSchedule.Bonus(level)?TrackSchedule.BonusName(level)+"  •  ":"")+"NEON: "+d.NeonNote;
                 overview.Level=level;
             }
@@ -326,8 +325,8 @@ namespace TurboVerse
             var over=race.State==RaceState.Over;var final=race.Level==20&&race.State==RaceState.Complete;var split=!over&&!final;
             dock.sizeDelta=new Vector2(split?1100:620,285);left.anchoredPosition=new Vector2(split?-265:0,0);right.gameObject.SetActive(split);
             resultTitle.text=over?"GAME OVER":final?"CAMPAIGN COMPLETE":"LEVEL COMPLETE";
-            resultScore.text=(over&&race.JumpFailed?"JUMP FAILED • ":"")+"LEVEL SCORE: "+RaceResult.Score(race.DisplayedLevelScore)+" • TOTAL: "+RaceResult.Score(race.DisplayedScore);
-            resultScore.fontSize=over&&race.JumpFailed?18:22;
+            resultScore.text="LEVEL SCORE: "+RaceResult.Score(race.DisplayedLevelScore)+" • TOTAL: "+RaceResult.Score(race.DisplayedScore);
+            resultScore.fontSize=22;
             resultLevel.text=ArcadeMenuState.Course(race.Level);
             bonusTitle.transform.parent.gameObject.SetActive(!over);
             if(!over)

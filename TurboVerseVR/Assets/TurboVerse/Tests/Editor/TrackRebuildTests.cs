@@ -4,11 +4,11 @@ using UnityEngine;
 
 public sealed class TrackRebuildTests
 {
-    [TestCase(1,0)] [TestCase(2,140)] [TestCase(3,115.76923077f)] [TestCase(4,124.76923077f)] [TestCase(7,60.47692308f)] [TestCase(19,56)] [TestCase(20,56)]
-    public void AuthoredJumpsMatchGeneratedTimes(int level,float time)
+    [TestCase(1)] [TestCase(2)] [TestCase(3)] [TestCase(4)] [TestCase(7)] [TestCase(19)] [TestCase(20)]
+    public void NoRoadJumpsAreScheduled(int level)
     {
-        var jumps=TrackSchedule.Get(level).Jumps;
-        if(level==1)Assert.AreEqual(0,jumps.Length);else Assert.AreEqual(time,jumps[0].Time,.0001f);
+        Assert.IsEmpty(TrackSchedule.Get(level).Jumps);
+        Assert.IsFalse(TrackSchedule.Get(level).Patches.Exists(p=>p.Id>=100));
     }
     [TestCase(1,4)] [TestCase(3,4)] [TestCase(8,4)] [TestCase(20,4)]
     public void JunctionsMatchGeneratedPositions(int level,int count)
@@ -27,7 +27,7 @@ public sealed class TrackRebuildTests
     public void PatchesUseAuthoredAssignmentOrder()
     {
         var p=TrackSchedule.Get(6).Patches;Assert.AreEqual(60.98076923f,p[0].Time,.0001f);
-        CollectionAssert.AreEqual(new[]{"gravel","gravel","gravel","snow","snow","snow","sand","gravel","water"},p.ConvertAll(x=>x.Kind).ToArray());
+        CollectionAssert.AreEqual(new[]{"gravel","gravel","gravel","snow","snow","snow"},p.ConvertAll(x=>x.Kind).ToArray());
         foreach(var patch in p)Assert.Less(patch.At+patch.Length,TrackSchedule.Distance);
     }
     [Test]

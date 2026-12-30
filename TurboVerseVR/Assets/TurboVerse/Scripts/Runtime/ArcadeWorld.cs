@@ -324,12 +324,11 @@ namespace TurboVerse
             if (world!=race.World) SetWorld(race.World);
             Travel=race.Distance;
             var sci=world==WorldKind.SciFi;
-            Car.position=new Vector3(race.Lateral,race.JumpHeight,8);
+            Car.position=new Vector3(race.Lateral,0,8);
             var heading=road.Heading(race.Distance,race.Branch,true);
             var spin=race.ReturnSpin/TunnelBreaker.ReturnSpinDuration*720+(race.Spin>0?(1-race.Spin/1.1f)*360:0);
             handling.Update(race,heading,sci||minis.SpaceVisible,race.Lateral*.78f);
             Car.rotation=Quaternion.Euler(0,handling.Yaw*Mathf.Rad2Deg+spin,0);
-            var airborne=race.JumpHeight;
             var tunnelOnly=race.OnEntryLane&&!race.Entry.Space&&race.EntryDistance>=race.Entry.BendAt;
             var hidden=minis.Render(race,Car)||tunnelOnly;
             var inside=cockpit&&(!race.InMiniGame||race.OnEntryLane);
@@ -339,7 +338,7 @@ namespace TurboVerse
             player.Detail(0);
             player.Pose(handling.Roll,handling.Pitch,handling.Bob+(hover?.12f+.025f*Mathf.Sin(race.VisualTime*3.1f):0));
             player.Spin(race.OnEntryLane?race.Entry.Start+race.EntryDistance:race.Distance,handling.Steer);
-            player.Lift(airborne);
+            player.Lift(0);
             cars.Blur(Mathf.SmoothStep(0,.85f,Mathf.InverseLerp(6,16,handling.Speed)));
             cars.Brake(Mathf.Clamp01(handling.Pitch/1.1f));
             Shader.SetGlobalFloat(CarScroll,Mathf.Repeat(race.Distance*.02f,1));
