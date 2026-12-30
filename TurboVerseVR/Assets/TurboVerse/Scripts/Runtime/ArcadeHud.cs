@@ -25,6 +25,9 @@ namespace TurboVerse
         private ArcadeCelebration celebration;
         private ArcadeNotifications notifications;
         private Button pauseResume,pauseExit,pauseMini,pauseSettings;
+        private RectTransform loading;
+        private Text loadingTitle,loadingDetail,loadingPercent;
+        private Image loadingFill;
         private readonly System.Collections.Generic.Dictionary<string,Sprite> notificationArt=new System.Collections.Generic.Dictionary<string,Sprite>();
 
         public static bool SimulateXr;
@@ -108,6 +111,18 @@ namespace TurboVerse
             front=new ArcadeMenuUI(root,font);
             celebration=new ArcadeCelebration(root);
             notifications=new ArcadeNotifications(root,font);
+            loading=Panel("Level loading",root,new Vector2(0,MenuY),new Vector2(1280,720));
+            loading.localScale=Vector3.one*(Xr?2.4f:1.4f);
+            var blocker=Graphic("Loading blocker",loading,Vector2.zero,new Vector2(1280,720),null,Color.clear);blocker.raycastTarget=true;
+            Graphic("Loading backing",loading,Vector2.zero,new Vector2(760,190),Badge(),ArcadeArt.ColorFrom("#09182C"));
+            loadingTitle=Label("Loading title",loading,new Vector2(0,45),new Vector2(700,55),"LOADING LEVEL",34,ArcadeArt.White);
+            loadingDetail=Label("Loading detail",loading,new Vector2(0,5),new Vector2(700,32),"PREPARING LEVEL",21,ArcadeArt.Cyan);
+            var bar=ArcadeArt.Sprite("Loading bar",32,(x,y)=>Color.white);
+            var track=Graphic("Loading track",loading,new Vector2(0,-35),new Vector2(620,18),bar,ArcadeArt.ColorFrom("#173A60"));
+            loadingFill=Graphic("Loading fill",track.rectTransform,Vector2.zero,new Vector2(620,18),bar,ArcadeArt.Cyan);
+            loadingFill.type=Image.Type.Filled;loadingFill.fillMethod=Image.FillMethod.Horizontal;loadingFill.fillAmount=0;
+            loadingPercent=Label("Loading percent",loading,new Vector2(0,-68),new Vector2(200,30),"0%",20,ArcadeArt.Gold);
+            loading.gameObject.SetActive(false);
             SetWorld(WorldKind.Real);
         }
 
@@ -119,6 +134,18 @@ namespace TurboVerse
         public void Levels(int selected,int unlocked,bool all){front.ShowLevels(selected,unlocked,all);menu.gameObject.SetActive(false);}
         public void Options(ArcadeMenuState state,QuestTier tier,RaceSimulation race){front.ShowOptions(state,tier,race);menu.gameObject.SetActive(false);}
         public void HideFront(){front.Hide();}
+        public void Loading(bool active,int level,float progress,string detail)
+        {
+            if(active){front.Hide();menu.gameObject.SetActive(false);}
+            loading.gameObject.SetActive(active);
+            if(!active)return;
+            loading.anchoredPosition=new Vector2(0,MenuY);
+            loading.localScale=Vector3.one*(Xr?2.4f:1.4f);
+            loadingTitle.text="LOADING LEVEL "+level;
+            loadingDetail.text=detail;
+            loadingFill.fillAmount=Mathf.Clamp01(progress);
+            loadingPercent.text=Mathf.RoundToInt(loadingFill.fillAmount*100)+"%";
+        }
         public void RestoreMenu(){menu.gameObject.SetActive(true);}
         public void BindMusic(System.Action action)=>front.BindMusic(action);
         public void BindPreview(System.Action play,System.Action demo,System.Action levels,System.Action close)=>front.BindPreview(play,demo,levels,close);

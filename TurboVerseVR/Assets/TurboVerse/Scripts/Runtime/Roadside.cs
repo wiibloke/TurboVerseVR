@@ -22,6 +22,8 @@ namespace TurboVerse
         private readonly Dictionary<string,Material> openSigns=new Dictionary<string,Material>();
         private static readonly Dictionary<string,Material> lettering=new Dictionary<string,Material>();
         private static Font signFont;
+        private static Mesh roundedPanel,roundedFrame;
+        private static readonly Dictionary<string,Material> rims=new Dictionary<string,Material>();
         private readonly Transform finish, finishLabel,bonus;
         private int level;
         private string finishText;
@@ -35,6 +37,7 @@ namespace TurboVerse
             }
             road=moving;
             direction.mainTexture=OpenRoad.Texture("Arrow");
+            roundedPanel??=ArcadeArt.RoundedPanel();roundedFrame??=ArcadeArt.RoundedPanel(true);
             foreach(var label in new[]{"TERRA","NEON","SLOW","FINISH"})
             {
                 var art=OpenRoad.Surface(null);
@@ -49,6 +52,7 @@ namespace TurboVerse
             for(var i=0;i<3;i++) splitSigns.Add(Warning("Split warning "+i));
             for(var i=0;i<billboards.Length;i++)billboards[i]=Billboard(i);
             finish=Gantry("Finish");finishLabel=Board(finish,"Finish line label","FINISH!",true);
+            Sign("SPLIT AHEAD",false);Sign("CHOOSE LANE",false);Sign("CONGRATULATIONS",true);
             SetSign(finish.Find("World sign"),"FINISH!",true);
             finishLabel.localPosition=new Vector3(0,.16f,1.4f);
             finishLabel.localRotation=Quaternion.Euler(90,0,0);
@@ -230,9 +234,20 @@ namespace TurboVerse
         private Transform Board(Transform parent,string name,string text,bool world)
         {
             var board=Shape(parent,name,PrimitiveType.Quad,Sign(text,world),Vector3.zero,world?new Vector3(8,2.5f,1):new Vector3(4.2f,1.3f,1)).transform;
+            board.GetComponent<MeshFilter>().sharedMesh=roundedPanel;
+            var rim=ArcadeMesh.Attach(board,"Rounded rim",roundedFrame,Rim(text));
+            rim.transform.localPosition=Vector3.back*.025f;
             board.gameObject.AddComponent<RoadsideLabel>().Text=text;
             Label(board,text,world);
             return board;
+        }
+
+        private static Material Rim(string text)
+        {
+            var color=text=="NEON"||text=="SPACE BATTLE"?Cyan:text=="TUNNEL BREAKER"?ColorFrom("#FFB21F"):Gold;
+            var key=color.ToString();
+            if(!rims.TryGetValue(key,out var material)){material=Material(color,true);material.SetFloat("_Cull",0);rims.Add(key,material);}
+            return material;
         }
 
         private Material Sign(string text,bool world)
@@ -317,6 +332,8 @@ namespace TurboVerse
 
         private void SetSign(Transform board,string text,bool world)
         {
+            var rim=board.Find("Rounded rim");
+            if(rim!=null)rim.GetComponent<MeshRenderer>().sharedMaterial=Rim(text);
             var baked=openSigns.TryGetValue(text=="FINISH!"?"FINISH":text,out var art);
             board.Find("Lettering").gameObject.SetActive(!baked);
             if(baked)

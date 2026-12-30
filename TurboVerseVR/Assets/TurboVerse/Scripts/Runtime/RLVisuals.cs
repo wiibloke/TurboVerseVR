@@ -5,8 +5,15 @@ namespace TurboVerse
     internal static class RLVisuals
     {
         private static RLAssetLibrary library;
+        public static bool Ultra {get;private set;}
         public static RLAssetLibrary Library => library!=null?library:library=Resources.Load<RLAssetLibrary>("RL_AssetLibrary");
         public static bool Night(TrackDefinition theme) => theme.Lighting=="night"||theme.Lighting=="dusk";
+        public static void Quality(QualityPreset value)
+        {
+            Ultra=value==QualityPreset.Ultra;
+            Shader.SetGlobalFloat("_TVUltra",Ultra?1:0);
+            Shader.SetGlobalFloat("_TVDetail",Ultra?1.2f:value==QualityPreset.Medium?.65f:1);
+        }
         public static void Detail(Material material,Texture2D detail,float amount=1)
         {
             if(material==null||detail==null)return;
@@ -23,6 +30,7 @@ namespace TurboVerse
             material.color=Color.Lerp(theme.Ground,Color.white,.22f);
             material.SetFloat("_Lit",0);
             material.SetFloat("_Gloss",.04f);
+            material.SetTexture("_NormalMap",theme.Terrain=="snow"||theme.Terrain=="gravel"||theme.Terrain=="sand"?data.AsphaltNormal:data.GrassNormal);
         }
         public static void Road(Material material,WorldKind world)
         {
@@ -35,6 +43,7 @@ namespace TurboVerse
             material.SetFloat("_DetailGain",1.45f);
             material.SetTexture("_EmissionMap",world==WorldKind.SciFi?data.DeckEmission:null);
             material.SetColor("_EmissionColor",world==WorldKind.SciFi?new Color(.18f,.82f,1):Color.black);
+            material.SetTexture("_NormalMap",world==WorldKind.Real?data.AsphaltNormal:data.DeckNormal);
         }
         public static void Lighting(TrackDefinition theme,WorldKind world)
         {
@@ -51,6 +60,30 @@ namespace TurboVerse
             RenderSettings.ambientIntensity=night?.65f:1.1f;
             Shader.SetGlobalColor("_RLKeyColor",sci?(night?new Color(.55f,.7f,1):new Color(.72f,.88f,1)):
                 night?new Color(.58f,.72f,1):new Color(1,.91f,.77f));
+        }
+    }
+
+    internal static class VisualWarmup
+    {
+        private static readonly System.Collections.Generic.HashSet<string> keys=new System.Collections.Generic.HashSet<string>();
+        public static int Variants=>keys.Count;
+        public static void Warm(Transform root)
+        {
+            if(root==null)return;
+            var changed=false;
+            foreach(var renderer in root.GetComponentsInChildren<Renderer>(true))
+            foreach(var material in renderer.sharedMaterials)
+            {
+                if(material==null||material.shader==null)continue;
+                var shader=material.shader;
+                var keywords=new System.Collections.Generic.List<string>(material.shaderKeywords);
+                if(material.enableInstancing&&!keywords.Contains("INSTANCING_ON"))keywords.Add("INSTANCING_ON");
+                if(shader.name=="TurboVerse/ArcadeSurface"&&!keywords.Contains("FOG_LINEAR"))keywords.Add("FOG_LINEAR");
+                var key=shader.name+":"+string.Join(",",keywords);
+                if(!keys.Add(key))continue;
+                changed=true;
+            }
+            if(changed)Shader.WarmupAllShaders();
         }
     }
 }

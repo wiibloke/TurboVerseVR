@@ -6,6 +6,54 @@ using UnityEngine.UI;
 public sealed class MenuTests
 {
     [Test]
+    public void LoadingOverlayShowsLevelStageAndPercentageWithoutTheMenu()
+    {
+        var go=new GameObject("Loading HUD");
+        try
+        {
+            var hud=go.AddComponent<ArcadeHud>();hud.Build(Camera.main??new GameObject("Camera",typeof(Camera)).GetComponent<Camera>(),go.transform);
+            var root=go.transform.Find("Arcade HUD");
+            var loading=root.Find("Level loading");
+            Assert.IsFalse(loading.gameObject.activeSelf);
+            hud.Home(new ArcadeMenuState(),1,1,false,false);
+            hud.Loading(true,3,.75f,"COMPILING SHADERS");
+            Assert.IsTrue(loading.gameObject.activeSelf);
+            Assert.IsFalse(root.Find("Front menu").gameObject.activeSelf);
+            Assert.AreEqual("LOADING LEVEL 3",loading.Find("Loading title").GetComponent<Text>().text);
+            Assert.AreEqual("COMPILING SHADERS",loading.Find("Loading detail").GetComponent<Text>().text);
+            Assert.AreEqual("75%",loading.Find("Loading percent").GetComponent<Text>().text);
+            Assert.AreEqual(.75f,loading.Find("Loading track/Loading fill").GetComponent<Image>().fillAmount);
+            hud.Loading(false,3,1,"");
+            Assert.IsFalse(loading.gameObject.activeSelf);
+        }
+        finally{Object.DestroyImmediate(go);}
+    }
+
+    [Test]
+    public void LevelLoadingFinishesBeforeStartingTheQueuedRace()
+    {
+        var go=new GameObject("Loading race");
+        try
+        {
+            var game=go.AddComponent<ArcadeGame>();var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            typeof(ArcadeGame).GetMethod("Awake",flags).Invoke(game,null);
+            typeof(ArcadeGame).GetField("loading",flags).SetValue(game,true);
+            typeof(ArcadeGame).GetField("loadingLevel",flags).SetValue(game,3);
+            var started=false;
+            typeof(ArcadeGame).GetField("loadingAction",flags).SetValue(game,(System.Action)(()=>started=true));
+            var steps=(System.Collections.IEnumerator)typeof(ArcadeGame).GetMethod("LoadLevel",flags).Invoke(game,new object[]{3});
+            Assert.IsTrue(steps.MoveNext());Assert.IsFalse(started);
+            Assert.IsTrue(steps.MoveNext());Assert.IsFalse(started);
+            Assert.IsTrue(steps.MoveNext());Assert.IsFalse(started);
+            Assert.IsTrue(steps.MoveNext());Assert.IsFalse(started);
+            while(steps.MoveNext()){}
+            Assert.IsTrue(started);
+            Assert.IsFalse((bool)typeof(ArcadeGame).GetField("loading",flags).GetValue(game));
+        }
+        finally{Object.DestroyImmediate(go);}
+    }
+
+    [Test]
     public void IdleMenuStartsAtThirtySecondsAndPanelsSuppressIt()
     {
         var state=new ArcadeMenuState();

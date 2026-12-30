@@ -20,6 +20,12 @@ namespace TurboVerse
         private readonly ArcadeMenuState menuState=new ArcadeMenuState();
         private readonly ResultFlow result=new ResultFlow();
         private bool settingsFromResult,settingsFromPause;
+        private bool loading;
+        private int loadingLevel;
+        private float loadingProgress;
+        private string loadingDetail=string.Empty;
+        private System.Action loadingAction;
+        private Coroutine loadingRoutine;
         private int pauseSelection;
         private int previousCamera=-1,previousHome=1;
         private string message=string.Empty;private float messageUntil;private bool leftHand,prevSelect,prevBack,prevMenu,prevCamera,prevStick;private bool lastConnected;
@@ -81,12 +87,14 @@ namespace TurboVerse
 #endif
         private void Update()
         {
+            if(loading){hud.Loading(true,loadingLevel,loadingProgress,loadingDetail);return;}
             var dt=Mathf.Min(Time.deltaTime,.05f);
             if(XRSettings.enabled&&refreshAttempts<3&&Time.unscaledTime-refreshAttempt>1f){refreshAttempt=Time.unscaledTime;refreshAttempts++;if(QuestPerformance.RequestRefresh(menuState.Quality==QualityPreset.Ultra?120:menuState.Quality==QualityPreset.High?90:72))refreshAttempts=3;}
             var input=ReadInput();var meaningful=HasInput(input);
             if(meaningful&&audio.IntroMuted)audio.EnableIntro();
             if(input.Recenter)Recenter();
             if(menuState.Tick(dt,screen==Screen.Home,running,meaningful))StartDemo(true);
+            if(loading)return;
             if(running&&race.IsDemo&&meaningful&&Time.unscaledTime>demoGuard){ExitDemo();return;}
             if(menu&&running&&!settingsFromPause){if(race.Paused)ResumePause();else PauseRace();return;}
             if(running&&race.Paused&&!settingsFromPause)
@@ -100,6 +108,7 @@ namespace TurboVerse
             if(!running||settingsFromPause)
             {
                 Menu(input);
+                if(loading)return;
                 if(running)
                 {
                     waitForFireRelease=input.Fire;
@@ -194,7 +203,24 @@ namespace TurboVerse
         private void LevelAction(int value)
         {
             selected=Mathf.Clamp(value,1,20);menuState.Level=selected;menuState.ResetIdle();
-            menuState.Preview=CanPlaySelected()?0:1;screen=Screen.Preview;world.SetLevel(selected);
+            menuState.Preview=CanPlaySelected()?0:1;screen=Screen.Preview;BeginLoading(selected);
+        }
+        private void BeginLoading(int level,System.Action after=null)
+        {
+            if(loading&&loadingLevel==level){if(after!=null)loadingAction=after;return;}
+            if(loadingRoutine!=null)StopCoroutine(loadingRoutine);
+            loading=true;loadingLevel=level;loadingProgress=0;loadingDetail="PREPARING LEVEL";loadingAction=after;
+            hud.Loading(true,level,0,loadingDetail);
+            loadingRoutine=StartCoroutine(LoadLevel(level));
+        }
+        private System.Collections.IEnumerator LoadLevel(int level)
+        {
+            var steps=world.PrepareLevelSteps(level,(progress,detail)=>{loadingProgress=progress;loadingDetail=detail;hud.Loading(true,level,progress,detail);});
+            while(steps.MoveNext())yield return steps.Current;
+            if(loadingAction!=null)yield return new WaitForSecondsRealtime(.15f);
+            loading=false;loadingRoutine=null;
+            hud.Loading(false,level,1,"");
+            var action=loadingAction;loadingAction=null;action?.Invoke();
         }
         private bool CanPlaySelected()=>menuState.CanPlay(selected,Unlocked(),allLevels);
         private void OptionAction(int value){menuState.Option=value;if(value<10)ChangeSetting(1,true);}
@@ -205,10 +231,10 @@ namespace TurboVerse
             if(settingsFromResult){settingsFromResult=false;screen=Screen.Result;return;}
             ReturnHome();
         }
-        private void StartRace(){if(!CanPlaySelected())return;race.Start(selected,RaceMode.ExplicitLevel,1);running=true;preview=false;world.SetLevel(selected);world.SetWorld(WorldKind.Real);world.Car.gameObject.SetActive(true);audio.PlayRace(selected);demoGuard=Time.unscaledTime+.3f;}
+        private void StartRace(){if(!CanPlaySelected())return;BeginLoading(selected,()=>{race.Start(selected,RaceMode.ExplicitLevel,1);running=true;preview=false;world.SetWorld(WorldKind.Real);world.Car.gameObject.SetActive(true);audio.PlayRace(selected);demoGuard=Time.unscaledTime+.3f;});}
         private void StartResultRace()
         {
-            selected=race.Level;running=true;preview=false;screen=Screen.Home;world.SetLevel(selected);world.SetWorld(WorldKind.Real);world.Car.gameObject.SetActive(true);audio.PlayRace(selected);demoGuard=Time.unscaledTime+.3f;waitForFireRelease=true;
+            selected=race.Level;BeginLoading(selected,()=>{running=true;preview=false;screen=Screen.Home;world.SetWorld(WorldKind.Real);world.Car.gameObject.SetActive(true);audio.PlayRace(selected);demoGuard=Time.unscaledTime+.3f;waitForFireRelease=true;});
         }
         private void PrimaryResult()
         {
@@ -232,7 +258,7 @@ namespace TurboVerse
             if(option==1){race.AccelerationAssist=(Assist)menuState.Move((int)race.AccelerationAssist,direction,4);PlayerPrefs.SetInt("turbo.accel",(int)race.AccelerationAssist);}
             if(option==2){race.SteeringAssist=(Assist)menuState.Move((int)race.SteeringAssist,direction,4);PlayerPrefs.SetInt("turbo.steer",(int)race.SteeringAssist);}
             if(option==3){immersive=!immersive;menuState.Immersive=immersive;cameraMode=ArcadeMenuState.DefaultCamera(immersive,menuState.Quality);menuState.SaveCamera(cameraMode);world.SetCamera(cameraMode,immersive);PlayerPrefs.SetInt("turbo.immersive",immersive?1:0);PlayerPrefs.SetInt("turbo.camera",cameraMode);}
-            if(option==4){menuState.Quality=ArcadeMenuState.ChangeQuality(menuState.Quality,direction,tier);QuestPerformance.Apply(menuState.Quality,tier);PlayerPrefs.SetInt("turbo.quality",(int)menuState.Quality);refreshAttempts=0;}
+            if(option==4){menuState.Quality=ArcadeMenuState.ChangeQuality(menuState.Quality,direction,tier);QuestPerformance.Apply(menuState.Quality,tier);world.SetQuality(menuState.Quality);PlayerPrefs.SetInt("turbo.quality",(int)menuState.Quality);refreshAttempts=0;}
             if(option==5){menuState.Comfort=!menuState.Comfort;PlayerPrefs.SetInt("turbo.comfort",menuState.Comfort?1:0);}
             if(option==6){menuState.Haptics=!menuState.Haptics;PlayerPrefs.SetInt("turbo.haptics",menuState.Haptics?1:0);}
             if(option==7){menuState.Kph=!menuState.Kph;PlayerPrefs.SetInt("turbo.kph",menuState.Kph?1:0);}
@@ -251,16 +277,16 @@ namespace TurboVerse
         private void Recenter(){menuState.Status=world.Recenter()?"VIEW RECENTERED":"RECENTER UNAVAILABLE / NO XR HEADSET";message=menuState.Status;messageUntil=Time.time+3;}
         private void ResetSettings()
         {
-            leftHand=menuState.LeftHand=false;immersive=menuState.Immersive=false;race.AccelerationAssist=race.SteeringAssist=Assist.Low;
+            leftHand=menuState.LeftHand=false;immersive=menuState.Immersive=false;race.AccelerationAssist=Assist.Low;race.SteeringAssist=Assist.Off;
             menuState.Comfort=menuState.Haptics=true;menuState.Kph=false;menuState.Quality=ArcadeMenuState.DefaultQuality(tier);
             cameraMode=ArcadeMenuState.DefaultCamera(immersive,menuState.Quality);
             audio.MusicVolume=audio.IntroVolume=.45f;audio.EffectsVolume=.7f;audio.ApplyVolumes();
             menuState.MusicVolume=audio.MusicVolume;menuState.IntroVolume=audio.IntroVolume;menuState.EffectsVolume=audio.EffectsVolume;
             PlayerPrefs.SetInt("turbo.left",0);PlayerPrefs.SetInt("turbo.immersive",0);PlayerPrefs.SetInt("turbo.camera",cameraMode);
-            PlayerPrefs.SetInt("turbo.accel",(int)Assist.Low);PlayerPrefs.SetInt("turbo.steer",(int)Assist.Low);
+            PlayerPrefs.SetInt("turbo.accel",(int)Assist.Low);PlayerPrefs.SetInt("turbo.steer",(int)Assist.Off);
             PlayerPrefs.SetInt("turbo.comfort",1);PlayerPrefs.SetInt("turbo.haptics",1);PlayerPrefs.SetInt("turbo.kph",0);PlayerPrefs.SetInt("turbo.quality",(int)menuState.Quality);
             PlayerPrefs.SetFloat("turbo.music",audio.MusicVolume);PlayerPrefs.SetFloat("turbo.intro",audio.IntroVolume);PlayerPrefs.SetFloat("turbo.effects",audio.EffectsVolume);
-            QuestPerformance.Apply(menuState.Quality,tier);world.SetCamera(cameraMode,immersive);refreshAttempts=0;
+            QuestPerformance.Apply(menuState.Quality,tier);world.SetQuality(menuState.Quality);world.SetCamera(cameraMode,immersive);refreshAttempts=0;
             menuState.Status="SETTINGS RESET / PROGRESS AND SCORES KEPT";
         }
         private float demoGuard;
@@ -271,7 +297,7 @@ namespace TurboVerse
             if(previousCamera<0)previousCamera=cameraMode;
             var mode=idleDemo?menuState.NextCamera(Random.Range(0,menuState.Quality==QualityPreset.Medium?2:3)):menuState.Quality==QualityPreset.Medium?1:2;
             menuState.BeginDemo(selected,mode);cameraMode=mode;world.SetCamera(cameraMode,immersive);
-            race.Start(selected,demoReturn,1);running=true;preview=true;world.SetLevel(selected);world.Car.gameObject.SetActive(true);audio.PlayRace(selected);demoGuard=Time.unscaledTime+.3f;
+            race.Start(selected,demoReturn,1);BeginLoading(selected,()=>{running=true;preview=true;world.Car.gameObject.SetActive(true);audio.PlayRace(selected);demoGuard=Time.unscaledTime+.3f;});
         }
         private void ExitDemo(){running=false;preview=false;race.Exit();world.Car.gameObject.SetActive(false);audio.PlayIntro();screen=demoReturn==RaceMode.LevelPreviewDemo?Screen.Preview:Screen.Home;if(demoReturn==RaceMode.AttractDemo){selected=previousHome;world.SetLevel(selected);}if(previousCamera>=0){cameraMode=previousCamera;world.SetCamera(cameraMode,immersive);previousCamera=-1;}menuState.ResetIdle();}
         private void ExitRace(){running=false;settingsFromPause=false;race.Exit();selected=1;world.SetLevel(1);world.Car.gameObject.SetActive(false);screen=Screen.Home;audio.PlayIntro();menuState.ResetIdle();}
@@ -280,14 +306,14 @@ namespace TurboVerse
         private void LoadSettings()
         {
             leftHand=PlayerPrefs.GetInt("turbo.left",0)==1;immersive=PlayerPrefs.GetInt("turbo.immersive",0)==1;
-            race.AccelerationAssist=(Assist)Mathf.Clamp(PlayerPrefs.GetInt("turbo.accel",1),0,3);race.SteeringAssist=(Assist)Mathf.Clamp(PlayerPrefs.GetInt("turbo.steer",1),0,3);
+            race.AccelerationAssist=(Assist)Mathf.Clamp(PlayerPrefs.GetInt("turbo.accel",1),0,3);race.SteeringAssist=(Assist)Mathf.Clamp(PlayerPrefs.GetInt("turbo.steer",0),0,3);
             audio.MusicVolume=Mathf.Clamp01(PlayerPrefs.GetFloat("turbo.music",.45f));audio.IntroVolume=Mathf.Clamp01(PlayerPrefs.GetFloat("turbo.intro",.45f));audio.EffectsVolume=Mathf.Clamp01(PlayerPrefs.GetFloat("turbo.effects",.7f));audio.ApplyVolumes();board.Load();
             menuState.MusicVolume=audio.MusicVolume;menuState.IntroVolume=audio.IntroVolume;menuState.EffectsVolume=audio.EffectsVolume;
             menuState.LeftHand=leftHand;menuState.Immersive=immersive;menuState.Comfort=PlayerPrefs.GetInt("turbo.comfort",1)==1;menuState.Haptics=PlayerPrefs.GetInt("turbo.haptics",1)==1;menuState.Kph=PlayerPrefs.GetInt("turbo.kph",0)==1;
             menuState.Quality=PlayerPrefs.HasKey("turbo.quality")?(QualityPreset)Mathf.Clamp(PlayerPrefs.GetInt("turbo.quality"),0,2):ArcadeMenuState.DefaultQuality(tier);
             if(!ArcadeMenuState.QualityAvailable(menuState.Quality,tier))menuState.Quality=ArcadeMenuState.DefaultQuality(tier);
             cameraMode=PlayerPrefs.GetInt("turbo.camera",ArcadeMenuState.DefaultCamera(immersive,menuState.Quality));menuState.Camera=cameraMode;
-            world.SetCamera(cameraMode,immersive);QuestPerformance.Apply(menuState.Quality,tier);
+            world.SetCamera(cameraMode,immersive);QuestPerformance.Apply(menuState.Quality,tier);world.SetQuality(menuState.Quality);
         }
         private void OnEvent(GameEvent e){if(e==GameEvent.BonusEntry)audio.EnterBonus(race.Entry);else if(e==GameEvent.BreakerEnd||e==GameEvent.SpaceReturn)audio.ExitBonus();var text=EventMessage(race,e);if(text!=null){message=text;messageUntil=Time.time+(e==GameEvent.BreakerEnd||e==GameEvent.SpaceCollision||e==GameEvent.SpaceMiss?3f:1.5f);}if(e==GameEvent.Crash&&race.Damage>=100){audio.Explosion();hud.Explosion();}audio.Event(e,race.LastEnemyWeapon,race.LastPickup);hud.Notify(race,e);Haptic(e);}
         private void PauseRace(){race.Pause();pauseSelection=0;audio.Pause(true);}

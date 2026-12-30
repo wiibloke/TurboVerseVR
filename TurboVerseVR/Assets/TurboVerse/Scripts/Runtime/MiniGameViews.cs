@@ -12,7 +12,7 @@ namespace TurboVerse
     public sealed class MiniGameViews : MonoBehaviour
     {
         public const float CarZ = 8;
-        private const int StarCount = 140, TunnelSegments = 15, DashRows = 28;
+        private const int StarCount = 220, TunnelSegments = 15, DashRows = 28;
         private const float SegmentLength = 10;
 
         private Transform breakerRoot, spaceRoot, funnel, portal, hyperspace;
@@ -235,6 +235,11 @@ namespace TurboVerse
             BreakerVisible = SpaceVisible = MazeVisible = false;
         }
 
+        public void Prepare(int level)
+        {
+            if(TrackSchedule.Maze(level))maze.Prepare(level);
+        }
+
         /// <summary>Updates arena objects and returns true when the road scene should be hidden.</summary>
         public bool Render(RaceSimulation race, Transform car)
         {
@@ -338,6 +343,8 @@ namespace TurboVerse
             for (var i = 0; i < stars.Count; i++)
             {
                 var st = stars[i]; var baseZ = (i * 37 % 220);
+                st.gameObject.SetActive(i<(RLVisuals.Ultra?StarCount:140));
+                if(!st.gameObject.activeSelf)continue;
                 st.localPosition = new Vector3(st.localPosition.x, st.localPosition.y, Mathf.Repeat(baseZ - travel, 220) - 20);
                 st.localScale = new Vector3(.08f, .08f, s.Phase == SpacePhase.Flight ? 4 : .9f);
             }

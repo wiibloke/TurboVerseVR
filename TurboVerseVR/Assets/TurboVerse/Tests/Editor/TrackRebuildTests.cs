@@ -118,9 +118,9 @@ public sealed class TrackRebuildTests
     public void SteeringAssistScalesCorneringAndOffNeverSteersForThePlayer()
     {
         Assert.AreEqual(0,RaceSimulation.SteeringHelp(Assist.Off));
-        Assert.AreEqual(.15f,RaceSimulation.SteeringHelp(Assist.Low));
-        Assert.AreEqual(.3f,RaceSimulation.SteeringHelp(Assist.Medium));
-        Assert.AreEqual(.5f,RaceSimulation.SteeringHelp(Assist.High));
+        Assert.AreEqual(.05f,RaceSimulation.SteeringHelp(Assist.Low));
+        Assert.AreEqual(.1f,RaceSimulation.SteeringHelp(Assist.Medium));
+        Assert.AreEqual(.2f,RaceSimulation.SteeringHelp(Assist.High));
         float Drive(Assist assist)
         {
             var race=new RaceSimulation();race.Start(5);race.SteeringAssist=assist;var maximum=0f;var track=TrackCache.Get(5);

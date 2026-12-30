@@ -15,7 +15,7 @@ namespace TurboVerse
         public static Texture2D ConcreteTexture()
         {
             if(texture!=null)return texture;
-            const int size=256;
+            const int size=512;
             texture=new Texture2D(size,size,TextureFormat.RGBA32,true){name="Cast concrete",wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Trilinear,anisoLevel=4};
             var pixels=new Color[size*size];
             for(var y=0;y<size;y++)
@@ -33,10 +33,10 @@ namespace TurboVerse
                 var speck=Mathf.Repeat(Mathf.Sin(x*12.9898f+y*78.233f)*43758.5453f,1);
                 var tone=.8f+(cloud-.5f)*.34f+(speck>.93f?-.1f:speck<.04f?.06f:0);
                 // Formwork: a horizontal pour joint every 2 m, a board seam every 1 m and tie holes.
-                var row=y%128;var column=x%128;
+                var row=y%256;var column=x%256;
                 if(row<3)tone-=.24f;else if(row<5)tone+=.05f;
                 if(column<2&&row>=5)tone-=.12f;
-                var hx=x%64-32;var hy=y%64-34;
+                var hx=x%128-64;var hy=y%128-68;
                 if(hx*hx+hy*hy<10)tone-=.32f;else if(hx*hx+hy*hy<18)tone-=.08f;
                 // Water staining running down from each pour joint.
                 var drip=Mathf.PerlinNoise(x*.21f,0)*Mathf.Clamp01(1-(row-5)/70f);

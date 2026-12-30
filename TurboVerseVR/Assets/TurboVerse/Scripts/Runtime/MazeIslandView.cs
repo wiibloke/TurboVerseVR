@@ -28,6 +28,8 @@ namespace TurboVerse
             root=new GameObject("Island Maze").transform;root.SetParent(parent,false);
             lit=mat("mazelit",Color.white,false);glow=mat("mazeglow",Color.white,true);
             water=mat("mazesea",Ocean,false);
+            water.SetFloat("_Gloss",.35f);water.SetFloat("_Rim",.08f);
+            if(RLVisuals.Library!=null){RLVisuals.Detail(lit,RLVisuals.Library.Grass,.35f);lit.SetTexture("_NormalMap",RLVisuals.Library.GrassNormal);}
             chosen=mat("mazechoice",ArcadeArt.Gold,true);other=mat("mazeother",ArcadeArt.ColorFrom("#7FA6C8"),true);
             var sea=ArcadeArt.Shape(root,"Sea",PrimitiveType.Quad,water,new Vector3(0,-Cliff+.6f,0),new Vector3(2400,2400,1));
             sea.transform.localRotation=Quaternion.Euler(90,0,0);
@@ -46,6 +48,12 @@ namespace TurboVerse
         }
 
         public bool Visible{get=>root.gameObject.activeSelf;set=>root.gameObject.SetActive(value);}
+
+        public void Prepare(int value)
+        {
+            if(level==value)return;
+            var maze=new MazeRun();maze.Start(value);Build(maze);
+        }
 
         public void Render(MazeRun maze,Transform car,float carZ)
         {
@@ -106,7 +114,7 @@ namespace TurboVerse
         private void Build(MazeRun maze)
         {
             level=maze.Level;roadCount=maze.Roads.Count;
-            if(signs!=null)Object.Destroy(signs.gameObject);
+            if(signs!=null)ArcadeArt.Remove(signs.gameObject);
             signs=new GameObject("Signs").transform;signs.SetParent(root,false);
             var body=new ArcadeMesh();var lights=new ArcadeMesh();
             var rng=new System.Random(maze.Level*131+5);
@@ -186,7 +194,7 @@ namespace TurboVerse
                 if(Shore(bounds,p)>-8)continue;
                 Boat(body,lights,p,R()*360,R);boats++;
             }
-            body.Bake("Island",litMesh);lights.Bake("Island lights",glowMesh);
+            body.Bake("Island",litMesh,true);lights.Bake("Island lights",glowMesh);
             litMesh.RecalculateBounds();glowMesh.RecalculateBounds();
             Signs(maze);
         }

@@ -12,6 +12,7 @@ Shader "TurboVerse/ArcadeSurface"
         _DetailBlend("Detail strength", Float) = 0
         _DetailGray("Detail grayscale", Float) = 0
         _DetailGain("Detail gain", Float) = 1.65
+        _NormalMap("Surface normal", 2D) = "bump" {}
         _EmissionMap("Emission", 2D) = "black" {}
         _EmissionColor("Emission tint", Color) = (0,0,0,0)
         _Rim("Rim light", Float) = 0
@@ -43,9 +44,12 @@ Shader "TurboVerse/ArcadeSurface"
             SAMPLER(sampler_BaseMap);
             TEXTURE2D(_DetailMap);
             SAMPLER(sampler_DetailMap);
+            TEXTURE2D(_NormalMap);
+            SAMPLER(sampler_NormalMap);
             TEXTURE2D(_EmissionMap);
             SAMPLER(sampler_EmissionMap);
             half4 _RLKeyColor;
+            half _TVUltra,_TVDetail;
             float4 _TVGate,_TVGateColor;
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
@@ -68,6 +72,8 @@ Shader "TurboVerse/ArcadeSurface"
                 half2 fogSpec : TEXCOORD1;
                 half rim : TEXCOORD2;
                 float worldZ : TEXCOORD3;
+                half3 normal : TEXCOORD4;
+                half3 view : TEXCOORD5;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
             Varyings Vert(Attributes v)
@@ -88,6 +94,8 @@ Shader "TurboVerse/ArcadeSurface"
                 o.fogSpec = half2(ComputeFogFactor(o.position.z), shine * _Gloss);
                 o.rim = pow(1-saturate(dot(n,view)),3)*_Rim;
                 o.worldZ=p.z;
+                o.normal=n;
+                o.view=view;
                 return o;
             }
             half4 Frag(Varyings i) : SV_Target
@@ -100,6 +108,12 @@ Shader "TurboVerse/ArcadeSurface"
                 half3 detail = SAMPLE_TEXTURE2D(_DetailMap, sampler_DetailMap, i.uv*3).rgb;
                 detail=lerp(detail,dot(detail,half3(.299h,.587h,.114h)),_DetailGray);
                 c.rgb*=lerp(1.0h,detail*_DetailGain,_DetailBlend);
+                half3 bump=UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap,sampler_NormalMap,i.uv*3));
+                half3 normal=SafeNormalize(i.normal+half3(bump.x*.24h,bump.z*.08h,bump.y*.24h)*_TVUltra);
+                half3 light=normalize(half3(-.45h,.85h,-.38h));
+                half spec=pow(saturate(dot(reflect(-SafeNormalize(i.view),normal),light)),36);
+                c.rgb*=1+_TVUltra*.08h*(saturate(dot(normal,light))-.5h);
+                c.rgb+=spec*_TVUltra*_Lit*half3(.16h,.2h,.25h);
                 c.rgb+=SAMPLE_TEXTURE2D(_EmissionMap,sampler_EmissionMap,i.uv*3).rgb*_EmissionColor.rgb;
                 c.rgb+=i.rim*half3(.28h,.55h,.8h);
                 if(_SkyMode>0)

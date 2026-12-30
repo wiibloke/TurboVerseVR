@@ -65,6 +65,10 @@ namespace TurboVerse
             surface.MarkDynamic(); shoulder.MarkDynamic();
             surface.vertices = roadPoints;
             shoulder.vertices = edgePoints;
+            var normals=new Vector3[Rows*2];for(var i=0;i<normals.Length;i++)normals[i]=Vector3.up;
+            surface.normals=normals;second.normals=normals;
+            var edgeNormals=new Vector3[Rows*4];for(var i=0;i<edgeNormals.Length;i++)edgeNormals[i]=Vector3.up;
+            shoulder.normals=edgeNormals;
             surface.triangles = Strip(1);
             shoulder.triangles = Strip(2);
             var noise = new Texture2D(128,128,TextureFormat.RGBA32,true) { filterMode = FilterMode.Trilinear };
@@ -80,7 +84,7 @@ namespace TurboVerse
             terrain = Shape(real,"Terrain",PrimitiveType.Plane,ground,Vector3.zero,new Vector3(96,1,96)).transform;
             groveMat.mainTexture=noise;groveMat.mainTextureScale=Vector2.one*2;
             groveMat.SetFloat("_Cull",0);
-            if(RLVisuals.Library!=null)RLVisuals.Detail(groveMat,RLVisuals.Library.Grass,.28f);
+            if(RLVisuals.Library!=null){RLVisuals.Detail(groveMat,RLVisuals.Library.Grass,.28f);groveMat.SetTexture("_NormalMap",RLVisuals.Library.GrassNormal);}
             entryView=new BonusLaneView(parent,open.TrackMaterial,open.WallMaterial,groveMat);
             var bore = Tunnel();
             for (var i=0;i<clusters.Length;i++)
@@ -129,7 +133,7 @@ namespace TurboVerse
 
         private readonly Transform[] rails=new Transform[Slots];
         private readonly Transform[] realProps=new Transform[8], sciProps=new Transform[8];
-        private static readonly float[] Anchors={300,840,1460,2000,2840,3440,4360,5000};
+        private static readonly float[] Anchors={220,620,1050,1480,1900,2250,2600,2820};
 
         private static int[] Strip(int bands)
         {
@@ -162,6 +166,11 @@ namespace TurboVerse
             for(var i=0;i<Slots;i++)islands[i].gameObject.SetActive(level.Id!=1);
             for (var i=0;i<clusters.Length;i++) Grove(i).Bake("Roadside grove",clusters[i],textureTerrain:true);
             SetWorld(world);
+        }
+
+        public void Quality()
+        {
+            open.Quality();preview.Quality();
         }
 
         public void SetWorld(WorldKind value)
@@ -328,6 +337,7 @@ namespace TurboVerse
             if(divided){second.vertices=secondPoints;second.uv=uvs;second.colors=roadColors;second.RecalculateBounds();}
             shoulder.vertices=edgePoints; shoulder.RecalculateBounds();
             open.Render(roadPoints,uvs,track.Tangent(distance),barrierOffsets);
+            open.RoadSurface(TrackSchedule.SurfaceAt(theme.Id,distance,world));
             if(gated)preview.Render(roadPoints,uvs,track.Tangent(distance),barrierOffsets);
             if (world==WorldKind.Real||gated)
             {

@@ -24,6 +24,7 @@ namespace TurboVerse
         private readonly Texture2D kerb=Texture("Kerb"),flux=Texture("Flux");
         private bool sci,snowTheme,snowfall,openPlains,outback,coastal;
         private int density=3,level=1;
+        private string surface=string.Empty;
         private Texture2D themeSky;
         private static readonly Dictionary<int,Texture2D> skies=new Dictionary<int,Texture2D>();
 
@@ -92,26 +93,27 @@ namespace TurboVerse
             snowfall=theme.Snowfall&&theme.Weather!="mixed"&&theme.Weather!="storm";
             openPlains=theme.Terrain=="plains";outback=theme.Terrain=="outback"||theme.Terrain=="sand";
             coastal=theme.Coastal;
-            density=theme.Id==1?3:openPlains?6:outback?5:2;
+            Quality();
             backdrop.SetColor("_Tint",Color.white);
             if(theme.Id!=1)backdrop.SetColor("_Tint",RLVisuals.Night(theme)?ColorFrom("#9CAFE8"):Color.Lerp(Color.white,theme.Horizon,.52f));
             backdrop.SetTexture("_Grain",alpine);
             pines.SetColor("_Tint",snowTheme?Color.white:Color.Lerp(Color.white,theme.Tree,.42f));
             if(!skies.TryGetValue(theme.Id,out themeSky)||!themeSky)
             {
-                themeSky=new Texture2D(256,128,TextureFormat.RGBA32,true){name="Theme sky "+theme.Id,wrapMode=TextureWrapMode.Mirror};
-                for(var y=0;y<128;y++)for(var x=0;x<256;x++)
+                const int width=512,height=256;
+                themeSky=new Texture2D(width,height,TextureFormat.RGBA32,true){name="Theme sky "+theme.Id,wrapMode=TextureWrapMode.Mirror};
+                for(var y=0;y<height;y++)for(var x=0;x<width;x++)
                 {
-                    var h=y/127f;
+                    var h=y/(float)(height-1);
                     var color=h<.5f?Color.Lerp(theme.Ground,theme.Horizon,Mathf.SmoothStep(.2f,.5f,h)):
                         Color.Lerp(theme.Horizon,theme.Sky,Mathf.SmoothStep(.5f,.9f,h));
-                    var cloud=Mathf.PerlinNoise(x*.028f,y*.09f);
+                    var cloud=Mathf.PerlinNoise(x*.014f,y*.045f);
                     var veil=Mathf.SmoothStep(.53f,.82f,cloud)*Mathf.SmoothStep(.45f,.72f,h)*(1-Mathf.SmoothStep(.85f,1,h));
                     color=Color.Lerp(color,Color.Lerp(theme.Horizon,White,.45f),veil*.45f);
                     for(var layer=0;layer<3;layer++)
                     {
-                        var ridge=.36f+layer*.055f+Mathf.Sin(x*.029f+layer*2.1f+theme.Id)*(.035f+layer*.012f)+Mathf.Sin(x*.071f+layer*3f)*.018f;
-                        if(outback)ridge=.34f+Mathf.Floor(Mathf.Sin(x*.035f+layer)*3)*.025f+layer*.04f;
+                        var ridge=.36f+layer*.055f+Mathf.Sin(x*.0145f+layer*2.1f+theme.Id)*(.035f+layer*.012f)+Mathf.Sin(x*.0355f+layer*3f)*.018f;
+                        if(outback)ridge=.34f+Mathf.Floor(Mathf.Sin(x*.0175f+layer)*3)*.025f+layer*.04f;
                         if(h>ridge||h<.15f)continue;
                         var shade=Color.Lerp(theme.Hill,theme.Sky,layer*.19f);
                         if(theme.Terrain=="sand")shade=Color.Lerp(theme.Sand,theme.Hill,.55f+layer*.15f);
@@ -133,7 +135,7 @@ namespace TurboVerse
             backdrop.SetFloat("_Orbit",!sci&&level==1?1:0);
             sky.gameObject.SetActive(true);
             track.mainTexture=sci?circuit:raceway;
-            track.mainTexture.anisoLevel=8;
+            track.mainTexture.anisoLevel=RLVisuals.Ultra?16:8;
             track.SetTexture("_Grain",sci?library.Deck:library.Asphalt);
             track.SetTexture("_Normal",sci?library.DeckNormal:library.AsphaltNormal);
             track.SetTexture("_Lights",library.DeckEmission);
@@ -148,6 +150,20 @@ namespace TurboVerse
                 scenery[i].sharedMaterial=sci?city:pines;
             }
             return track;
+        }
+
+        public void Quality()
+        {
+            density=level==1?3:openPlains?6:outback?5:2;
+            if(RLVisuals.Ultra)density=Mathf.Max(1,density-1);
+            if(track.mainTexture!=null)track.mainTexture.anisoLevel=RLVisuals.Ultra?16:8;
+        }
+
+        public void RoadSurface(string value)
+        {
+            if(surface==value)return;
+            surface=value;
+            track.SetFloat("_RoadWet",value=="wet"||value=="ice"?.85f:value=="snow"?.15f:0);
         }
 
         public void Visible(bool value)=>root.gameObject.SetActive(value);

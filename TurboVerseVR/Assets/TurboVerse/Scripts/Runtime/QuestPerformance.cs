@@ -54,17 +54,27 @@ namespace TurboVerse
             var ultra=quality==QualityPreset.Ultra;
             var medium=quality==QualityPreset.Medium;
             var enabled=XRSettings.enabled;
+            RLVisuals.Quality(quality);
             Application.targetFrameRate=ultra?120:medium?72:90;
             QualitySettings.vSyncCount=0;
-            QualitySettings.shadowDistance=ultra?45:medium?22:36;
-            QualitySettings.shadowResolution=ultra?ShadowResolution.High:medium?ShadowResolution.Low:ShadowResolution.Medium;
-            QualitySettings.lodBias=ultra?1.3f:medium?.75f:1.1f;
-            if(enabled)XRSettings.useOcclusionMesh=true;
+            QualitySettings.shadowDistance=ultra?65:medium?22:36;
+            QualitySettings.shadowResolution=ultra?ShadowResolution.VeryHigh:medium?ShadowResolution.Low:ShadowResolution.Medium;
+            QualitySettings.lodBias=ultra?1.6f:medium?.75f:1.1f;
+            QualitySettings.anisotropicFiltering=medium?AnisotropicFiltering.Disable:AnisotropicFiltering.ForceEnable;
+            QualitySettings.globalTextureMipmapLimit=medium?1:0;
+            var pipeline=UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+            if(pipeline!=null)
+            {
+                pipeline.msaaSampleCount=ultra?4:medium?1:2;
+                pipeline.renderScale=ultra&&!enabled?1.15f:1;
+                pipeline.shadowDistance=QualitySettings.shadowDistance;
+            }
+            if(enabled){XRSettings.useOcclusionMesh=true;XRSettings.eyeTextureResolutionScale=ultra?1.15f:1;}
             var displays=new List<XRDisplaySubsystem>();SubsystemManager.GetSubsystems(displays);
             var feature=OpenXRSettings.Instance?.GetFeature<FoveatedRenderingFeature>();
             if(displays.Count>0&&feature!=null&&feature.enabled)
             {
-                displays[0].foveatedRenderingLevel=ultra?.5f:medium?.3f:.4f;
+                displays[0].foveatedRenderingLevel=ultra?.65f:medium?.3f:.4f;
                 var dynamic=OpenXRRuntime.IsExtensionEnabled("XR_FB_foveation")&&OpenXRRuntime.IsExtensionEnabled("XR_FB_foveation_configuration")&&OpenXRRuntime.IsExtensionEnabled("XR_FB_foveation_vulkan")&&OpenXRRuntime.IsExtensionEnabled("XR_FB_swapchain_update_state");
                 if(dynamic)feature.DynamicFoveationEnabled=true;
                 FoveationStatus=dynamic?"SRP dynamic foveation":"SRP fixed foveation; dynamic extensions unavailable";

@@ -118,6 +118,14 @@ top centre; the segmented BOOST bar and small track map sit at the bottom centre
 The corner layout stays clear of the road in both chase and cockpit views; the cockpit adds only the round racing wheel and the
 old dash shell has been removed. In VR the menus are centred at eye level and
 fill the view. The comfort vignette is head-locked and darkens only the edges.
+Steering assist defaults to Off: the car does not turn into bends by itself.
+Low, Medium and High cap assistance at 5%, 10% and 20%; physical outward
+drift still requires player correction. Ultra on Quest 3 increases scenery
+density, weather particles, surface detail, anisotropy, shadow range and
+resolution, and uses 4× MSAA with a 1.15 render scale. Course selection
+prebuilds the maze and warms shader variants before racing; a level-loading
+progress bar shows scenery preparation, shader compilation and completion.
+Overhead banners have rounded geometry and rims.
 The HUD is shown only in the main game: it hides during bonus entry, play and
 return transitions, including the mini-game instructions and notifications. The
 pause menu remains available.

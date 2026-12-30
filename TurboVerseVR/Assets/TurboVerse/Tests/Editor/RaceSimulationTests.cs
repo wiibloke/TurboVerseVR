@@ -68,7 +68,8 @@ public sealed class RaceSimulationTests
         Assert.IsTrue(data.Obstacles.Exists(o=>o.Id==2&&o.Kind==2&&o.At==1111.5f&&o.Side==-1));
         for(var i=0;i<10000&&race.Distance<531;i++)
         {
-            race.Step(RaceSimulation.FixedStep,new RaceInput(race.Distance>350?1:0,false,false,false));
+            var target=race.RoadWidthAt*.5f+.4f;
+            race.Step(RaceSimulation.FixedStep,new RaceInput(race.Distance>350?UnityEngine.Mathf.Clamp((target-race.Lateral)*3,-1,1):0,false,false,false));
             for(var e=0;e<race.Enemies.Length;e++)race.Enemies[e].Active=false;
             for(var e=0;e<race.EnemyShots.Length;e++)race.EnemyShots[e].Active=false;
         }
@@ -227,8 +228,9 @@ public sealed class RaceSimulationTests
         var race = new RaceSimulation();
         race.Start(1);
         for (var index = 0; index < 100; index++)
-            race.Step(0.05f, new RaceInput(1f, true, false, false));
+            race.Step(0.05f, new RaceInput(0, true, false, false));
         Assert.Greater(race.Speed, 25f);
+        for(var index=0;index<20;index++)race.Step(.05f,new RaceInput(1,true,false,false));
         Assert.LessOrEqual(race.Lateral, race.RoadWidthAt * 0.5f + 1f);
         race.Step(0.05f, new RaceInput(0f, false, true, false));
         Assert.Less(race.Speed, 43f);

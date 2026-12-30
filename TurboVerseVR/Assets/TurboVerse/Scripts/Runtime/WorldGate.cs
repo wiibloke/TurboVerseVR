@@ -4,11 +4,11 @@ namespace TurboVerse
 {
     internal sealed class WorldGate
     {
-        private const int Segments=48;
-        private readonly Transform root,veil;
+        private const int Segments=64;
+        private readonly Transform root,veil,halo;
         private readonly Mesh arch;
         private readonly Color32[] colors=new Color32[(Segments+1)*2];
-        private readonly Material line;
+        private readonly Material line,haloMaterial;
         private readonly Material mist;
         private float width;
 
@@ -32,10 +32,20 @@ namespace TurboVerse
             line=ArcadeArt.Material(new Color(.34f,.94f,1,.55f),true,true);
             line.renderQueue=3002;
             ArcadeMesh.Attach(root,"Sweep",arch,line);
+            haloMaterial=ArcadeArt.Material(ArcadeArt.Cyan,true,true);haloMaterial.renderQueue=3001;
+            halo=ArcadeMesh.Attach(root,"Sweep halo",arch,haloMaterial).transform;
+            halo.localScale=Vector3.one*1.04f;
             mist=ArcadeArt.Material(new Color(.62f,.88f,1,.25f),true,true);
             mist.mainTexture=VeilTexture();mist.renderQueue=3001;
             veil=ArcadeArt.Shape(root,"Destination veil",PrimitiveType.Quad,mist,new Vector3(0,4.6f,2.8f),new Vector3(22,13,1)).transform;
             root.gameObject.SetActive(false);
+        }
+
+        public void Destination(WorldKind value)
+        {
+            var color=value==WorldKind.Neon?ArcadeArt.Cyan:ArcadeArt.Gold;
+            line.color=color;haloMaterial.color=color;
+            mist.color=value==WorldKind.Neon?ArcadeArt.ColorFrom("#9FE1FF"):ArcadeArt.ColorFrom("#FFE0A0");
         }
 
         public void Render(MovingRoad road,float at,float ahead,bool preview,bool crossing)
@@ -56,6 +66,8 @@ namespace TurboVerse
             var fade=crossing?Mathf.Clamp01(1+ahead/24f):1;
             var opacity=(preview?Mathf.Lerp(.1f,.25f,1-approach):.6f)*fade;
             var color=line.color;color.a=opacity;line.color=color;
+            var glow=haloMaterial.color;glow.a=opacity*.28f;haloMaterial.color=glow;
+            halo.localScale=new Vector3(1.04f,1.04f+Mathf.Sin(Time.unscaledTime*3)*.012f,1);
             var mistColor=mist.color;mistColor.a=preview?Mathf.Lerp(.15f,.32f,1-approach)*Mathf.Clamp01(ahead/6f):0;mist.color=mistColor;
             veil.gameObject.SetActive(preview&&ahead>3);
             for(var i=0;i<=Segments;i++)

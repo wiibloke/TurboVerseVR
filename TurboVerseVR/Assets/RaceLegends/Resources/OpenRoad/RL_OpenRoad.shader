@@ -10,6 +10,7 @@ Shader "TurboVerse/OpenRoad"
         _FogTint("Haze",Color)=(.4,.6,.9,1)
         _Tint("Panorama tint",Color)=(1,1,1,1)
         _TVGateSide("World gate side",Float)=0
+        _RoadWet("Wet surface",Float)=0
         _SrcBlend("Source",Float)=1
         _DstBlend("Destination",Float)=0
         _ZWrite("Depth write",Float)=1
@@ -34,9 +35,10 @@ Shader "TurboVerse/OpenRoad"
             TEXTURE2D(_Normal); SAMPLER(sampler_Normal);
             TEXTURE2D(_Lights); SAMPLER(sampler_Lights);
             float4 _TVGate,_TVGateColor;
+            half _TVUltra,_TVDetail;
             CBUFFER_START(UnityPerMaterial)
                 half4 _FogTint,_Tint;
-                half _Orbit,_TVGateSide;
+                half _Orbit,_TVGateSide,_RoadWet;
             CBUFFER_END
             struct Input
             {
@@ -131,14 +133,18 @@ Shader "TurboVerse/OpenRoad"
                         half3 grain=SAMPLE_TEXTURE2D(_Grain,sampler_Grain,uv).rgb;
                         half2 bump=UnpackNormal(SAMPLE_TEXTURE2D(_Normal,sampler_Normal,uv)).xy;
                         half3 v=SafeNormalize(i.view);
+                        half3 n=SafeNormalize(i.normal+half3(bump.x*.5h,0,bump.y*.5h));
                         half fresnel=1-saturate(v.y+bump.y*.26);
                         half edge=abs(i.uv.x-.5)*2;
                         half streak=saturate(1-abs(edge-.79+bump.x*.14)*5);
-                        c*=.78+grain*4;
+                        c*=.82+grain*3.2;
+                        half3 key=normalize(half3(-.45h,.85h,-.38h));
+                        half spec=pow(saturate(dot(reflect(-v,n),key)),lerp(36,70,_RoadWet));
+                        c+=spec*(.035h+_RoadWet*.18h+_TVUltra*.08h)*half3(.8h,.9h,1);
                         c+=fresnel*fresnel*lerp(half3(.075,.12,.21),half3(.025,.03,.1),_Orbit);
-                        c+=streak*streak*lerp(half3(.04,.06,.09),half3(.14,.02,.28),_Orbit);
+                        c+=streak*streak*lerp(half3(.04,.06,.09),half3(.14,.02,.28),_Orbit)*(1+_TVUltra*.3h);
                         if(_Orbit>.5)
-                            c+=SAMPLE_TEXTURE2D(_Lights,sampler_Lights,i.uv).rgb*.18;
+                            c+=SAMPLE_TEXTURE2D(_Lights,sampler_Lights,i.uv).rgb*(.18h+_TVUltra*.12h);
                     #endif
                 #endif
                 c=lerp(c,_FogTint.rgb,i.tint.a);

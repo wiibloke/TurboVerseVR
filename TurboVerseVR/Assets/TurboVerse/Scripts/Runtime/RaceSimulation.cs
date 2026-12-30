@@ -25,8 +25,8 @@ namespace TurboVerse
         public float Drive {get;private set;}=1;
         public bool Finished=>State==RaceState.Complete||State==RaceState.Over; public WorldKind World {get;private set;}=WorldKind.Real;
         public RaceState State {get;private set;}=RaceState.Ready; public RacePhase Phase {get;private set;}=RacePhase.Road; public RaceMode Mode {get;private set;}
-        public Assist AccelerationAssist=Assist.Low,SteeringAssist=Assist.Low; public bool Paused=>State==RaceState.Paused; public bool IsDemo=>Mode==RaceMode.AttractDemo||Mode==RaceMode.LevelPreviewDemo;
-        public static float SteeringHelp(Assist assist)=>assist==Assist.High?.5f:assist==Assist.Medium?.3f:assist==Assist.Low?.15f:0;
+        public Assist AccelerationAssist=Assist.Low,SteeringAssist=Assist.Off; public bool Paused=>State==RaceState.Paused; public bool IsDemo=>Mode==RaceMode.AttractDemo||Mode==RaceMode.LevelPreviewDemo;
+        public static float SteeringHelp(Assist assist)=>assist==Assist.High?.2f:assist==Assist.Medium?.1f:assist==Assist.Low?.05f:0;
         public int Seed {get;private set;} public int LevelsPlayed {get;private set;}=1; public int Unlocked {get;private set;}=1; public float Shield {get;private set;}
         public float Turbo {get;private set;} public float TurboPower {get;private set;} public bool TurboActive=>Turbo>0; public float JumpHeight=>0;
         public float CornerLoad {get;private set;} public float CornerDrag {get;private set;}
@@ -175,12 +175,14 @@ namespace TurboVerse
             if(World==WorldKind.Neon)wind*=.7f;
             if(wind>0&&Phase==RacePhase.Road)Lateral+=Mathf.Sin(VisualTime*2.4f)*wind*dt;
             foreach(var zone in Schedule.Splits){var forced=TrackSchedule.Feature(Level,zone.Id);if(!forced.HasValue)continue;if(featureZone==0&&Distance>=zone.At&&Distance<=zone.At+zone.Length){featureZone=zone.Id;featureOrigin=World;SetWorld(forced.Value);}if(featureZone==zone.Id&&Distance>zone.At+zone.Length){featureZone=0;SetWorld(featureOrigin);}}
-            if(Mathf.Abs(steering)<.05f&&assistance>0&&Mathf.Abs(Lateral)>boundary*.8f)SteeringVelocity=Mathf.MoveTowards(SteeringVelocity,-Mathf.Sign(Lateral)*assistance*4,response*dt);
             var curvature=TrackCache.Get(Level).Sweep(Distance,30);
             var load=CornerPush(curvature,SpeedFraction,Level,patchGrip,World)*(1-profile.Blend);
             CornerLoad=Mathf.Abs(load)/Mathf.Max(.01f,SteerLimit(SpeedFraction)*Mathf.Lerp(1,patchGrip,.75f));
-            var corner=load*(1-assistance);
-            if(assistance>0&&Mathf.Abs(Lateral)>road*.5f)corner+=Mathf.Sign(Lateral)*2.4f*assistance;
+            var limit=SteerLimit(SpeedFraction)*assistance;
+            var cornerHelp=IsDemo?load:Mathf.Clamp(load*assistance,-limit,limit);
+            var corner=load-cornerHelp;
+            if(Mathf.Abs(steering)<.05f&&assistance>0&&Mathf.Abs(Lateral)>boundary*.8f)
+                SteeringVelocity=Mathf.MoveTowards(SteeringVelocity,-Mathf.Sign(Lateral)*(IsDemo?4:Mathf.Max(0,limit-Mathf.Abs(cornerHelp))),response*dt);
             if(guiding)corner=0;
             Cornering=corner;
             // Loose surfaces dull steering, but not so far that lane changes become sluggish at speed.

@@ -45,6 +45,7 @@ namespace TurboVerse
         public Transform Rig { get; private set; }
         public Camera View { get; private set; }
         public float Travel { get; private set; }
+        public int WarmedVariants=>VisualWarmup.Variants;
         public bool Recenter()
         {
             if(!UnityEngine.XR.XRSettings.enabled)return false;
@@ -273,6 +274,33 @@ namespace TurboVerse
             ApplyTheme();
         }
 
+        public void PrepareLevel(int level)
+        {
+            var steps=PrepareLevelSteps(level);
+            while(steps.MoveNext()){}
+        }
+
+        public System.Collections.IEnumerator PrepareLevelSteps(int level,System.Action<float,string> progress=null)
+        {
+            progress?.Invoke(.05f,"PREPARING LEVEL");
+            yield return null;
+            SetLevel(level);
+            progress?.Invoke(.4f,"BUILDING SCENERY");
+            yield return null;
+            minis.Prepare(level);
+            progress?.Invoke(.75f,"COMPILING SHADERS");
+            yield return null;
+            VisualWarmup.Warm(transform);
+            progress?.Invoke(1,"READY");
+            yield return null;
+        }
+
+        public void SetQuality(QualityPreset value)
+        {
+            RLVisuals.Quality(value);
+            road.Quality();
+        }
+
         private void ApplyTheme()
         {
             var sci=world==WorldKind.SciFi;
@@ -416,6 +444,7 @@ namespace TurboVerse
                 break;
             }
             if(!found){road.ClearGate();gate.Render(road,0,0,false,false);return;}
+            gate.Destination(preview?gateTo:race.World);
             road.Gate(race.Distance,preview?gateFrom:race.World,preview?gateTo:race.World,at,preview,veil);
             gate.Render(road,at,ahead,preview,crossing);
         }

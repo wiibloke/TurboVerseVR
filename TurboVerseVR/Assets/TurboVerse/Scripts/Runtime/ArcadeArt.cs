@@ -124,6 +124,44 @@ namespace TurboVerse
             return mesh;
         }
 
+        public static Mesh RoundedPanel(bool frame=false)
+        {
+            const int corners=8;
+            var mesh=new Mesh{name=frame?"Rounded banner frame":"Rounded banner"};
+            var vertices=new List<Vector3>();var uv=new List<Vector2>();var triangles=new List<int>();
+            const float radius=.11f,inner=.085f;
+            void Add(float x,float y)
+            {
+                vertices.Add(new Vector3(x,y,0));uv.Add(new Vector2(x+.5f,y+.5f));
+            }
+            if(!frame)Add(0,0);
+            for(var corner=0;corner<4;corner++)
+            {
+                var cx=corner==0||corner==3?.5f-radius:-.5f+radius;
+                var cy=corner<2?.5f-radius:-.5f+radius;
+                for(var i=0;i<=corners;i++)
+                {
+                    var angle=(corner*90+i*90f/corners)*Mathf.Deg2Rad;
+                    Add(cx+Mathf.Cos(angle)*radius,cy+Mathf.Sin(angle)*radius);
+                    if(frame)Add(cx+Mathf.Cos(angle)*inner,cy+Mathf.Sin(angle)*inner);
+                }
+            }
+            var count=frame?vertices.Count/2:vertices.Count-1;
+            for(var i=0;i<count;i++)
+            {
+                var next=(i+1)%count;
+                if(frame)
+                {
+                    var a=i*2;var b=next*2;
+                    triangles.AddRange(new[]{a,a+1,b,b,a+1,b+1});
+                }
+                else triangles.AddRange(new[]{0,next+1,i+1});
+            }
+            mesh.SetVertices(vertices);mesh.SetUVs(0,uv);mesh.SetTriangles(triangles,0);
+            mesh.RecalculateNormals();mesh.RecalculateBounds();
+            return mesh;
+        }
+
         public static void Combine(Transform parent, string name, Material material, List<CombineInstance> instances)
         {
             if (instances.Count == 0) return;

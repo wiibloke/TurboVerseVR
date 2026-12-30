@@ -324,7 +324,7 @@ public sealed class ArcadeArtTests
             Assert.AreEqual(0,world.Car.rotation.eulerAngles.z,.01f,"Roll belongs to the sprung body, not the whole car.");
             var rival=go.transform.Find("Road traffic/Supercar");
             var initial=rival.rotation.eulerAngles.y;
-            Drive(24,1);
+            Drive(12,1);
             Assert.Greater(race.Enemies[0].Steering,0);
             Assert.Greater(rival.rotation.eulerAngles.y,initial);
             var neutral=race.SteeringVelocity;
@@ -338,7 +338,7 @@ public sealed class ArcadeArtTests
     }
 
     [Test]
-    public void PlayerTurnsIntoRoadBendsWithoutSteeringAndCanCountersteer()
+    public void PlayerDoesNotTurnIntoRoadBendsWithoutSteering()
     {
         var go=new GameObject("Road corner yaw");
         try
@@ -346,24 +346,81 @@ public sealed class ArcadeArtTests
             var world=go.AddComponent<ArcadeWorld>();world.Build();
             var race=new RaceSimulation();race.Start(1);
             var track=TrackCache.Get(1);
-            var left=0f;var forward=float.MaxValue;
+            var outward=0;
             for(var i=0;i<6500&&race.Distance<1500;i++)
             {
                 race.Step(RaceSimulation.FixedStep,new RaceInput(0,true,false,false));
                 world.RenderRace(race);
                 if(race.Distance<110)continue;
                 var yaw=Mathf.DeltaAngle(0,world.Car.rotation.eulerAngles.y);
-                left=Mathf.Max(left,yaw);
-                if(race.Distance>700&&Mathf.Abs(track.Curvature(race.Distance))<.0003f)forward=Mathf.Min(forward,Mathf.Abs(yaw));
+                if(race.Finished)break;
                 if(Mathf.Abs(track.Curvature(race.Distance))>.007f)
-                    Assert.AreEqual(Mathf.Sign(track.Curvature(race.Distance)),Mathf.Sign(yaw),$"Car must point into the bend at {race.Distance:0}.");
+                {
+                    Assert.LessOrEqual(track.Curvature(race.Distance)*yaw,0,$"The car must not turn itself into the bend at {race.Distance:0}.");
+                    if(Mathf.Abs(yaw)>.2f)outward++;
+                }
             }
-            Assert.Greater(left,8,"The car must visibly turn into the first bend without input.");
-            Assert.Less(forward,3,"The car should come back towards the road after the bends.");
-            for(var i=0;i<30;i++){race.Step(RaceSimulation.FixedStep,new RaceInput(-1,true,false,false));world.RenderRace(race);}
-            Assert.Less(Mathf.DeltaAngle(0,world.Car.rotation.eulerAngles.y),-8,"The car must countersteer visibly in the opposite direction.");
+            Assert.Greater(outward,0,"Only physical outward drift may turn the car without input.");
         }
         finally{Object.DestroyImmediate(go);}
+    }
+
+    [Test]
+    public void RoundedBannersAndMazeGeometryAreReadyAtLevelLoading()
+    {
+        var go=new GameObject("Premium precache");
+        try
+        {
+            var world=go.AddComponent<ArcadeWorld>();world.Build();
+            world.PrepareLevel(3);
+            var board=go.transform.Find("Roadside signs and obstacles/Junction 0/World sign");
+            Assert.IsNotNull(board.Find("Rounded rim"));
+            Assert.Greater(board.GetComponent<MeshFilter>().sharedMesh.vertexCount,8);
+            Assert.Less(board.GetComponent<MeshFilter>().sharedMesh.normals[0].z,0);
+            var maze=go.transform.Find("Mini games/Island Maze");
+            Assert.IsNotNull(maze);
+            Assert.IsFalse(maze.gameObject.activeSelf);
+            Assert.Greater(maze.Find("Island body").GetComponent<MeshFilter>().sharedMesh.vertexCount,0);
+            Assert.Greater(world.WarmedVariants,0);
+        }
+        finally{Object.DestroyImmediate(go);}
+    }
+
+    [Test]
+    public void LevelPreparationReportsVisibleProgressBeforeEachHeavyStage()
+    {
+        var go=new GameObject("Loading stages");
+        try
+        {
+            var world=go.AddComponent<ArcadeWorld>();world.Build();
+            var stages=new System.Collections.Generic.List<float>();
+            var details=new System.Collections.Generic.List<string>();
+            var steps=world.PrepareLevelSteps(3,(progress,detail)=>{stages.Add(progress);details.Add(detail);});
+            Assert.IsTrue(steps.MoveNext());Assert.AreEqual(.05f,stages[0]);
+            Assert.IsTrue(steps.MoveNext());Assert.AreEqual(.4f,stages[1]);
+            Assert.IsTrue(steps.MoveNext());Assert.AreEqual(.75f,stages[2]);
+            Assert.IsTrue(steps.MoveNext());Assert.AreEqual(1,stages[3]);
+            Assert.IsFalse(steps.MoveNext());
+            CollectionAssert.AreEqual(new[]{"PREPARING LEVEL","BUILDING SCENERY","COMPILING SHADERS","READY"},details);
+        }
+        finally{Object.DestroyImmediate(go);}
+    }
+
+    [Test]
+    public void UltraUsesPremiumResolutionAndRestoresHighSettings()
+    {
+        try
+        {
+            QuestPerformance.Apply(QualityPreset.Ultra,QuestTier.Quest3);
+            Assert.AreEqual(1,Shader.GetGlobalFloat("_TVUltra"));
+            Assert.AreEqual(65,QualitySettings.shadowDistance);
+            Assert.AreEqual(1.6f,QualitySettings.lodBias);
+            Assert.AreEqual(AnisotropicFiltering.ForceEnable,QualitySettings.anisotropicFiltering);
+            QuestPerformance.Apply(QualityPreset.High,QuestTier.Quest3);
+            Assert.AreEqual(0,Shader.GetGlobalFloat("_TVUltra"));
+            Assert.AreEqual(36,QualitySettings.shadowDistance);
+        }
+        finally{QuestPerformance.Apply(QualityPreset.High,QuestTier.Quest3);}
     }
 
     [Test]
@@ -423,7 +480,7 @@ public sealed class ArcadeArtTests
             void Drive(float distance,float steer)
             {
                 for(var i=0;i<10000&&race.Distance<distance;i++)
-                {race.Step(RaceSimulation.FixedStep,new RaceInput(steer==0?Mathf.Clamp(-race.Lateral*.5f,-1,1):steer,true,false,false));world.RenderRace(race);}
+                {race.Step(RaceSimulation.FixedStep,new RaceInput(steer==0?Mathf.Clamp(-race.Lateral*.5f,-1,1):Mathf.Clamp((steer*(race.RoadWidthAt*.5f-.4f)-race.Lateral)*3,-1,1),true,false,false));world.RenderRace(race);}
             }
             Drive(junctions[0].At-250,0);
             Drive(junctions[0].At-55,-1);
