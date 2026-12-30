@@ -4,6 +4,35 @@ using TurboVerse;
 public sealed class RaceSimulationTests
 {
     [Test]
+    public void RoadBoundaryBouncesSlowsAndDamagesInsteadOfClampingTheCar()
+    {
+        var race=new RaceSimulation();race.Start(1);
+        typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Lateral)).SetValue(race,race.RoadWidthAt*.5f+1.6f);
+        race.Step(RaceSimulation.FixedStep,new RaceInput(1,true,false,false));
+        Assert.Greater(race.Damage,0);
+        Assert.Less(race.SteeringVelocity,0);
+        Assert.Less(race.Lateral,race.RoadWidthAt*.5f+1.4f);
+        Assert.Less(race.Speed,25);
+    }
+
+    [Test]
+    public void PlayerShotsKeepTheirLaunchSlopeAcrossHills()
+    {
+        var race=new RaceSimulation();race.Start(11);
+        typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Distance)).SetValue(race,900f);
+        var grade=TrackSchedule.Grade(11,900);
+        race.Step(RaceSimulation.FixedStep,new RaceInput(0,false,false,true));
+        var shot=race.Shots[0];
+        Assert.IsTrue(shot.Active);
+        Assert.Greater(shot.Vy,0);
+        Assert.AreEqual(shot.Vz*grade,shot.Vy,.02f);
+        var height=shot.Height;
+        race.Step(RaceSimulation.FixedStep,new RaceInput());
+        Assert.Greater(race.Shots[0].Height,height);
+        Assert.AreEqual(shot.Vy,race.Shots[0].Vy);
+    }
+
+    [Test]
     public void RoadPickupsDoNotJumpOrAbruptlyAccelerateTheCar()
     {
         foreach(var kind in new[]{"speed","fire","health","shield","ammo","turbo"})

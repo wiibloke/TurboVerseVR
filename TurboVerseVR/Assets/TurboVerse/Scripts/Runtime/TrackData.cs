@@ -175,6 +175,7 @@ namespace TurboVerse
             }
         }
         public static TrackDefinition Get(int id) => Levels[Mathf.Clamp(id,1,20)-1];
+        public static bool Open(int level)=>level>=10;
         // Target corner radius in metres. Early courses sweep; later ones tighten but stay drivable.
         public static float Radius(int level)=>level<=3?230:level<=8?170:level<=13?120:95-(level-14)*5;
         // Largest single corner in degrees. Late courses allow only a few 90 degree corners.
@@ -217,18 +218,21 @@ namespace TurboVerse
     {
         public readonly TrackPoint[] Points;
         public readonly float[] Lengths;
+        public readonly bool Closed;
         public float Total => Lengths[Lengths.Length-1];
         public float Scale => TrackSchedule.Distance/Total;
         public TrackSampler(int level)
         {
+            Closed=!TrackData.Open(level);
             var raw=TrackData.Route(level);var n=raw.Length;
             var perimeter=0f;for(var i=0;i<n;i++)perimeter+=(raw[(i+1)%n]-raw[i]).Length;
             var radius=TrackData.Radius(level)*perimeter/(level>=14?TrackSchedule.Distance:TrackSchedule.Distance*2);
             var start=TrackPoint.Lerp(raw[0],raw[1],.25f);
             var result=new List<TrackPoint>{start};
-            for(var k=1;k<=n;k++)
+            for(var k=1;k<=(Closed?n:n-1);k++)
             {
                 var i=k%n;var a=raw[(i+n-1)%n];var v=raw[i];var b=raw[(i+1)%n];
+                if(!Closed&&i==n-1){result.Add(v);continue;}
                 var la=(a-v).Length;var lb=(b-v).Length;
                 var turn=TrackData.Turn(a,v,b);
                 // Circular arcs, shortened only when the straights either side are too short.
@@ -245,13 +249,22 @@ namespace TurboVerse
                     result.Add(centre+new TrackPoint(Mathf.Cos(angle),Mathf.Sin(angle))*r);
                 }
             }
-            result.Add(start);
+            if(Closed)result.Add(start);
             Points=result.ToArray();Lengths=new float[Points.Length];
             for(var i=1;i<Points.Length;i++) Lengths[i]=Lengths[i-1]+(Points[i]-Points[i-1]).Length;
         }
         public TrackPoint Position(float distance)
         {
-            var target=((distance%TrackSchedule.Distance+TrackSchedule.Distance)%TrackSchedule.Distance)/TrackSchedule.Distance*Total;
+            if(!Closed&&distance<0)
+            {
+                var forward=Points[1]-Points[0];return Points[0]+forward*(distance/Scale/Mathf.Max(.0001f,forward.Length));
+            }
+            if(!Closed&&distance>TrackSchedule.Distance)
+            {
+                var last=Points.Length-1;var forward=Points[last]-Points[last-1];
+                return Points[last]+forward*((distance-TrackSchedule.Distance)/Scale/Mathf.Max(.0001f,forward.Length));
+            }
+            var target=(Closed?((distance%TrackSchedule.Distance+TrackSchedule.Distance)%TrackSchedule.Distance):Mathf.Clamp(distance,0,TrackSchedule.Distance))/TrackSchedule.Distance*Total;
             var low=1;var high=Lengths.Length-1;
             while(low<high) {var mid=(low+high)/2;if(Lengths[mid]<target)low=mid+1;else high=mid;}
             var t=(target-Lengths[low-1])/Mathf.Max(.0001f,Lengths[low]-Lengths[low-1]);
@@ -267,8 +280,8 @@ namespace TurboVerse
             var point=Position(reference);var target=Position(distance);var tangent=Tangent(reference);var targetTangent=Tangent(distance);
             var right=new TrackPoint(-tangent.Y,tangent.X);var d=target-point;
             var x=(d.X*right.X+d.Y*right.Y)*Scale;var forward=(d.X*tangent.X+d.Y*tangent.Y)*Scale;
-            if(distance-reference>TrackSchedule.Distance*.5f)forward+=TrackSchedule.Distance;
-            else if(reference-distance>TrackSchedule.Distance*.5f)forward-=TrackSchedule.Distance;
+            if(Closed&&distance-reference>TrackSchedule.Distance*.5f)forward+=TrackSchedule.Distance;
+            else if(Closed&&reference-distance>TrackSchedule.Distance*.5f)forward-=TrackSchedule.Distance;
             var tx=targetTangent.X*right.X+targetTangent.Y*right.Y;var tf=targetTangent.X*tangent.X+targetTangent.Y*tangent.Y;
             return new Vector3(x,forward,-Mathf.Atan2(tx,tf));
         }

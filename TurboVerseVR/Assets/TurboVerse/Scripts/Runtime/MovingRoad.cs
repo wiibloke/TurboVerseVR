@@ -237,6 +237,8 @@ namespace TurboVerse
             return -frame.z+TrackSchedule.Heading(at,theme.Id,side);
         }
 
+        public float Pitch(float at,int side)=>-Mathf.Atan(TrackSchedule.Grade(theme.Id,at,side,world))*Mathf.Rad2Deg;
+
         public void Place(Transform obj,float at,float lane,float height,int side=0)
         {
             var frame=track.Frame(at,reference);

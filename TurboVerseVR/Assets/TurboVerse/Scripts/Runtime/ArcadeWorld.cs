@@ -34,6 +34,9 @@ namespace TurboVerse
         private TrackDefinition theme;
         private WorldKind world;
         private bool spaceCamera, cockpit;
+        private bool headsetAligned;
+        private Quaternion headsetOrientation=Quaternion.identity;
+        private float headsetTrackingTime=-1;
         private Vector3 roadRig;
         private Quaternion roadLook=Quaternion.identity;
         private float roadFov=62;
@@ -50,8 +53,29 @@ namespace TurboVerse
         {
             if(!UnityEngine.XR.XRSettings.enabled)return false;
             var inputs=new List<XRInputSubsystem>();SubsystemManager.GetSubsystems(inputs);
-            return inputs.Exists(input=>input.running&&input.TryRecenter());
+            var recentered=inputs.Exists(input=>input.running&&input.TryRecenter());
+            headsetAligned=false;headsetTrackingTime=-1;
+            return recentered;
         }
+        public bool AlignHeadset()
+        {
+            if(!UnityEngine.XR.XRSettings.enabled||headsetAligned)return headsetAligned;
+            var head=InputDevices.GetDeviceAtXRNode(XRNode.Head);
+            if(!head.isValid&&View.transform.localRotation==Quaternion.identity)return false;
+            if(head.TryGetFeatureValue(UnityEngine.XR.CommonUsages.isTracked,out var tracked)&&!tracked){headsetTrackingTime=-1;return false;}
+            var pose=InputTracking.GetLocalRotation(XRNode.CenterEye);
+            if(pose==Quaternion.identity&&View.transform.localRotation!=Quaternion.identity)pose=View.transform.localRotation;
+            if(pose==Quaternion.identity)
+            {
+                if(headsetTrackingTime<0)headsetTrackingTime=Time.unscaledTime;
+                if(Time.unscaledTime-headsetTrackingTime<.25f)return false;
+            }
+            headsetOrientation=HeadsetForward(pose);
+            Rig.rotation=headsetOrientation;headsetAligned=true;
+            return true;
+        }
+        public static Quaternion HeadsetForward(Quaternion pose)=>Quaternion.Euler(0,-Mathf.DeltaAngle(0,pose.eulerAngles.y),0);
+        private Quaternion BaseOrientation=>headsetAligned?headsetOrientation:Quaternion.identity;
         public void MenuCamera(){if(!UnityEngine.XR.XRSettings.enabled)View.transform.localRotation=Quaternion.Euler(10,0,0);}
 
         private Material Mat(string key,Color color,bool glow=false,bool transparent=false)
@@ -201,8 +225,9 @@ namespace TurboVerse
                 obj.SetActive(false);
             }
             var bolt=new ArcadeMesh();
-            bolt.Round(Cyan,Vector3.zero,Vector3.one,8,(-1.6f,.025f),(-.22f,.17f),(.18f,.17f),(.54f,.03f));
-            bolt.Round(White,Vector3.zero,Vector3.one,8,(-.1f,.18f),(.29f,.18f),(.6f,.02f));
+            bolt.Round(Gold,Vector3.zero,Vector3.one,10,(-.8f,.08f),(-.5f,.16f),(.18f,.16f),(.52f,.025f));
+            bolt.Round(White,Vector3.zero,Vector3.one,10,(-.65f,.065f),(.2f,.065f),(.48f,.02f));
+            bolt.Round(Cyan,Vector3.zero,Vector3.one,10,(-1.05f,.03f),(-.65f,.08f));
             var tracer=bolt.Bake("Plasma tracer");
             for (var i=0;i<shots.Length;i++)
             {
@@ -341,7 +366,7 @@ namespace TurboVerse
             Car.position=new Vector3(lateral,0,8);
             foreach(var jet in jets)jet.gameObject.SetActive(false);
             Rig.position=new Vector3(0,3.25f,-1);
-            Rig.rotation=Quaternion.identity;
+            Rig.rotation=BaseOrientation;
             flame.gameObject.SetActive(boosting);
             if(theme!=null)weather.Render(theme,world,distance,Time.unscaledTime);
         }
@@ -356,7 +381,7 @@ namespace TurboVerse
             var heading=road.Heading(race.Distance,race.Branch,true);
             var spin=race.ReturnSpin/TunnelBreaker.ReturnSpinDuration*720+(race.Spin>0?(1-race.Spin/1.1f)*360:0);
             handling.Update(race,heading,sci||minis.SpaceVisible,race.Lateral*.78f);
-            Car.rotation=Quaternion.Euler(0,handling.Yaw*Mathf.Rad2Deg+spin,0);
+            Car.rotation=Quaternion.Euler(race.InMiniGame?0:road.Pitch(race.Distance,race.Branch),handling.Yaw*Mathf.Rad2Deg+spin,0);
             var maze=race.Entry!=null&&race.Entry.Maze;
             var mazeScale=race.Phase==RacePhase.Maze?MazeRun.CarScale:maze&&race.Phase==RacePhase.TunnelBreakerTravel?Mathf.Lerp(1,MazeRun.CarScale,TunnelBreaker.Transition(!race.BreakerReturning,race.BreakerTravelProgress).x):1;
             Car.localScale=Vector3.one*mazeScale;
@@ -484,7 +509,7 @@ namespace TurboVerse
                 road.Place(rival.Root,race.Distance+8-enemy.Z,enemy.X,0,enemy.Branch);
                 var at=race.Distance+8-enemy.Z;
                 var yaw=road.Heading(at,enemy.Branch)+road.Heading(at,enemy.Branch,true)*.5f+enemy.Steering*.2f;
-                rival.Root.rotation=Quaternion.Euler(0,yaw*Mathf.Rad2Deg,0);
+                rival.Root.rotation=Quaternion.Euler(road.Pitch(at,enemy.Branch),yaw*Mathf.Rad2Deg,0);
                 rival.Detail((rival.Root.position-View.transform.position).sqrMagnitude<28*28?1:2);
                 rival.Pose(sci?-enemy.Steering*8:enemy.Steering*2.6f,0,sci?.12f+.025f*Mathf.Sin(race.VisualTime*3.1f+i):0);
                 rival.Spin(at,enemy.Steering*18);
@@ -496,8 +521,9 @@ namespace TurboVerse
                 var tracer=shots[i];
                 tracer.gameObject.SetActive(shot.Active);
                 if (!shot.Active) continue;
-                tracer.position=road.ProjectilePosition(shot,.97f);
-                tracer.rotation=Quaternion.Euler(90,Mathf.Atan2(shot.Vx,shot.Vz)*Mathf.Rad2Deg,0);
+                tracer.position=road.ProjectilePosition(shot,0);
+                var direction=new Vector3(shot.Vx,shot.Vy,shot.Vz);
+                tracer.rotation=Quaternion.LookRotation(direction,Vector3.up)*Quaternion.Euler(90,0,0);
                 tracer.localScale=cockpit?Vector3.one*.55f:Vector3.one;
             }
             for (var i=0;i<hazards.Length;i++)
@@ -507,7 +533,7 @@ namespace TurboVerse
                 icon.gameObject.SetActive(shot.Active);
                 if (!shot.Active) continue;
                 icon.sharedMaterial=icons[shot.Kind==0?"Bullet":shot.Kind==1?"Missile":"Landmine"][(int)world];
-                icon.transform.position=road.ProjectilePosition(shot,shot.Kind==2?.65f:1);
+                icon.transform.position=road.ProjectilePosition(shot,shot.Kind==2?.65f:0);
                 icon.transform.rotation=Quaternion.LookRotation(icon.transform.position-View.transform.position,Vector3.up);
                 var ring=icon.transform.GetChild(0);
                 ring.gameObject.SetActive(shot.Kind==2);
@@ -568,8 +594,9 @@ namespace TurboVerse
                         Rig.rotation=Quaternion.Slerp(Quaternion.identity,Rig.rotation,join);
                         Car.rotation=Quaternion.Slerp(roadHeading,Car.rotation,join);
                     }
+                    if(xr&&headsetAligned)Rig.rotation=headsetOrientation*Rig.rotation;
                 }
-                else Rig.SetPositionAndRotation(warpEye,Quaternion.identity);
+                else Rig.SetPositionAndRotation(warpEye,BaseOrientation);
                 if(!xr)
                 {
                     var load=Mathf.InverseLerp(race.Entry.BoostAt,race.Entry.BoostAt+10,race.EntryDistance);
@@ -579,7 +606,7 @@ namespace TurboVerse
                 }
                 return;
             }
-            Rig.rotation=Quaternion.identity;
+            Rig.rotation=BaseOrientation;
             var space=minis.SpaceVisible&&race.Phase!=RacePhase.SpaceLaunch;
             var breaker=race.Phase==RacePhase.TunnelBreaker||race.Phase==RacePhase.TunnelBreakerTravel||race.Phase==RacePhase.Maze;
             var maze=breaker&&race.Entry!=null&&race.Entry.Maze;

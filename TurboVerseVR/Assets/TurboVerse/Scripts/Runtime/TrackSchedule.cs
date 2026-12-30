@@ -57,15 +57,22 @@ namespace TurboVerse
         public static float Elevation(int level,float at)
         {
             var p=Mathf.Clamp01(at/Distance);
-            if(level==10)return -8+Mathf.Sin(p*Mathf.PI)*25+Mathf.Sin(p*Mathf.PI*4)*6;
-            if(level==11)return Mathf.SmoothStep(0,1,p)*95+Mathf.Sin(p*Mathf.PI*4)*8;
-            if(level==12)return 65+Mathf.Sin(p*Mathf.PI*2)*20+Mathf.Sin(p*Mathf.PI*5)*6;
-            if(level==13)return 105*(1-Mathf.SmoothStep(0,1,p))+Mathf.Sin(p*Mathf.PI*3)*8;
-            if(level>=14&&level<=17)return 28+Mathf.Sin(at/650f)*(level==17?38:30)+Mathf.Sin(at/240f)*6;
-            if(level>=18)return Mathf.Sin(at/750f)*5;
-            var amplitude=level<=3?2.4f:level<=6?4.5f:8;
-            return Mathf.Sin(p*Mathf.PI*6)*amplitude+Mathf.Sin(p*Mathf.PI*12)*amplitude*.18f;
+            if(level==10)return Mathf.Sin(p*Mathf.PI*6)*18+Mathf.Sin(p*Mathf.PI*2)*24;
+            if(level==11)return p*135+Mathf.Sin(p*Mathf.PI*8)*28;
+            if(level==12)return 75+p*65+Mathf.Sin(p*Mathf.PI*8)*32;
+            if(level==13)return 145*(1-p)+Mathf.Sin(p*Mathf.PI*8)*30;
+            if(level>=14&&level<=17)
+            {
+                var baseHeight=level==14?25:level==15?45:level==16?95:125;
+                var climb=level==14?95:level==15?115:level==16?30:-105;
+                return baseHeight+p*climb+Mathf.Sin(p*Mathf.PI*8)*(level==17?35:28);
+            }
+            if(level>=18)return 8+Mathf.Sin(p*Mathf.PI*4)*(level==20?12:8);
+            var amplitude=level<=3?4f:level<=6?8f:12f;
+            return Mathf.Sin(p*Mathf.PI*6)*amplitude+Mathf.Sin(p*Mathf.PI*12)*amplitude*.22f;
         }
+        public static float Grade(int level,float at,int side=1,WorldKind world=WorldKind.Real)=>
+            (Profile(at+2,level,side,world).Height-Profile(at-2,level,side,world).Height)/4f;
         public static bool Breaker(int level) => level>=2&&(level-2)%4==0;
         public static bool Maze(int level) => level>=3&&(level-3)%4==0;
         public static bool Bonus(int level) => Breaker(level)||Maze(level)||Space(level);

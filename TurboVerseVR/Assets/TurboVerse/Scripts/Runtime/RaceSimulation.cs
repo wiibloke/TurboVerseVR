@@ -56,7 +56,7 @@ namespace TurboVerse
         private float finishTime;
         public float FinishTime=>finishTime;
         public event Action<GameEvent> Event;
-        private float accumulator,scoreProgress,gearTime,fireCooldown,boostTimer,collisionCooldown,spin; private int junctionIndex; private bool turboEnding;
+        private float accumulator,scoreProgress,gearTime,fireCooldown,boostTimer,collisionCooldown,wallCooldown,spin; private int junctionIndex; private bool turboEnding;
         private float originDistance,originElapsed,originReal,originLane;private int originPoints;
         private readonly float[] boosts=new float[3];private bool branchChosen;private int lastSplit; private float enemyTimer;private int featureZone;private WorldKind featureOrigin;
         public const int PickupCount=23, ShotCount=112, EnemyShotCount=48;
@@ -93,6 +93,7 @@ namespace TurboVerse
         public void Start(int level,RaceMode mode,int seed=1)
         {
             Level=Mathf.Clamp(level,1,LevelCount);Mode=mode;Seed=seed;rng=new SeedRandom(seed);Distance=Elapsed=RealElapsed=VisualTime=MiniTime=PhaseTime=0;Speed=25;Lateral=0;Score=DistancePoints=Damage=0;scoreProgress=0;FireMultiplier=1;FireLocked=false;FireBoosts=FireEncountered=FireCollected=0;Shield=Turbo=TurboPower=0;turboEnding=false;SteeringVelocity=Cornering=CornerLoad=CornerDrag=Recovery=CrashAge=0;State=RaceState.Playing;Phase=RacePhase.Road;World=WorldKind.Real;accumulator=gearTime=fireCooldown=boostTimer=collisionCooldown=spin=enemyTimer=lastSpawn=0;junctionIndex=bagIndex=spawnCount=killCount=0;bagIndex=3;lastLane=-99;branchChosen=false;lastSplit=0;Result=null;finishTime=0;BankedScore=0;LevelsPlayed=1;for(var i=0;i<boosts.Length;i++)boosts[i]=0;
+            wallCooldown=0;
             for(var i=0;i<Enemies.Length;i++)Enemies[i]=default;for(var i=0;i<Shots.Length;i++)Shots[i]=default;for(var i=0;i<EnemyShots.Length;i++)EnemyShots[i]=default;for(var i=0;i<Pickups.Length;i++)Pickups[i]=default;Breaker.Reset();Maze.Reset();BreakerReturning=false;BreakerResult=BreakerEnd.None;BreakerWon=false;BreakerReward=string.Empty;ReturnSpin=SpaceRoadReturn=0;SpaceAttempted=SpaceMissed=SpaceFailed=false;miniScore=0;
             SpeedGear=0;Drive=1;Branch=1;featureZone=0;featureOrigin=WorldKind.Real;LastPickup=null;Afterburner=queuedFire=false;
             LastEnemyWeapon=0;
@@ -154,7 +155,7 @@ namespace TurboVerse
         {
             if(State!=RaceState.Playing){if(State==RaceState.Complete)AdvanceTimeBonus(dt);return;}dt=Mathf.Clamp(dt,0,.05f);VisualTime+=dt;
             if(InMiniGame) {MiniStep(dt,input);return;}
-            RealElapsed+=dt;ReturnSpin=Mathf.Max(0,ReturnSpin-dt);SpaceRoadReturn=Mathf.Max(0,SpaceRoadReturn-dt);collisionCooldown=Mathf.Max(0,collisionCooldown-dt);Recovery=Mathf.Max(0,Recovery-dt);Shield=Mathf.Max(0,Shield-dt);
+            RealElapsed+=dt;ReturnSpin=Mathf.Max(0,ReturnSpin-dt);SpaceRoadReturn=Mathf.Max(0,SpaceRoadReturn-dt);collisionCooldown=Mathf.Max(0,collisionCooldown-dt);wallCooldown=Mathf.Max(0,wallCooldown-dt);Recovery=Mathf.Max(0,Recovery-dt);Shield=Mathf.Max(0,Shield-dt);
             Spin=Mathf.Max(0,Spin-dt);CycloneHit=Mathf.Max(0,CycloneHit-dt);RoadBonus=Mathf.Max(0,RoadBonus-dt);
             if(CrashAge>0){CrashAge+=dt;if(CrashAge>=1.2f){State=RaceState.Over;Event?.Invoke(GameEvent.Over);}return;}
             if(Recovery>0)return;
@@ -196,8 +197,8 @@ namespace TurboVerse
                 if(previousPatch.HasValue&&roadPatches.Add(previousPatch.Value.Id)&&rng.Next()<.6f)Spin=1.1f;
             }
             if(Spin>0)Lateral+=Mathf.Sign(Lateral==0?1:Lateral)*(Mathf.Abs(Lateral)>boundary?4:1.5f)*dt;
-            var clamp=road*.5f+(SteeringAssist==Assist.Off?1.05f:.8f);Lateral=Mathf.Clamp(Lateral,-clamp,clamp);
-            if(Mathf.Abs(Lateral)>road*.5f+1)Crash();
+            var wall=road*.5f+1.5f;
+            if(Mathf.Abs(Lateral)>wall)WallHit(wall);
             var travel=RoadTravelSpeed()*dt;
             var previous=Distance;
             AdvanceRoad(travel);
@@ -311,27 +312,27 @@ namespace TurboVerse
             else if(p.Kind=="ammo"){FireEncountered++;FireCollected++;AddFire();AddPickup(50);}
             Event?.Invoke(GameEvent.Pickup);
         }
-        private void Crash()
+        private void WallHit(float boundary)
         {
-            if(IsDemo){Lateral=0;return;}
-            ApplyDamage(20);Lateral=0;Turbo=0;TurboPower=0;CornerLoad=CornerDrag=0;
-            if(!FireLocked && FireBoosts>0)
-            {
-                var i=Array.FindIndex(boosts,t=>t>0);
-                boosts[i]=0;FireBoosts--;UpdateFire();
-            }
-            Recovery=.8f;Event?.Invoke(GameEvent.Crash);
+            var side=Mathf.Sign(Lateral);
+            if(IsDemo){Lateral=side*(boundary-.8f);SteeringVelocity=0;return;}
+            if(wallCooldown>0){Lateral=side*boundary;return;}
+            wallCooldown=.7f;Lateral=side*(boundary-.45f);
+            SteeringVelocity=-side*Mathf.Max(2,Mathf.Abs(SteeringVelocity)*.45f);
+            Speed*=.72f;CornerLoad=CornerDrag=0;
+            ApplyDamage(8);
         }
         private void Fire()
         {
             var offsets=Fans[FireMultiplier==8?3:FireMultiplier==4?2:FireMultiplier==2?1:0];
             var height=TrackSchedule.Profile(Distance,Level,Branch,World).Height;
+            var grade=TrackSchedule.Grade(Level,Distance,Branch,World);
             var slot=0;
             foreach(var o in offsets)
             {
                 while(slot<Shots.Length && Shots[slot].Active) slot++;
                 if(slot==Shots.Length) break;
-                Shots[slot++]=new Projectile{Active=true,X=Lateral+o,Z=5.7f,Vx=1.8f*o*.5525f,Vz=72*.5525f,Branch=Branch,Height=height};
+                Shots[slot++]=new Projectile{Active=true,X=Lateral+o,Z=5.7f,Vx=1.8f*o*.5525f,Vz=72*.5525f,Vy=72*.5525f*grade,Branch=Branch,Height=height+.97f};
             }
             Event?.Invoke(GameEvent.Shoot);
         }
@@ -417,6 +418,7 @@ namespace TurboVerse
                     enemyShot.Vx=Mathf.MoveTowards(enemyShot.Vx,Mathf.Clamp((Lateral-enemyShot.X)*3.5f,-5,5),dt*3.5f);
                 enemyShot.Z+=enemyShot.Vz*dt;
                 enemyShot.X+=enemyShot.Vx*dt;
+                enemyShot.Height+=enemyShot.Vy*dt;
                 enemyShot.Position=new Vector2(enemyShot.X,enemyShot.Z);
             }
             for(var i=0;i<Shots.Length;i++)
@@ -425,8 +427,12 @@ namespace TurboVerse
                 if(!s.Active) continue;
                 s.PreviousPosition=new Vector2(s.X,s.Z);
                 s.Z-=s.Vz*dt; s.X+=s.Vx*dt; s.Age+=dt;
+                var previousHeight=s.Height;s.Height+=s.Vy*dt;
                 s.Position=new Vector2(s.X,s.Z);
                 if(s.Z<-95||s.Age>3)s.Active=false;
+                var ground=TrackSchedule.Profile(Distance+8-s.Z,Level,s.Branch,World).Height;
+                var previousGround=TrackSchedule.Profile(Distance-travel+8-s.PreviousPosition.y,Level,s.Branch,World).Height;
+                if(s.Active&&s.Height<ground+.12f&&previousHeight>=previousGround-.3f)s.Active=false;
                 for(var j=0;s.Active && j<EnemyShots.Length;j++)
                 {
                     ref var hazard=ref EnemyShots[j];
@@ -437,7 +443,7 @@ namespace TurboVerse
                 for(var j=0;s.Active && j<Enemies.Length;j++)
                 {
                     ref var rival=ref Enemies[j];
-                    if(!rival.Active || rival.Branch!=s.Branch || Mathf.Abs(rival.Height-s.Height)>=1.5f ||
+                    if(!rival.Active || rival.Branch!=s.Branch || Mathf.Abs(rival.Height+.9f-s.Height)>=1.5f ||
                         !Crossed(s.PreviousPosition-rival.PreviousPosition,s.Position-rival.Position,1.3f,2.2f)) continue;
                     rival.Health--; rival.Flash=.18f; s.Active=false;
                     if(rival.Health>0) continue;
@@ -457,7 +463,7 @@ namespace TurboVerse
                 ref var s=ref EnemyShots[i];
                 if(!s.Active)continue;
                 var player=new Vector2(Lateral,8);
-                if(s.Branch==Branch && Mathf.Abs(s.Height-playerHeight)<1.5f && collisionCooldown<=0 &&
+                if(s.Branch==Branch && Mathf.Abs(s.Height-(playerHeight+.9f))<1.5f && collisionCooldown<=0 &&
                     Crossed(s.PreviousPosition-player,s.Position-player,1.2f,1.2f))
                 {
                     ApplyDamage(s.Kind==0?2:s.Kind==1?4:8);
@@ -496,10 +502,11 @@ namespace TurboVerse
             var speed=e.Variant==1?12*.5525f:34*.5525f;
             var direction=Mathf.Sign(8-e.Position.y);
             var aim=(Lateral-e.Position.x)*speed/Mathf.Max(1,Mathf.Abs(8-e.Position.y));
+            var grade=TrackSchedule.Grade(Level,Distance+8-e.Z,e.Branch,World);
             EnemyShots[slot]=new Projectile {
-                Active=true,Kind=e.Variant,Branch=e.Branch,Height=e.Height,
+                Active=true,Kind=e.Variant,Branch=e.Branch,Height=e.Height+(mine?0:.8f),
                 X=mine?e.X:e.Position.x,Z=mine?e.Z+1.8f:e.Position.y+direction*1.8f,
-                Vx=e.Variant==0?Mathf.Clamp(aim,-9,9):0,Vz=mine?0:direction*speed
+                Vx=e.Variant==0?Mathf.Clamp(aim,-9,9):0,Vz=mine?0:direction*speed,Vy=mine?0:-direction*speed*grade
             };
             LastEnemyWeapon=e.Variant;Event?.Invoke(GameEvent.EnemyShoot);
         }
@@ -668,7 +675,7 @@ namespace TurboVerse
         private void ClearPools(){for(var i=0;i<Enemies.Length;i++)Enemies[i]=default;for(var i=0;i<Shots.Length;i++)Shots[i]=default;for(var i=0;i<EnemyShots.Length;i++)EnemyShots[i]=default;}
     }
     public struct Enemy {public bool Active,FromBehind;public int Variant,Health,Sequence,Branch;public float X,Z,PreviousZ,Speed,Target,Steering,Timer,FireTimer,Flash,Height;public Vector2 Position,PreviousPosition;}
-    public struct Projectile {public bool Active;public int Kind,Branch;public float X,Z,Vx,Vz,Age,Height;public Vector2 Position,PreviousPosition;}
+    public struct Projectile {public bool Active;public int Kind,Branch;public float X,Z,Vx,Vz,Vy,Age,Height;public Vector2 Position,PreviousPosition;}
     public struct Pickup {public bool Active,Missile;public string Kind;public float At,Lane;}
     public static class TrackCache {private static readonly TrackSampler[] Tracks=new TrackSampler[20];public static TrackSampler Get(int level){var i=Mathf.Clamp(level,1,20)-1;return Tracks[i]??(Tracks[i]=new TrackSampler(i+1));}}
 }

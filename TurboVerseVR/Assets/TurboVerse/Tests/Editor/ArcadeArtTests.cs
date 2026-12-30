@@ -5,6 +5,35 @@ using UnityEngine.UI;
 
 public sealed class ArcadeArtTests
 {
+    [Test]
+    public void HeadsetStartupAlignmentTurnsTheInitialViewForward()
+    {
+        var alignment=ArcadeWorld.HeadsetForward(Quaternion.Euler(0,180,0));
+        Assert.AreEqual(0,Mathf.Abs(Mathf.DeltaAngle(0,(alignment*Quaternion.Euler(0,180,0)).eulerAngles.y)),.01f);
+    }
+
+    [Test]
+    public void PlayerCarAndBulletsFollowTheRoadPitchAtRelease()
+    {
+        var go=new GameObject("Road pitch");
+        try
+        {
+            var world=go.AddComponent<ArcadeWorld>();world.Build();
+            var race=new RaceSimulation();race.Start(11);
+            typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Distance)).SetValue(race,900f);
+            race.Step(RaceSimulation.FixedStep,new RaceInput(0,false,false,true));
+            world.RenderRace(race);
+            var expected=-Mathf.Atan(TrackSchedule.Grade(11,900))*Mathf.Rad2Deg;
+            Assert.AreEqual(expected,Mathf.DeltaAngle(0,world.Car.rotation.eulerAngles.x),.1f);
+            var shot=go.transform.Find("Road traffic/Player shot");
+            Assert.IsTrue(shot.gameObject.activeSelf);
+            var forward=shot.rotation*Vector3.up;
+            Assert.Greater(forward.z,0);
+            Assert.Greater(forward.y,0);
+        }
+        finally{Object.DestroyImmediate(go);}
+    }
+
     // Holds the car just inside the road edge on one side, as a player does when choosing a world gate.
     private static RaceInput HoldEdge(RaceSimulation race,float side,float junctionAt,bool brake=false)
     {

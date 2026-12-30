@@ -4,6 +4,22 @@ using UnityEngine;
 
 public sealed class TrackRebuildTests
 {
+    [Test]
+    public void MountainSwitchbacksHaveSteepGradesAndDistinctFinishes()
+    {
+        var maximum=0f;
+        for(var level=10;level<=17;level++)
+        {
+            var track=TrackCache.Get(level);
+            Assert.IsFalse(track.Closed);
+            for(var at=100f;at<TrackSchedule.Distance-100;at+=20)
+                maximum=Mathf.Max(maximum,Mathf.Abs(TrackSchedule.Grade(level,at)));
+        }
+        Assert.Greater(maximum,.2f);
+        Assert.Greater(TrackSchedule.Elevation(11,TrackSchedule.Distance),TrackSchedule.Elevation(11,0)+100);
+        Assert.Less(TrackSchedule.Elevation(13,TrackSchedule.Distance),TrackSchedule.Elevation(13,0)-100);
+    }
+
     [TestCase(1)] [TestCase(2)] [TestCase(3)] [TestCase(4)] [TestCase(7)] [TestCase(19)] [TestCase(20)]
     public void NoRoadJumpsAreScheduled(int level)
     {
@@ -19,9 +35,16 @@ public sealed class TrackRebuildTests
         Assert.Less(junctions[junctions.Count-1].At,TrackSchedule.Distance-60);
     }
     [Test]
-    public void AllRoutesHaveAClosedSeamAndAuthoredOffset()
+    public void RoutesKeepTheirAuthoredOffsetAndLaterCoursesCanFinishElsewhere()
     {
-        for(var i=1;i<=20;i++){var track=TrackCache.Get(i);Assert.Greater(track.Total,100);Assert.Less((track.Position(0)-track.Position(TrackSchedule.Distance)).Length,.001f);var raw=TrackData.Route(i);var start=TrackPoint.Lerp(raw[0],raw[1],.25f);Assert.AreEqual(start.X,track.Points[0].X,.001f);Assert.AreEqual(start.Y,track.Points[0].Y,.001f);Assert.Greater(track.Frame(100,0).y,0);}
+        for(var i=1;i<=20;i++)
+        {
+            var track=TrackCache.Get(i);Assert.Greater(track.Total,100);
+            if(i<10)Assert.Less((track.Position(0)-track.Position(TrackSchedule.Distance)).Length,.001f);
+            else Assert.Greater((track.Position(0)-track.Position(TrackSchedule.Distance)).Length,5);
+            var raw=TrackData.Route(i);var start=TrackPoint.Lerp(raw[0],raw[1],.25f);
+            Assert.AreEqual(start.X,track.Points[0].X,.001f);Assert.AreEqual(start.Y,track.Points[0].Y,.001f);Assert.Greater(track.Frame(100,0).y,0);
+        }
     }
     [Test]
     public void PatchesUseAuthoredAssignmentOrder()
@@ -105,11 +128,11 @@ public sealed class TrackRebuildTests
     public void HillsGrowWithProgressionAndEarlyCornersStayGentle()
     {
         Assert.Greater(Mathf.Abs(TrackSchedule.Elevation(1,200)),1);
-        Assert.Less(Mathf.Abs(TrackSchedule.Elevation(1,200)),4);
+        Assert.Less(Mathf.Abs(TrackSchedule.Elevation(1,200)),8);
         Assert.Greater(TrackSchedule.Elevation(11,5000)-TrackSchedule.Elevation(11,100),60);
         Assert.Greater(TrackSchedule.Elevation(13,100)-TrackSchedule.Elevation(13,5000),60);
         Assert.Greater(Mathf.Abs(TrackSchedule.Elevation(15,1000)-TrackSchedule.Elevation(15,3000)),30);
-        Assert.Less(Mathf.Abs(TrackSchedule.Elevation(18,500)),6);
+        Assert.Greater(Mathf.Abs(TrackSchedule.Elevation(18,500)),6);
         Assert.Greater(TrackData.Radius(2),TrackData.Radius(20));Assert.Less(TrackData.MaxTurn(2),TrackData.MaxTurn(20));
         var route=TrackData.Route(2);
         for(var i=0;i<route.Length;i++)Assert.LessOrEqual(Mathf.Abs(TrackData.Turn(route[(i+route.Length-1)%route.Length],route[i],route[(i+1)%route.Length]))*Mathf.Rad2Deg,55.01f);
@@ -155,6 +178,7 @@ public sealed class TrackRebuildTests
         void Drive(int level,bool hold,out float widest,out float drag)
         {
             var race=new RaceSimulation();race.Start(level);race.SteeringAssist=Assist.Off;widest=drag=0;
+            foreach(var obstacle in race.Schedule.Obstacles)race.HitObstacles.Add(obstacle.Id);
             for(var i=0;i<30000&&race.Recovery==0&&!race.Finished;i++)
             {
                 for(var j=0;j<race.Enemies.Length;j++)race.Enemies[j].Active=false;
@@ -165,9 +189,9 @@ public sealed class TrackRebuildTests
         }
         Drive(1,true,out var heldWidest,out _);
         Assert.Less(heldWidest,.6f,"An attentive driver holds the opening course at full speed.");
-        Drive(15,false,out var looseWidest,out _);
+        Drive(17,false,out var looseWidest,out _);
         Assert.Greater(looseWidest,1,"Ignoring a fast alpine bend runs the car off the road.");
-        Drive(15,true,out _,out var heldDrag);
+        Drive(17,true,out _,out var heldDrag);
         Assert.Greater(heldDrag,.02f,"Fighting a fast bend scrubs speed.");
     }
 }

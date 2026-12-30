@@ -126,6 +126,10 @@ resolution, and uses 4× MSAA with a 1.15 render scale. Course selection
 prebuilds the maze and warms shader variants before racing; a level-loading
 progress bar shows scenery preparation, shader compilation and completion.
 Overhead banners have rounded geometry and rims.
+Later courses can finish away from their start. Mountain and alpine courses
+include steep switchback climbs and descents; the car pitches with the road and
+player bullets retain their launch slope. Road-edge impacts bounce the car,
+slow it and add damage instead of invisibly clamping it to the lane.
 The HUD is shown only in the main game: it hides during bonus entry, play and
 return transitions, including the mini-game instructions and notifications. The
 pause menu remains available.

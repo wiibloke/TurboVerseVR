@@ -65,12 +65,12 @@ namespace TurboVerse
                 var normals=new Vector2[Samples+1];
                 for(var i=0;i<Samples;i++)
                 {
-                    var before=(points[i]-points[(i+Samples-1)%Samples]).normalized;
+                    var before=(points[i]-(i==0&&!track.Closed?points[0]-(points[1]-points[0]):points[(i+Samples-1)%Samples])).normalized;
                     var after=(points[i+1]-points[i]).normalized;
                     var bisector=(before+after).normalized;
                     normals[i]=new Vector2(-bisector.y,bisector.x)/Mathf.Max(.62f,Vector2.Dot(bisector,after));
                 }
-                normals[Samples]=normals[0];
+                normals[Samples]=track.Closed?normals[0]:normals[Samples-1];
                 return normals;
             }
             var mainNormals=Normals(basePath);var branchNormals=Normals(branch);
@@ -121,15 +121,19 @@ namespace TurboVerse
                 Triangle(mesh,p+new Vector2(0,r),p+new Vector2(-r,-r),p+new Vector2(r,-r),Ink);
                 Triangle(mesh,p+new Vector2(0,r*.55f),p+new Vector2(-r*.48f,-r*.6f),p+new Vector2(r*.48f,-r*.6f),White);
             }
-            var start=At(0)+Vector2.up*road*.96f;
-            var square=road*.47f;
-            Box(mesh,start-new Vector2(square*2.3f,square*2.3f),start+new Vector2(square*2.3f,square*2.3f),Ink);
-            for(var x=0;x<4;x++)for(var y=0;y<4;y++)
-                if((x+y)%2==0)
-                {
-                    var corner=start+new Vector2(x-2,y-2)*square;
-                    Box(mesh,corner,corner+Vector2.one*square,White);
-                }
+            void Checker(Vector2 point,Color outline)
+            {
+                var square=road*.47f;
+                Box(mesh,point-new Vector2(square*2.3f,square*2.3f),point+new Vector2(square*2.3f,square*2.3f),outline);
+                for(var x=0;x<4;x++)for(var y=0;y<4;y++)
+                    if((x+y)%2==0)
+                    {
+                        var corner=point+new Vector2(x-2,y-2)*square;
+                        Box(mesh,corner,corner+Vector2.one*square,White);
+                    }
+            }
+            Checker(At(0)+Vector2.up*road*.96f,Ink);
+            if(!track.Closed)Checker(At(TrackSchedule.Distance)+Vector2.up*road*.96f,Gold);
         }
 
         private static Color Surface(string surface,bool rain)
