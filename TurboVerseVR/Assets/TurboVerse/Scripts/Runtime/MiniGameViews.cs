@@ -15,7 +15,7 @@ namespace TurboVerse
         private const int StarCount = 220, TunnelSegments = 15, DashRows = 28;
         private const float SegmentLength = 10;
 
-        private Transform breakerRoot, spaceRoot, funnel, portal, hyperspace;
+        private Transform breakerRoot, spaceRoot, funnel, portal, hyperspace, spaceHeadlights;
         private readonly List<Transform> breakerCars = new List<Transform>();
         private readonly List<Transform> breakerShots = new List<Transform>();
         private readonly List<Transform> dashes = new List<Transform>();
@@ -211,14 +211,21 @@ namespace TurboVerse
                 var star = ArcadeArt.Shape(spaceRoot, "Star", PrimitiveType.Cube, i % 4 == 0 ? blueStar : starMat, new Vector3(x, y, (float)(random.NextDouble() * 220 - 20)), new Vector3(.08f, .08f, .9f));
                 stars.Add(star.transform);
             }
+            var beamMat = ArcadeArt.Material(new Color(.82f, .94f, 1, .22f), true, true);
+            var exhaustMat = mat("spaceexhaust", ArcadeArt.ColorFrom("#FF5A3C"), true);
             for (var i = 0; i < SpaceBattle.EnemyCount; i++)
             {
                 var e = new GameObject("Space raider").transform; e.SetParent(spaceRoot, false); rival(e, i % 3);
-                var trailMat = mat("spacetrail", ArcadeArt.ColorFrom("#9CC9FF"), true);
+                // Beams lead the nose (+z, the way the raider is heading); only a short exhaust glow sits behind.
                 for (var side = -1; side <= 1; side += 2)
-                    ArcadeArt.Shape(e, "Engine trail", PrimitiveType.Cube, trailMat, new Vector3(side * .45f, .6f, -4), new Vector3(.08f, .08f, 5));
+                {
+                    Headlight(e, beamMat, side);
+                    ArcadeArt.Shape(e, "Engine glow", PrimitiveType.Cube, exhaustMat, new Vector3(side * .45f, .6f, -2.35f), new Vector3(.12f, .12f, .5f));
+                }
                 spaceEnemies.Add(e);
             }
+            spaceHeadlights = new GameObject("Player headlights").transform; spaceHeadlights.SetParent(spaceRoot, false);
+            for (var side = -1; side <= 1; side += 2) Headlight(spaceHeadlights, beamMat, side);
             for (var i = 0; i < 96; i++)
                 bullets.Add(ArcadeArt.Shape(spaceRoot, "Laser", PrimitiveType.Cube, mat("shot", ArcadeArt.Cyan, true), Vector3.zero, new Vector3(.12f, .12f, 1.6f)).transform);
             for (var i = 0; i < SpaceBattle.EnemyProjectilePool; i++)
@@ -226,6 +233,11 @@ namespace TurboVerse
             for (var i = 0; i < 2; i++)
                 spacePickups.Add(ArcadeArt.Shape(spaceRoot, "Fire pickup", PrimitiveType.Quad, fireIcon, Vector3.zero, Vector3.one).transform);
         }
+
+        public const float HeadlightLength = 9;
+
+        private static void Headlight(Transform parent, Material material, int side) =>
+            ArcadeArt.Shape(parent, "Headlight", PrimitiveType.Cube, material, new Vector3(side * .62f, .62f, 2.1f + HeadlightLength * .5f), new Vector3(.7f, .22f, HeadlightLength));
 
         public void Hide()
         {
@@ -376,6 +388,7 @@ namespace TurboVerse
                     spacePickups[i].localRotation = Quaternion.Euler(45,0,0);
                 }
             }
+            spaceHeadlights.gameObject.SetActive(car != null);
             if (car == null) return;
             var y = 0f; var roll = s.HitFlash > 0 ? Mathf.Sin(s.HitFlash * 40) * 8 : 0;
             var pitch = 0f;
@@ -386,6 +399,10 @@ namespace TurboVerse
             }
             car.localPosition = new Vector3(s.PlayerX, y, CarZ);
             car.localRotation = Quaternion.Euler(pitch, 0, roll);
+            spaceHeadlights.SetPositionAndRotation(car.position, car.rotation);
         }
+
+        /// <summary>World-space direction the player's space headlights point.</summary>
+        public Vector3 HeadlightDirection => spaceHeadlights.forward;
     }
 }

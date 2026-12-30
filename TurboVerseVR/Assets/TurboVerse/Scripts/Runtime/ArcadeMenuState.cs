@@ -14,16 +14,17 @@ namespace TurboVerse
         public string Status=string.Empty;
         public QualityPreset Quality=QualityPreset.High;
         public int Move(int value,int direction,int count)=> (value+direction+count)%count;
-        public int LevelPage(int level)=> (Mathf.Clamp(level,1,20)-1)/20;
-        public bool CanPlay(int level,int unlocked,bool all)=>all||level<=unlocked;
+        public int LevelPage(int level)=>0;
+        /// <summary>The unlocked value is the 1-based campaign stage (see <see cref="Progression"/>), not a level id.</summary>
+        public bool CanPlay(int level,int unlocked,bool all)=>all||Progression.Slot(level)+1<=unlocked;
         public static int MoveLevel(int level,int horizontal,int vertical)
         {
-            var last=TrackData.Levels.Length-1;
-            var index=Mathf.Clamp(level-1,0,last);
+            var last=Progression.Count-1;
+            var index=Progression.Slot(level);
             var row=index/LevelColumns;var col=index%LevelColumns;
             if(vertical!=0)row=Mathf.Clamp(row+vertical,0,last/LevelColumns);
             else col=Mathf.Clamp(col+horizontal,0,LevelColumns-1);
-            return Mathf.Min(row*LevelColumns+col,last)+1;
+            return Progression.At(Mathf.Min(row*LevelColumns+col,last));
         }
         public static int MovePreview(int selection,int horizontal,int vertical,bool canPlay)
         {
@@ -107,7 +108,9 @@ namespace TurboVerse
         public static string Course(int level)
         {
             var d=TrackData.Get(level);
-            return "LEVEL "+level+"/20  /  "+d.Name+"  /  "+d.Theme;
+            if(Progression.IsDrag(level))
+                return "DRAG RACE "+(level==Progression.DragOne?1:2)+"/2  /  "+d.Name+"  /  AVERAGE x"+Progression.DragTarget(level)+" TO WIN";
+            return "LEVEL "+level+"/"+TrackData.CircuitCount+"  /  "+d.Name+"  /  "+d.Theme;
         }
     }
 }

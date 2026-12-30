@@ -120,9 +120,9 @@ top centre; the segmented BOOST bar and small track map sit at the bottom centre
 The corner layout stays clear of the road in both chase and cockpit views; the cockpit adds only the round racing wheel and the
 old dash shell has been removed. In VR the menus are centred at eye level and
 fill the view. The comfort vignette is head-locked and darkens only the edges.
-Steering assist defaults to Off: the car does not turn into bends by itself.
-Low, Medium and High cap assistance at 5%, 10% and 20%; physical outward
-drift still requires player correction. Ultra on Quest 3 increases scenery
+Steering assist defaults to Off. Low, Medium and High reduce corner drift by
+up to 5%, 10% and 20%, but never steer the car away from a rail. Curves,
+including split approaches, still require player correction. Ultra on Quest 3 increases scenery
 density, weather particles, surface detail, anisotropy, shadow range and
 resolution, and uses 4× MSAA with a 1.15 render scale. Course selection
 prebuilds the maze and warms shader variants before racing; a level-loading
@@ -132,8 +132,9 @@ Later courses can finish away from their start. Mountain and alpine courses
 include steep switchback climbs and descents. Terrain, roadside scenery and
 tunnels follow the road's elevation. The car pitches with the grade, and road
 shots follow it vertically without turning with the road. Uphill grades drain
-turbo faster; flat and downhill sections keep its normal duration. Road-edge impacts bounce the car,
-slow it and add damage instead of invisibly clamping it to the lane.
+turbo faster; flat and downhill sections keep its normal duration. Crash rails
+follow the road edge and grade. Hitting a rail bounces and slows the car and
+adds damage.
 The HUD is shown only in the main game: it hides during bonus entry, play and
 return transitions, including the mini-game instructions and notifications. The
 pause menu remains available.
@@ -190,7 +191,7 @@ hazards; shoot them or steer clear.
 
 Handling is grounded: bends push the car toward the outside edge in proportion
 to bend angle and speed (stronger on later levels and loose surfaces, 20%
-lighter in NEON, reduced by steering assist up to 50% on High). Steering is
+lighter in NEON, reduced by steering assist up to 20% on High). Steering is
 calmer at speed, and overdriving a corner scrubs up to 25% of speed. Gears
 build speed smoothly, reaching top speed in about ten seconds; braking for
 hairpins is optional but holds a tighter line.

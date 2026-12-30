@@ -223,7 +223,7 @@ namespace TurboVerse
             var place=race.Position;
             var suffix=place%100/10==1?"TH":place%10==1?"ST":place%10==2?"ND":place%10==3?"RD":"TH";
             position.text="<color=#FFD348>"+place+"</color><size=26>"+suffix+"</size>";
-            level.text=race.Level.ToString("D2")+"<size=24>/20</size>";
+            level.text=race.Drag?"x"+race.DragAverage.ToString("0.0")+"<size=24>/x"+race.DragTarget+"</size>":race.Level.ToString("D2")+"<size=24>/"+TrackData.CircuitCount+"</size>";
             time.text=(remaining/60)+":"+(remaining%60).ToString("D2");
             var readout=Readout(race,multiplier,Kph);
             speed.text=Mathf.RoundToInt(readout).ToString();

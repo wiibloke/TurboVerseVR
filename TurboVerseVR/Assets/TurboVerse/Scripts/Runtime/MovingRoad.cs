@@ -32,7 +32,6 @@ namespace TurboVerse
         private readonly Material previewBorder=ArcadeArt.Material(Color.white,true);
         private readonly Material ground = ArcadeArt.Material(Color.white,true);
         private readonly Material groveMat = ArcadeArt.Material(Color.white);
-        private readonly Material rail=ArcadeArt.Material(ColorFrom("#A8C2CD"),true);
         private readonly Material sciMaterial=ArcadeArt.Material(Color.white,true);
         private readonly Texture2D pavement = RoadTexture(WorldKind.Real), circuits = RoadTexture(WorldKind.SciFi);
         private readonly Transform[] landscape = new Transform[Slots*2], islands = new Transform[Slots], tunnel = new Transform[Slots];
@@ -129,19 +128,6 @@ namespace TurboVerse
                 stars.Box(White,p,Vector3.one*(.13f+(float)random.NextDouble()*.55f));
             }
             starField=ArcadeMesh.Attach(sciFi,"Star field",stars.Bake("Stars"),sciMaterial).transform;
-            var guard=new ArcadeMesh();
-            for(var side=-1;side<=1;side+=2)
-            {
-                guard.Box(ColorFrom("#768999"),new Vector3(side*8.6f,.45f,0),new Vector3(.15f,.13f,13));
-                guard.Box(ColorFrom("#B6D1DC"),new Vector3(side*8.6f,.74f,0),new Vector3(.14f,.1f,13));
-                for(var n=-1;n<=1;n++)guard.Box(ColorFrom("#495F75"),new Vector3(side*8.6f,.38f,n*4.8f),new Vector3(.18f,.76f,.18f));
-            }
-            var railMesh=guard.Bake("Guardrail");
-            for(var i=0;i<Slots;i++)
-            {
-                var marker=ArcadeMesh.Attach(real,"Guardrail "+i,railMesh,rail).transform;
-                rails[i]=marker;
-            }
             var library=RLVisuals.Library;
             if(library!=null)
             {
@@ -156,7 +142,6 @@ namespace TurboVerse
             preview.Visible(false);
         }
 
-        private readonly Transform[] rails=new Transform[Slots];
         private readonly Transform[] realProps=new Transform[8], sciProps=new Transform[8];
         private static readonly float[] Anchors={220,620,1050,1480,1900,2250,2600,2820};
 
@@ -233,7 +218,6 @@ namespace TurboVerse
             previewBorder.SetFloat("_TVGateSide",active?2:0);
             ground.SetFloat("_TVGateSide",active?(origin==WorldKind.Terra?1:2):0);
             groveMat.SetFloat("_TVGateSide",active?(origin==WorldKind.Terra?1:2):0);
-            rail.SetFloat("_TVGateSide",active?(origin==WorldKind.Terra?1:2):0);
             sciMaterial.SetFloat("_TVGateSide",active?(origin==WorldKind.Neon?1:2):0);
             if(active)
             {
@@ -318,7 +302,8 @@ namespace TurboVerse
             // Sample fixed course stations. The same texel and the same tree pass the car together.
             var first=Mathf.Floor(distance/Step)*Step-40;
             var realVisible=world==WorldKind.Real||gated;
-            var splits=TrackSchedule.Get(theme.Id).Splits;
+            var data=TrackSchedule.Get(theme.Id);
+            var splits=data.Splits;
             var divided=false;
             for(var i=0;i<roadColors.Length;i++)roadColors[i]=Color.white;
             for (var i=0;i<Rows;i++)
@@ -355,9 +340,11 @@ namespace TurboVerse
                 var half=profile.Width(at)*.5f;
                 var leftEdge=center-right*half;
                 var rightEdge=center+right*half;
-                var border=profile.Divided?(world==WorldKind.Real?.95f:.28f):2.55f;
-                var leftBorder=border;
-                var rightBorder=border;
+                var leftRail=TrackSchedule.RailOffset(at,data,theme.Id,side,world,profile,-1);
+                var rightRail=TrackSchedule.RailOffset(at,data,theme.Id,side,world,profile,1);
+                var shoulderWidth=TrackSchedule.ShoulderWidth(profile,world);
+                var leftBorder=leftRail<0?shoulderWidth:leftRail;
+                var rightBorder=rightRail<0?shoulderWidth:rightRail;
                 roadPoints[2*i]=leftEdge; roadPoints[2*i+1]=rightEdge;
                 secondPoints[2*i]=secondPoints[2*i+1]=center;
                 if(profile.Divided)
@@ -370,24 +357,14 @@ namespace TurboVerse
                     var onLeft=other.Offset<0 || other.Offset==0 && side>0;
                     secondPoints[2*i]=opposite-right*(half-(onLeft?0:clip));
                     secondPoints[2*i+1]=opposite+right*(half-(onLeft?clip:0));
-                    if(profile.Blend<1)
-                    {
-                        if(onLeft)leftBorder=Mathf.Clamp(gap,0,border);
-                        else rightBorder=Mathf.Clamp(gap,0,border);
-                    }
                     divided=true;
                 }
                 uvs[2*i]=new Vector2(0,at/Spacing); uvs[2*i+1]=new Vector2(1,at/Spacing);
                 edgePoints[4*i]=leftEdge-right*leftBorder; edgePoints[4*i+1]=leftEdge;
                 edgePoints[4*i+2]=rightEdge; edgePoints[4*i+3]=rightEdge+right*rightBorder;
-                barrierOffsets[2*i]=leftBorder;barrierOffsets[2*i+1]=rightBorder;
-                if(fork&&at>=entry.Start-Step&&at<entry.Start+75)
-                {
-                    var exitIndex=2*i+(entry.Side>0?1:0);
-                    // Leave the side open up to the divider, then bring back the main rail.
-                    barrierOffsets[exitIndex]=at<entry.Path[entry.Nose].At?-1:
-                        Mathf.Lerp(.28f,border,Mathf.InverseLerp(entry.Start+60,entry.Start+75,at));
-                }
+                var tunnelWall=TrackSchedule.TunnelAt(at,theme.Id,world,data);
+                barrierOffsets[2*i]=tunnelWall?-1:leftRail;
+                barrierOffsets[2*i+1]=tunnelWall?-1:rightRail;
             }
             surface.vertices=roadPoints; surface.uv=uvs;surface.colors=roadColors;surface.RecalculateNormals();surface.RecalculateBounds();
             secondRenderer.enabled=divided;
@@ -430,9 +407,7 @@ namespace TurboVerse
                 landscape[slot+Slots].gameObject.SetActive((!opening||entry.Side<0)&&(!profile.Divided||branch>0));
                 landscape[slot].SetPositionAndRotation(groundOrigin-clearance,rotation);
                 landscape[slot+Slots].SetPositionAndRotation(groundOrigin+clearance,rotation);
-                rails[slot].SetPositionAndRotation(origin,rotation);
-                rails[slot].gameObject.SetActive(!opening&&(theme.Id%4==0 || profile.Active));
-                PlaceTunnel(slot,at,splits,fork&&!entry.Space);
+                PlaceTunnel(slot,at,splits,entry!=null&&!entry.Space);
             }
             for(var i=0;i<realProps.Length;i++)
             {
@@ -699,7 +674,8 @@ namespace TurboVerse
             Strip(-9,8.225f,9,8.225f);
             for (var side=-1;side<=1;side+=2)
             {
-                Strip(side*9,-.5f,side*9,8.225f);
+                var wall=side*16*TrackSchedule.TunnelHalfWidthRatio;
+                Strip(wall,-.5f,wall,8.225f);
                 mesh.Box(ColorFrom("#8296A2"),new Vector3(side*8.52f,4,0),new Vector3(.4f,8,.6f));
                 mesh.Box(Cyan,new Vector3(side*8.25f,6,0),new Vector3(.24f,.25f,4));
             }

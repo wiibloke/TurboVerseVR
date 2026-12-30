@@ -130,7 +130,7 @@ namespace TurboVerse
             hud.Immersive=immersive;hud.Comfort=menuState.Comfort;hud.Kph=menuState.Kph;
             audio.Environment(race.Phase==RacePhase.TunnelBreaker||race.Phase==RacePhase.TunnelBreakerTravel&&!(race.Entry!=null&&race.Entry.Maze),race.SpaceGame.Active);
             hud.UpdateHud(race,running&&!settingsFromPause,race.Paused&&!settingsFromPause,preview,selected,message);
-            hud.ShowMenu(running&&!settingsFromPause,!running&&screen==Screen.Home,!running&&screen==Screen.Levels,!running&&screen==Screen.Preview,settingsFromPause||!running&&screen==Screen.Settings,!running&&screen==Screen.Leaderboard,!running&&screen==Screen.Result,selected,(selected-1)/ArcadeMenuState.LevelColumns,(selected-1)%ArcadeMenuState.LevelColumns,allLevels,Unlocked(),immersive,debug,leftHand,tier,QuestPerformance.RefreshStatus,QuestPerformance.FoveationStatus);
+            hud.ShowMenu(running&&!settingsFromPause,!running&&screen==Screen.Home,!running&&screen==Screen.Levels,!running&&screen==Screen.Preview,settingsFromPause||!running&&screen==Screen.Settings,!running&&screen==Screen.Leaderboard,!running&&screen==Screen.Result,selected,Progression.Slot(selected)/ArcadeMenuState.LevelColumns,Progression.Slot(selected)%ArcadeMenuState.LevelColumns,allLevels,Unlocked(),immersive,debug,leftHand,tier,QuestPerformance.RefreshStatus,QuestPerformance.FoveationStatus);
             if(!running&&screen==Screen.Home)hud.Home(menuState,selected,Unlocked(),allLevels,audio.IntroMuted);
             else if(!running&&screen==Screen.Levels)hud.Levels(selected,Unlocked(),allLevels);
             else if(settingsFromPause||!running&&screen==Screen.Settings)hud.Options(menuState,tier,race);
@@ -173,7 +173,7 @@ namespace TurboVerse
         {
             if(screen==Screen.Result&&result.Prompt){EnterInitials();return;}
             if(screen==Screen.Result&&(level!=0||vertical!=0))
-                result.Selection=result.Move(level!=0?level:vertical,race.State==RaceState.Complete&&race.Level<20?3:2);
+                result.Selection=result.Move(level!=0?level:vertical,race.State==RaceState.Complete&&!Progression.IsLast(race.Level)?3:2);
             if(screen==Screen.Preview)menuState.Preview=ArcadeMenuState.MovePreview(menuState.Preview,level,vertical,CanPlaySelected());
             if(screen==Screen.Levels&&(level!=0||vertical!=0))selected=ArcadeMenuState.MoveLevel(selected,level,vertical);
             if(level!=0){if(screen==Screen.Home)menuState.Home=menuState.Move(menuState.Home,level,ArcadeMenuState.HomeCount);if(screen==Screen.Settings)ChangeSetting(level);}
@@ -201,7 +201,7 @@ namespace TurboVerse
         }
         private void LevelAction(int value)
         {
-            selected=Mathf.Clamp(value,1,20);menuState.Level=selected;menuState.ResetIdle();
+            selected=Progression.At(Progression.Slot(value));menuState.Level=selected;menuState.ResetIdle();
             menuState.Preview=CanPlaySelected()?0:1;screen=Screen.Preview;BeginLoading(selected);
         }
         private void BeginLoading(int level,System.Action after=null)
@@ -238,7 +238,7 @@ namespace TurboVerse
         private void PrimaryResult()
         {
             if(race.State==RaceState.Over)race.Retry();
-            else if(race.Level==20)race.RestartCampaign();
+            else if(Progression.IsLast(race.Level))race.RestartCampaign();
             else race.Next();
             StartResultRace();
         }
@@ -300,8 +300,9 @@ namespace TurboVerse
         }
         private void ExitDemo(){running=false;preview=false;race.Exit();world.Car.gameObject.SetActive(false);audio.PlayIntro();screen=demoReturn==RaceMode.LevelPreviewDemo?Screen.Preview:Screen.Home;if(demoReturn==RaceMode.AttractDemo){selected=previousHome;world.SetLevel(selected);}if(previousCamera>=0){cameraMode=previousCamera;world.SetCamera(cameraMode,immersive);previousCamera=-1;}menuState.ResetIdle();}
         private void ExitRace(){running=false;settingsFromPause=false;race.Exit();selected=1;world.SetLevel(1);world.Car.gameObject.SetActive(false);screen=Screen.Home;audio.PlayIntro();menuState.ResetIdle();}
-        private int Unlocked()=>Mathf.Clamp(PlayerPrefs.GetInt("turbo.unlocked",1),1,20);
-        private void SaveProgress(){var unlocked=Unlocked();if(!race.IsDemo&&race.Level==unlocked&&unlocked<20){PlayerPrefs.SetInt("turbo.unlocked",unlocked+1);PlayerPrefs.Save();}}
+        // Progress is stored as a 1-based campaign stage; older saves only knew the highest circuit level.
+        private int Unlocked()=>Mathf.Clamp(PlayerPrefs.HasKey("turbo.stage")?PlayerPrefs.GetInt("turbo.stage",1):Progression.StageFromLegacy(PlayerPrefs.GetInt("turbo.unlocked",1)),1,Progression.Count);
+        private void SaveProgress(){var unlocked=Unlocked();if(!race.IsDemo&&Progression.Slot(race.Level)+1==unlocked&&unlocked<Progression.Count){PlayerPrefs.SetInt("turbo.stage",unlocked+1);PlayerPrefs.Save();}}
         private void LoadSettings()
         {
             leftHand=PlayerPrefs.GetInt("turbo.left",0)==1;immersive=PlayerPrefs.GetInt("turbo.immersive",0)==1;
@@ -414,7 +415,7 @@ namespace TurboVerse
         private void BeginResult()
         {
             submitted=false;initialCursor=0;result.Reset();result.Tick(0,race,board);
-            if(race.State==RaceState.Complete){var final=race.Level==20;audio.Complete(final);hud.Celebrate(final,menuState.Quality);}
+            if(race.State==RaceState.Complete){var final=Progression.IsLast(race.Level);audio.Complete(final);hud.Celebrate(final,menuState.Quality);}
         }
         private void EnterInitials()
         {

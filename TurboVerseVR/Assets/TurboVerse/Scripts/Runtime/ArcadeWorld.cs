@@ -25,6 +25,8 @@ namespace TurboVerse
         private Roadside roadside;
         private WorldGate gate;
         private MiniGameViews minis;
+        private DragStripView dragStrip;
+        public DragStripView DragStrip=>dragStrip;
         private ArcadeCars.Model player;
         private ArcadeCars cars;
         private readonly CarHandling handling=new CarHandling();
@@ -213,6 +215,12 @@ namespace TurboVerse
                 model.Show(variant%3+1,parent.name.StartsWith("Space"),false,true);
                 model.Detail(2);
             },icons["Fire"][(int)WorldKind.SciFi]);
+            dragStrip=new DragStripView(transform,(k,c,g)=>Mat(k,c,g),(parent,variant)=>
+            {
+                var model=new ArcadeCars.Model(cars,parent,variant%3+1);
+                model.Show(variant%3+1,false,false,true);
+                model.Detail(2);
+            },icons["Turbo"][(int)WorldKind.Real]);
             SetLevel(1);
             SetWorld(WorldKind.Real);
             Advance(0,0,0,false);
@@ -417,15 +425,17 @@ namespace TurboVerse
             Travel=race.Distance;
             var sci=world==WorldKind.SciFi;
             Car.position=new Vector3(race.Lateral,0,8);
-            var heading=road.Heading(race.Distance,race.Branch,true);
+            // The drag strip is dead straight, so the car is not yawed by the hidden circuit's bends.
+            var heading=race.Drag?0:road.Heading(race.Distance,race.Branch,true);
             var spin=race.ReturnSpin/TunnelBreaker.ReturnSpinDuration*720+(race.Spin>0?(1-race.Spin/1.1f)*360:0);
             handling.Update(race,heading,sci||minis.SpaceVisible,race.Lateral*.78f);
-            Car.rotation=Quaternion.Euler(race.InMiniGame?0:road.Pitch(race.Distance,race.Branch),handling.Yaw*Mathf.Rad2Deg+spin,0);
+            Car.rotation=Quaternion.Euler(race.InMiniGame||race.Drag?0:road.Pitch(race.Distance,race.Branch),handling.Yaw*Mathf.Rad2Deg+spin,0);
             var maze=race.Entry!=null&&race.Entry.Maze;
             var mazeScale=race.Phase==RacePhase.Maze?MazeRun.CarScale:maze&&race.Phase==RacePhase.TunnelBreakerTravel?Mathf.Lerp(1,MazeRun.CarScale,TunnelBreaker.Transition(!race.BreakerReturning,race.BreakerTravelProgress).x):1;
             Car.localScale=Vector3.one*mazeScale;
             var tunnelOnly=race.OnEntryLane&&!race.Entry.Space&&race.EntryDistance>=race.Entry.BendAt;
-            var hidden=minis.Render(race,Car)||tunnelOnly;
+            var drag=dragStrip.Render(race);
+            var hidden=drag||minis.Render(race,Car)||tunnelOnly;
             var inside=cockpit&&(!race.InMiniGame||race.OnEntryLane);
             player.Root.gameObject.SetActive(!inside&&race.State!=RaceState.Over);
             var hover=sci || minis.SpaceVisible;
@@ -457,7 +467,7 @@ namespace TurboVerse
             road.Visible(!hidden);
             roadside.Visible(!hidden);
             traffic.gameObject.SetActive(!hidden&&!race.OnEntryLane);
-            sky.gameObject.SetActive(!hidden);
+            sky.gameObject.SetActive(!hidden||drag);
             if (hidden)
             {
                 road.RenderEntryOnly(tunnelOnly?race:null);
@@ -466,7 +476,7 @@ namespace TurboVerse
                 sun.gameObject.SetActive(false);
                 moon.gameObject.SetActive(false);
                 nightStars.gameObject.SetActive(false);
-                View.backgroundColor=minis.SpaceVisible ? ColorFrom("#030818") : minis.MazeVisible ? MazeIslandView.Sea : ColorFrom("#0B1722");
+                View.backgroundColor=drag ? theme.Horizon : minis.SpaceVisible ? ColorFrom("#030818") : minis.MazeVisible ? MazeIslandView.Sea : ColorFrom("#0B1722");
                 RenderSettings.fogColor=View.backgroundColor;
             }
             else
@@ -482,11 +492,13 @@ namespace TurboVerse
             RenderRoadHazards(race);
             weather.Render(theme,world,race.Distance,race.VisualTime);
             if (cockpit && !race.InMiniGame) Rig.position=Car.position+Vector3.up*1.3f;
+            else if(drag)Rig.position=new Vector3(handling.CameraX,ChaseHeight,-1);
             else if(!spaceCamera)Rig.position=RoadChasePosition();
         }
 
+        private float ChaseHeight=>roadRig.y>=10?roadRig.y:roadRig.y>3?3.25f:2.15f;
         private Vector3 RoadChasePosition()=>
-            road.ChasePosition(handling.CameraX,roadRig.y>=10?roadRig.y:roadRig.y>3?3.25f:2.15f,-1);
+            road.ChasePosition(handling.CameraX,ChaseHeight,-1);
 
         private void UpdateGate(RaceSimulation race)
         {

@@ -130,6 +130,47 @@ public sealed class ArcadeArtTests
         finally{Object.DestroyImmediate(go);}
     }
 
+    [Test]
+    public void CrashRailsFollowTheRenderedRoadAndOnlyHitAtContact()
+    {
+        var go=new GameObject("Crash rails");
+        try
+        {
+            var arcade=go.AddComponent<ArcadeWorld>();arcade.Build();
+            const int level=12;
+            var track=TrackCache.Get(level);
+            var at=80f;
+            for(var station=90f;station<435;station+=10)
+                if(Mathf.Abs(track.Sweep(station))>Mathf.Abs(track.Sweep(at)))at=station;
+            var race=new RaceSimulation();race.Start(level);
+            race.SteeringAssist=Assist.High;
+            var distance=typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Distance));
+            distance.SetValue(race,at);
+            arcade.RenderRace(race);
+            var front=arcade.Car.Find("Supercar/Running gear/Wheels/Wheel FR/Knuckle");
+            Assert.AreEqual(0,Mathf.DeltaAngle(0,front.localEulerAngles.y),.01f);
+            var real=go.transform.Find("Real world");
+            foreach(Transform child in real)Assert.IsFalse(child.name.StartsWith("Guardrail "));
+            var road=go.transform.Find("Road/Authored road").GetComponent<MeshFilter>().sharedMesh.vertices;
+            var rails=go.transform.Find("Road/Open Road scenery/Continuous barriers").GetComponent<MeshFilter>().sharedMesh.vertices;
+            for(var i=20;i<48;i++)
+            {
+                var outward=(road[i]-road[i^1]).normalized;
+                Assert.Less(Vector3.Distance(road[i]+outward*2.35f-Vector3.up*.15f,rails[i*4]),.002f);
+            }
+            var wall=race.RoadWidthAt*.5f+2.35f;
+            var lateral=typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Lateral));
+            lateral.SetValue(race,wall-.85f-.2f);
+            race.Step(RaceSimulation.FixedStep,new RaceInput());
+            Assert.AreEqual(0,race.Damage);
+            lateral.SetValue(race,wall-.85f+.2f);
+            race.Step(RaceSimulation.FixedStep,new RaceInput());
+            Assert.AreEqual(8,race.Damage);
+            Assert.Less(race.SteeringVelocity,0);
+        }
+        finally{Object.DestroyImmediate(go);}
+    }
+
     // Holds the car just inside the road edge on one side, as a player does when choosing a world gate.
     private static RaceInput HoldEdge(RaceSimulation race,float side,float junctionAt,bool brake=false)
     {

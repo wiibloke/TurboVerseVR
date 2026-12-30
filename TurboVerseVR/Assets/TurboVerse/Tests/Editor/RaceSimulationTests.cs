@@ -15,6 +15,37 @@ public sealed class RaceSimulationTests
         Assert.Less(race.Speed,25);
     }
 
+    [TestCase(Assist.Off)]
+    [TestCase(Assist.High)]
+    public void NeutralSteeringDoesNotPushAwayFromAnUnreachedRail(Assist assist)
+    {
+        var race=new RaceSimulation();race.Start(1);race.SteeringAssist=assist;
+        var lateral=race.RoadWidthAt*.5f-.5f;
+        typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Lateral)).SetValue(race,lateral);
+        race.Step(RaceSimulation.FixedStep,new RaceInput());
+        Assert.AreEqual(0,race.SteeringVelocity,.0001f);
+        Assert.AreEqual(0,race.Damage);
+    }
+
+    [TestCase(1)]
+    [TestCase(17)]
+    public void ACarWithNoSteeringHitsARailEvenInFirstGear(int level)
+    {
+        var race=new RaceSimulation();race.Start(level);race.SteeringAssist=Assist.Off;
+        foreach(var obstacle in race.Schedule.Obstacles)race.HitObstacles.Add(obstacle.Id);
+        var hit=false;
+        for(var i=0;i<30000&&!race.Finished&&!hit;i++)
+        {
+            for(var j=0;j<race.Enemies.Length;j++)race.Enemies[j].Active=false;
+            for(var j=0;j<race.EnemyShots.Length;j++)race.EnemyShots[j].Active=false;
+            for(var j=0;j<race.Pickups.Length;j++)race.Pickups[j].Active=false;
+            race.Step(RaceSimulation.FixedStep,new RaceInput());
+            hit=race.Damage>0&&UnityEngine.Mathf.Abs(race.SteeringVelocity)>1.5f;
+        }
+        Assert.IsTrue(hit,"No steering should lead to a rail impact, not follow the track indefinitely.");
+        Assert.AreEqual(1,race.SpeedMultiplier);
+    }
+
     [TestCase(900f)]
     [TestCase(1300f)]
     public void RoadShotsKeepTheirClearanceWithoutSteeringIntoBends(float at)

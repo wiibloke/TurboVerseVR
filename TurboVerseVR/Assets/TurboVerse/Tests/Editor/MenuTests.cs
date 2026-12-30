@@ -99,15 +99,19 @@ public sealed class MenuTests
     [Test]
     public void CourseNavigationMatchesTheGridAndSkipsLockedPlay()
     {
-        Assert.AreEqual(8,ArcadeMenuState.MoveLevel(8,1,0));
-        Assert.AreEqual(16,ArcadeMenuState.MoveLevel(8,0,1));
-        Assert.AreEqual(20,ArcadeMenuState.MoveLevel(16,0,1));
-        Assert.AreEqual(12,ArcadeMenuState.MoveLevel(20,0,-1));
+        Assert.AreEqual(7,ArcadeMenuState.MoveLevel(7,1,0));
+        Assert.AreEqual(21,ArcadeMenuState.MoveLevel(5,1,0));
+        Assert.AreEqual(14,ArcadeMenuState.MoveLevel(7,0,1));
+        Assert.AreEqual(20,ArcadeMenuState.MoveLevel(14,0,1));
+        Assert.AreEqual(13,ArcadeMenuState.MoveLevel(20,0,-1));
         Assert.AreEqual(2,ArcadeMenuState.MovePreview(0,0,-1,true));
         Assert.AreEqual(1,ArcadeMenuState.MovePreview(2,0,1,false));
         Assert.AreEqual(1,ArcadeMenuState.MovePreview(1,-1,0,false));
         Assert.IsFalse(new ArcadeMenuState().CanPlay(5,1,false));
         Assert.IsTrue(new ArcadeMenuState().CanPlay(5,1,true));
+        Assert.IsFalse(new ArcadeMenuState().CanPlay(21,5,false));
+        Assert.IsTrue(new ArcadeMenuState().CanPlay(21,6,false));
+        Assert.IsFalse(new ArcadeMenuState().CanPlay(6,6,false));
     }
     [Test]
     public void CourseUnlockConsumesBothButtonsIncludingNearSimultaneousPresses()
@@ -143,8 +147,8 @@ public sealed class MenuTests
             Assert.IsTrue(front.Find("Levels").gameObject.activeSelf);
             Assert.IsFalse(front.Find("Home").gameObject.activeSelf);
             Assert.IsEmpty(front.Find("Levels/Level 1/Course status 1").GetComponent<Text>().text);
-            Assert.AreEqual("PLAY LOCKED",front.Find("Levels/Level 20/Course status 20").GetComponent<Text>().text);
-            for(var i=1;i<=20;i++)
+            Assert.AreEqual("PLAY LOCKED",front.Find("Levels/Level 22/Course status 22").GetComponent<Text>().text);
+            for(var i=1;i<=Progression.Count;i++)
             {
                 var card=front.Find("Levels/Level "+i);
                 var map=card.Find("Course preview "+i).GetComponent<Graphic>();
@@ -152,9 +156,11 @@ public sealed class MenuTests
                 Assert.Greater(map.rectTransform.anchoredPosition.y,0);
                 Assert.IsTrue(card.GetComponent<Button>().interactable);
             }
-            front.Find("Levels/Level 20").GetComponent<Button>().onClick.Invoke();Assert.AreEqual(20,chosen);
+            front.Find("Levels/Level 22").GetComponent<Button>().onClick.Invoke();Assert.AreEqual(20,chosen);
+            front.Find("Levels/Level 6").GetComponent<Button>().onClick.Invoke();Assert.AreEqual(Progression.DragOne,chosen);
+            Assert.AreEqual("DRAG x6 • AIRFIELD",front.Find("Levels/Level 6/Course number 6").GetComponent<Text>().text);
             hud.Levels(20,1,true);
-            Assert.IsEmpty(front.Find("Levels/Level 20/Course status 20").GetComponent<Text>().text);
+            Assert.IsEmpty(front.Find("Levels/Level 22/Course status 22").GetComponent<Text>().text);
             Assert.AreEqual("ALL COURSES UNLOCKED",front.Find("Levels/Selector unlock").GetComponent<Text>().text);
             hud.Options(state,QuestTier.Quest3,race);
             var back=false;hud.BindOptionsBack(()=>back=true);

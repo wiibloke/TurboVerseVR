@@ -187,7 +187,7 @@ namespace TurboVerse
             for(var i=0;i<points.Length;i++)
             {
                 var outwards=(points[i]-points[i^1]).normalized;
-                var offset=offsets==null?2.35f:Mathf.Min(2.35f,offsets[i]);
+                var offset=offsets==null?2.35f:offsets[i];
                 var at=i*4;
                 if(offset<0)
                 {

@@ -18,9 +18,9 @@ namespace TurboVerse
         private readonly Button primary,homeResult,nextButton,settingsResult,trophyResult,allow,deny,closePrompt,save;
         private readonly Image[] resultActions=new Image[3];
         private readonly RectTransform flag;
-        private readonly Image[] flagCells=new Image[60],homeButtons=new Image[3],cards=new Image[20],rows=new Image[ArcadeMenuState.ControlCount];
-        private readonly Text[] rowLabels=new Text[ArcadeMenuState.ControlCount],rowValues=new Text[ArcadeMenuState.ControlCount],cardNames=new Text[20],cardStatus=new Text[20];
-        private readonly Button[] buttons=new Button[20];
+        private readonly Image[] flagCells=new Image[60],homeButtons=new Image[3],cards=new Image[Progression.Order.Length],rows=new Image[ArcadeMenuState.ControlCount];
+        private readonly Text[] rowLabels=new Text[ArcadeMenuState.ControlCount],rowValues=new Text[ArcadeMenuState.ControlCount],cardNames=new Text[Progression.Order.Length],cardStatus=new Text[Progression.Order.Length];
+        private readonly Button[] buttons=new Button[Progression.Order.Length];
         private readonly Button[,] volumes=new Button[3,2];
         private readonly Font font;
         private readonly Sprite cell,plate,ring,logo,selection;
@@ -110,7 +110,7 @@ namespace TurboVerse
                 var card=Graphic("Level "+(i+1),levels,-542.5f+col*155,202-row*194,148,184,tile,White);
                 card.raycastTarget=true;
                 cards[i]=card;
-                var data=TrackData.Get(i+1);
+                var data=TrackData.Get(Progression.At(i));
                 Map("Course preview "+(i+1),card.rectTransform,0,28,134,113).Level=data.Id;
                 cardNames[i]=Text("Course number "+(i+1),card.rectTransform,0,-35,142,41,Heading(data),17,White);
                 Text("Course terrain "+(i+1),card.rectTransform,0,-67,144,22,data.Terrain+" • "+Weather(data),14,White);
@@ -220,9 +220,9 @@ namespace TurboVerse
                 var value=i;var button=homeButtons[i].gameObject.AddComponent<Button>();
                 button.onClick.AddListener(()=>homeAction(value));
             }
-            for(var i=0;i<20;i++)
+            for(var i=0;i<buttons.Length;i++)
             {
-                var value=i+1;buttons[i].onClick.AddListener(()=>levelAction(value));
+                var value=Progression.At(i);buttons[i].onClick.AddListener(()=>levelAction(value));
             }
             for(var i=0;i<rows.Length;i++)
             {
@@ -284,11 +284,11 @@ namespace TurboVerse
             levelsUnlock.color=all?Cyan:muted;
             for(var i=0;i<cards.Length;i++)
             {
-                var card=cards[i];var n=i+1;
+                var card=cards[i];var n=Progression.At(i);
                 Mark(card,n==selected);
                 card.color=ColorFrom(n==selected?"#2B577E":"#1D3859");
                 cardNames[i].color=n==selected?Gold:White;
-                cardStatus[i].text=n<=unlocked||all?string.Empty:"PLAY LOCKED";
+                cardStatus[i].text=i+1<=unlocked||all?string.Empty:"PLAY LOCKED";
             }
         }
         public void ShowOptions(ArcadeMenuState state,QuestTier tier,RaceSimulation race)
@@ -337,9 +337,9 @@ namespace TurboVerse
         {
             root.gameObject.SetActive(true);veil.gameObject.SetActive(true);veil.color=new Color(.025f,.045f,.085f,.62f);
             home.gameObject.SetActive(false);levels.gameObject.SetActive(false);options.gameObject.SetActive(false);preview.gameObject.SetActive(false);result.gameObject.SetActive(true);
-            var over=race.State==RaceState.Over;var final=race.Level==20&&race.State==RaceState.Complete;var split=!over&&!final;
+            var over=race.State==RaceState.Over;var final=Progression.IsLast(race.Level)&&race.State==RaceState.Complete;var split=!over&&!final;
             dock.sizeDelta=new Vector2(split?1100:620,285);left.anchoredPosition=new Vector2(split?-265:0,0);right.gameObject.SetActive(split);
-            resultTitle.text=over?"GAME OVER":final?"CAMPAIGN COMPLETE":"LEVEL COMPLETE";
+            resultTitle.text=over?(race.Drag&&race.Damage<100?"RIVAL WINS":"GAME OVER"):final?"CAMPAIGN COMPLETE":race.Drag?"DRAG RACE WON":"LEVEL COMPLETE";
             resultScore.text="LEVEL SCORE: "+RaceResult.Score(race.DisplayedLevelScore)+" • TOTAL: "+RaceResult.Score(race.DisplayedScore);
             resultScore.fontSize=22;
             resultLevel.text=ArcadeMenuState.Course(race.Level);
@@ -350,14 +350,14 @@ namespace TurboVerse
                 bonusTitle.text=time.Heading;bonusTitle.color=time.Penalty?ColorFrom("#FF6575"):Cyan;
                 bonusRemaining.text=(display.Remaining>0?"+":display.Remaining<0?"-":"")+Mathf.Abs(display.Remaining)+"s";
                 bonusPoints.text=RaceResult.Signed(display.Points);
-                bonusDetail.text="TARGET "+RaceResult.Clock(RaceResult.Target)+" • FINISH "+RaceResult.Clock(race.FinishTime)+(display.Complete&&time.Seconds!=0?" • "+Mathf.Abs(time.Seconds)+"s "+(time.Bonus?"FASTER":"SLOWER"):"");
+                bonusDetail.text=(race.Drag?"AVERAGE x"+race.DragAverage.ToString("0.0")+" • ":"")+"TARGET "+RaceResult.Clock(RaceResult.Target)+" • FINISH "+RaceResult.Clock(race.FinishTime)+(display.Complete&&time.Seconds!=0?" • "+Mathf.Abs(time.Seconds)+"s "+(time.Bonus?"FASTER":"SLOWER"):"");
             }
             primary.transform.Find("Primary result action label").GetComponent<Text>().text=over?"RETRY LEVEL":final?"RESTART CAMPAIGN":"NEXT LEVEL";
             for(var i=0;i<3;i++)Mark(resultActions[i],i==flow.Selection);
             if(split)
             {
-                var data=TrackData.Get(race.Level+1);
-                nextName.text=(race.Level+1)+" • "+data.Name;nextNotes.text=data.Weather+" / "+data.Terrain;
+                var data=TrackData.Get(Progression.Next(race.Level));
+                nextName.text=Heading(data);nextNotes.text=data.Weather+" / "+data.Terrain;
                 resultArt.Level=data.Id;
             }
             prompt.gameObject.SetActive(flow.Prompt);
@@ -410,7 +410,7 @@ namespace TurboVerse
             Graphic("Trophy foot",root,0,-19,23,4,null,White);
             for(var i=-1;i<=1;i+=2)Graphic("Trophy handle",root,i*15,8,13,4,null,White);
         }
-        private static string Heading(TrackDefinition data)=>data.Id+" • "+data.Name;
+        private static string Heading(TrackDefinition data)=>Progression.IsDrag(data.Id)?"DRAG x"+Progression.DragTarget(data.Id)+" • AIRFIELD":data.Id+" • "+data.Name;
         private void CoursePanel(RectTransform parent,string name,Sprite metal)
         {
             Graphic(name,parent,0,0,1280,704,metal,White);

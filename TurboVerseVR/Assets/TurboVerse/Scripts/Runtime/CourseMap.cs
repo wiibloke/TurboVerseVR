@@ -24,6 +24,7 @@ namespace TurboVerse
             var rect=GetPixelAdjustedRect();
             if(rect.width<=0||rect.height<=0)return;
             var data=TrackData.Get(level);
+            if(Progression.IsDrag(level)){Runway(mesh,rect,data);return;}
             var schedule=TrackSchedule.Get(level);
             var track=TrackCache.Get(level);
             var unit=Mathf.Min(rect.width,rect.height);
@@ -221,6 +222,25 @@ namespace TurboVerse
                     else if(night||data.Snowfall)Disc(mesh,p,unit*(.002f+Next()*.004f),tint,6);
                     else Line(mesh,p,p+new Vector2(unit*.047f,unit*.014f),unit*.003f,tint);
                 }
+        }
+        // Drag races are a straight six-lane runway with hangars alongside and a chequered finish.
+        private static void Runway(VertexHelper mesh,Rect rect,TrackDefinition data)
+        {
+            Box(mesh,rect.min,rect.max,data.Ground);
+            var half=rect.width*.16f;var x=rect.center.x;var bottom=rect.yMin+rect.height*.06f;var top=rect.yMax-rect.height*.1f;
+            Box(mesh,new Vector2(x-half,bottom),new Vector2(x+half,top),Asphalt);
+            for(var lane=1;lane<6;lane++)
+            {
+                var lx=x-half+lane*half/3;
+                for(var y=bottom+4;y<top-6;y+=12)Box(mesh,new Vector2(lx-.6f,y),new Vector2(lx+.6f,Mathf.Min(top,y+6)),Lane);
+            }
+            for(var i=0;i<8;i++)Box(mesh,new Vector2(x-half+i*half/4,top-5+(i%2)*2.5f),new Vector2(x-half+(i+1)*half/4,top-2.5f+(i%2)*2.5f),i%2==0?Ink:Lane);
+            for(var i=0;i<3;i++)
+            {
+                var y=bottom+rect.height*(.15f+i*.27f);
+                Box(mesh,new Vector2(x+half*1.6f,y),new Vector2(x+half*2.4f,y+rect.height*.13f),data.Hill);
+                Box(mesh,new Vector2(x-half*2.4f,y+rect.height*.08f),new Vector2(x-half*1.6f,y+rect.height*.2f),data.Hill);
+            }
         }
         private static void Mesa(VertexHelper mesh,Vector2 p,float s,TrackDefinition data)
         {

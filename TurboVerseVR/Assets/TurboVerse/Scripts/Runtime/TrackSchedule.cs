@@ -22,6 +22,7 @@ namespace TurboVerse
     public static class TrackSchedule
     {
         public const float Pace=16.25f, Distance=2925f, Transition=110f, LengthScale=1f;
+        internal const float TunnelHalfWidthRatio=9f/16f;
         public static readonly float[] SplitStarts={585f,1462.5f,2281.5f};
         public static readonly int[] Gears={1,2,3,4,6,8};
         public static readonly float[] BonusAt={840,1900};
@@ -56,6 +57,7 @@ namespace TurboVerse
         public static float Grip(string surface)=>surface=="snow"||surface=="ice"?.45f:surface=="sand"||surface=="dust"?.65f:surface=="gravel"?.72f:surface=="wet"?.62f:surface=="tarmac"||surface=="deck"?1:.85f;
         public static float Elevation(int level,float at)
         {
+            if(Flat(level))return 0;
             var p=Mathf.Clamp01(at/Distance);
             if(level==10)return Mathf.Sin(p*Mathf.PI*6)*18+Mathf.Sin(p*Mathf.PI*2)*24;
             if(level==11)return p*135+Mathf.Sin(p*Mathf.PI*8)*28;
@@ -71,13 +73,20 @@ namespace TurboVerse
             var amplitude=level<=3?4f:level<=6?8f:12f;
             return Mathf.Sin(p*Mathf.PI*6)*amplitude+Mathf.Sin(p*Mathf.PI*12)*amplitude*.22f;
         }
+        /// <summary>Desert, outback, coastal and airfield courses run on level ground.</summary>
+        public static bool Flat(int level)
+        {
+            if(Progression.IsDrag(level))return true;
+            var terrain=TrackData.Get(level).Terrain;
+            return terrain=="outback"||terrain=="sand"||terrain=="coast";
+        }
         public static float Grade(int level,float at,int side=1,WorldKind world=WorldKind.Real)=>
             (Profile(at+2,level,side,world).Height-Profile(at-2,level,side,world).Height)/4f;
-        public static bool Breaker(int level) => level>=2&&(level-2)%4==0;
-        public static bool Maze(int level) => level>=3&&(level-3)%4==0;
+        public static bool Breaker(int level) => level>=2&&level<=TrackData.CircuitCount&&(level-2)%4==0;
+        public static bool Maze(int level) => level>=3&&level<=TrackData.CircuitCount&&(level-3)%4==0;
         public static bool Bonus(int level) => Breaker(level)||Maze(level)||Space(level);
         public static string BonusName(int level) => Breaker(level)?"TUNNEL BREAKER":Maze(level)?"ISLAND MAZE":Space(level)?"SPACE BATTLE":"";
-        public static bool Space(int level) => level>=4&&(level-4)%4==0;
+        public static bool Space(int level) => level>=4&&level<=TrackData.CircuitCount&&(level-4)%4==0;
         /// <summary>Exit side for a bonus level: the mini-game exits alternate left (-1) and right (+1) in level order.</summary>
         public static int ExitSide(int level)
         {
@@ -94,6 +103,7 @@ namespace TurboVerse
         {
             if((Breaker(level)||Maze(level))&&zone==1)return WorldKind.Real;
             if(level==4&&zone==2)return WorldKind.SciFi;
+            if(Progression.IsDrag(level))return null;
             var count=level>=15?3:level>=8?2:0;
             if(zone<1||zone>count)return null;
             return zone==2||(zone==3&&level%2==1)?WorldKind.SciFi:WorldKind.Real;
@@ -109,7 +119,8 @@ namespace TurboVerse
                 var blend=Mathf.Clamp01(Mathf.Min((at-(z.At-Transition))/Transition,(z.At+z.Length+Transition-at)/Transition));
                 var smooth=blend*blend*(3-2*blend);var p=Mathf.Clamp01((at-z.At)/z.Length);var special=Feature(level,z.Id).HasValue;
                 var offset=special?0:side*(z.Lanes*2+2)*(z.Wrap?Mathf.Cos(p*Mathf.PI):1)*smooth;
-                var height=Elevation(level,at)+2*smooth+(z.Wrap&&!special?side*Mathf.Sin(p*Mathf.PI)*Mathf.Min(8,level-4)*.8f*smooth:0);
+                var flat=Flat(level);
+                var height=Elevation(level,at)+(flat?0:2*smooth)+(z.Wrap&&!special&&!flat?side*Mathf.Sin(p*Mathf.PI)*Mathf.Min(8,level-4)*.8f*smooth:0);
                 if(Feature(level,z.Id)==WorldKind.SciFi&&world==WorldKind.SciFi)height+=(12+Mathf.Min(8,level-8)*.8f)*smooth;
                 return new SplitProfile{Active=true,Divided=!special,Blend=smooth,Offset=offset,Height=height,Lanes=z.Lanes};
             }
@@ -124,6 +135,39 @@ namespace TurboVerse
         {
             var delta=(Profile(at+1,level,side).Offset-Profile(at-1,level,side).Offset)*.5f;
             return Mathf.Atan(delta);
+        }
+
+        internal static float ShoulderWidth(SplitProfile profile,WorldKind world)=>
+            profile.Divided?Mathf.Lerp(2.35f,world==WorldKind.Real?.95f:.28f,profile.Blend):2.35f;
+
+        internal static float RailOffset(float at,TrackScheduleData data,int level,int branch,WorldKind world,SplitProfile profile,int edge)
+        {
+            var shoulder=ShoulderWidth(profile,world);
+            if(profile.Divided)
+            {
+                var other=Profile(at,level,-branch,world);
+                var onLeft=other.Offset<0||other.Offset==0&&branch>0;
+                if(edge==(onLeft?-1:1))
+                {
+                    var sameDeck=1-Mathf.InverseLerp(.2f,1.5f,Mathf.Abs(other.Height-profile.Height));
+                    shoulder=Mathf.Lerp(shoulder,Mathf.Clamp(Mathf.Abs(other.Offset-profile.Offset)-profile.Width(at),0,shoulder),profile.Blend*sameDeck);
+                }
+            }
+            var entry=data.Entry;
+            if(entry!=null&&entry.World==world&&edge==entry.Side&&at>=entry.Start&&at<entry.Start+75)
+                return at<entry.Path[entry.Nose].At?-1:
+                    Mathf.Lerp(.28f,shoulder,Mathf.InverseLerp(entry.Start+60,entry.Start+75,at));
+            return shoulder;
+        }
+
+        internal static bool TunnelAt(float at,int level,WorldKind world,TrackScheduleData data)
+        {
+            if(world!=WorldKind.Real)return false;
+            var entry=data.Entry;
+            if(entry!=null&&!entry.Space&&at>=entry.Start-8&&at<entry.Start+68)return false;
+            foreach(var zone in data.Splits)
+                if(at>=zone.At&&at<zone.At+zone.Length&&Feature(level,zone.Id)==WorldKind.Real)return true;
+            return false;
         }
     }
 

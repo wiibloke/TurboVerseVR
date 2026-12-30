@@ -44,14 +44,14 @@ namespace TurboVerse
             var accel=snap||dt<=0?0:(Speed-previous)/dt;
 
             var steerInput=race.SteeringVelocity/RaceSimulation.SteerLimit(race.SpeedFraction);
-            var guidance=race.IsDemo?1:RaceSimulation.SteeringHelp(race.SteeringAssist);
-            var load=Mathf.Clamp(steerInput*.8f+Mathf.Clamp(heading*2,-.7f,.7f)*guidance,-1.3f,1.3f);
+            var demoHeading=race.IsDemo?heading:0;
+            var load=Mathf.Clamp(steerInput*.8f+Mathf.Clamp(demoHeading*2,-.7f,.7f),-1.3f,1.3f);
             // Mostly the measured sideways motion, plus some steering intent so pushing against the barrier still shows.
             var slip=Mathf.Clamp(Mathf.Atan2(Mathf.Lerp(drift,race.SteeringVelocity+race.Cornering,.3f),Mathf.Max(Speed,12)),-MaxSlip,MaxSlip);
-            var yawTarget=Mathf.Clamp(heading*2f*guidance+slip+steerInput*.35f,-.55f,.55f);
+            var yawTarget=Mathf.Clamp(demoHeading*2f+slip+steerInput*.35f,-.55f,.55f);
             var rollTarget=(sciFi?-SciFiBank:RealRoll)*load;
             var pitchTarget=Mathf.Clamp(-accel*.15f,-1.6f,2.2f);
-            var steerTarget=Mathf.Clamp(steerInput*20+heading*Mathf.Rad2Deg*1.2f*guidance,-28,28);
+            var steerTarget=Mathf.Clamp(steerInput*20+demoHeading*Mathf.Rad2Deg*1.2f,-28,28);
             Bob=(Mathf.Sin(race.Distance*1.9f)*.004f+Mathf.Sin(race.Distance*.53f+1)*.006f)*Mathf.Clamp01(Speed/40);
             if(snap)
             {

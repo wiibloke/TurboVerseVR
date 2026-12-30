@@ -51,7 +51,7 @@ namespace TurboVerse
         {
             Age+=Mathf.Max(0,dt);
             if(Offered||race.IsDemo||board.Consent==false||!board.Qualifies(race.Score))return;
-            if(race.State==RaceState.Over||race.State==RaceState.Complete&&race.Level==20&&Age>=4.5f)
+            if(race.State==RaceState.Over||race.State==RaceState.Complete&&Progression.IsLast(race.Level)&&Age>=4.5f)
             {Offered=true;Prompt=true;}
         }
         public int Move(int direction,int actions)=>Mathf.Clamp(Selection+direction,0,actions-1);

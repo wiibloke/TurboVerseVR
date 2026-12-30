@@ -311,7 +311,8 @@ namespace TurboVerse
             menu.gameObject.SetActive(!running||paused);
             score.text=race.Score.ToString("D6");
             var remaining=Mathf.CeilToInt(Mathf.Max(0,RaceSimulation.RaceDuration-race.Elapsed));
-            levelTime.text="LEVEL "+race.Level+"  "+(remaining/60)+":"+(remaining%60).ToString("D2")+"  P"+race.Position;
+            levelTime.text=race.Drag?"DRAG  AVG x"+race.DragAverage.ToString("0.0")+" / x"+race.DragTarget+"  "+(race.DragLeading?"LEAD":"BEHIND")+" "+Mathf.Abs(Mathf.RoundToInt(race.Distance-race.RivalDistance))+"m":
+                "LEVEL "+race.Level+"  "+(remaining/60)+":"+(remaining%60).ToString("D2")+"  P"+race.Position;
             var multiplier=race.EntryBoost?16:race.Phase==RacePhase.Maze?race.Maze.Drive:Mathf.Lerp(race.Drive,16,race.TurboPower);
             if(race.Phase==RacePhase.Maze||race.Phase==RacePhase.TunnelBreakerTravel&&race.Entry!=null&&race.Entry.Maze&&!race.BreakerReturning)remaining=Mathf.CeilToInt(race.Maze.Remaining);
             instruments.Kph=Kph;

@@ -46,6 +46,22 @@ namespace TurboVerse
         }
     }
 
+    /// <summary>Campaign order: the airfield drag races sit between levels 5/6 and 13/14.</summary>
+    public static class Progression
+    {
+        public const int DragOne=21,DragTwo=22;
+        public static readonly int[] Order={1,2,3,4,5,DragOne,6,7,8,9,10,11,12,13,DragTwo,14,15,16,17,18,19,20};
+        public static int Count=>Order.Length;
+        public static bool IsDrag(int level)=>level==DragOne||level==DragTwo;
+        public static int DragTarget(int level)=>level==DragTwo?8:6;
+        public static int Slot(int level){var i=Array.IndexOf(Order,level);return i<0?0:i;}
+        public static int At(int slot)=>Order[Mathf.Clamp(slot,0,Order.Length-1)];
+        public static int Next(int level)=>At(Slot(level)+1);
+        public static bool IsLast(int level)=>Slot(level)==Order.Length-1;
+        /// <summary>1-based campaign stage reached when only the old circuit level unlock is known.</summary>
+        public static int StageFromLegacy(int unlockedLevel)=>Slot(Mathf.Clamp(unlockedLevel,1,TrackData.CircuitCount))+1;
+    }
+
     public static class TrackData
     {
         public static readonly TrackDefinition[] Levels = {
@@ -68,8 +84,11 @@ namespace TurboVerse
             new TrackDefinition(17,"ASHEN CIRCUIT",2.55f,2.25f,"10,14 44,14 52,18 56,24 56,34 52,40 44,44 36,38 28,46 20,38 12,44 6,34 10,26 6,18","12 34 56 76"),
             new TrackDefinition(18,"CRIMSON GAUNTLET",2.65f,2.35f,"10,14 44,14 52,18 56,24 56,34 52,40 44,44 36,42 28,36 20,44 12,38 6,34 10,26 6,18","12 34 56 76"),
             new TrackDefinition(19,"STORM CHASER",2.75f,2.45f,"10,14 44,14 52,18 56,24 56,34 52,40 44,44 36,38 28,44 20,36 12,44 6,34 10,26 6,18","12 34 56 76"),
-            new TrackDefinition(20,"FINAL HORIZON",2.85f,2.55f,"10,14 44,14 52,18 56,24 56,34 52,40 44,44 36,46 28,36 20,44 12,36 6,34 10,24 6,18","12 34 56 76")
+            new TrackDefinition(20,"FINAL HORIZON",2.85f,2.55f,"10,14 44,14 52,18 56,24 56,34 52,40 44,44 36,46 28,36 20,44 12,36 6,34 10,24 6,18","12 34 56 76"),
+            new TrackDefinition(21,"AIRFIELD DRAG",.35f,1f,"12,18 46,18 54,30 46,42 14,42 6,30"),
+            new TrackDefinition(22,"AIRFIELD DRAG II",.35f,2f,"12,18 46,18 54,30 46,42 14,42 6,30")
         };
+        public const int CircuitCount=20;
         private static readonly string[] Themes = {
             "FROST FOREST|snow|snow|overcast|294b68|91b6ce|6a8390|8fa8ba|356b72|79cde7|dce8e8|bdefff|1|0",
             "MISTY PINES|mist|grass|mist|31575f|8eb8bb|3e6557|587d78|1e604f|62aebc|a9b6a0|c3f1e8|1|0",
@@ -85,6 +104,7 @@ namespace TurboVerse
         static TrackData()
         {
             for(var i=0;i<10;i++) Theme(Levels[i],Themes[i]);
+            Theme(Levels[20],Themes[3]);Theme(Levels[21],Themes[7]);
             for(var i=10;i<20;i++)
             {
                 var baseIndex=new[]{4,7,5,6,2,7,8,6,1,9}[i-10];
@@ -129,6 +149,8 @@ namespace TurboVerse
             Set(18,"COASTAL HORIZON","coast","clear","day","mixed","COAST / BEACH HOUSES / CLEAR","COASTAL ORBIT / FLOATING ISLANDS",.3f);
             Set(19,"COASTAL WIND","coast","wind","day","mixed","COAST / PALMS / WIND","COASTAL ORBIT / ION WIND",.65f);
             Set(20,"MIDNIGHT COAST","coast","clear","night","mixed","NIGHT COAST / STARS & SEA","MIDNIGHT ORBIT / FLOATING ISLANDS",.3f);
+            Set(21,"DAY AIRFIELD","airfield","clear","day","tarmac","AIRFIELD / DRAG RACE x6","ORBITAL RUNWAY / DRAG RACE x6");
+            Set(22,"NIGHT AIRFIELD","airfield","clear","night","tarmac","NIGHT AIRFIELD / DRAG RACE x8","NIGHT RUNWAY / DRAG RACE x8");
             Get(18).Coastal=Get(19).Coastal=Get(20).Coastal=true;
             for(var i=3;i<=6;i++){Get(i).River=false;Get(i).Beach=false;}
             Override(1,"sky=294b68 horizon=91b6ce ground=8fa8ba hill=356b72 tree=79cde7");
@@ -151,6 +173,9 @@ namespace TurboVerse
             Override(18,"sky=2c83a6 horizon=86dded ground=b89f6b hill=667f72 tree=23865b water=20a9d4 sand=f0d295");
             Override(19,"sky=3d78a3 horizon=a8dbe2 ground=ae9662 hill=61756d tree=218263 water=2589b9 sand=e9c78b");
             Override(20,"sky=071630 horizon=24456f ground=4c595b hill=2a455a tree=206c65 water=194f86 sand=8e8a75");
+            Override(21,"sky=3f94c8 horizon=cfeaf2 ground=6f8a5a hill=7d8c78 tree=4c7a52");
+            Override(22,"sky=061026 horizon=1f3a63 ground=27343a hill=33424c tree=24464a");
+            Get(21).River=Get(21).Beach=Get(22).River=Get(22).Beach=false;
         }
         public static string WeatherAt(int level,float distance)
         {
@@ -174,7 +199,7 @@ namespace TurboVerse
                 switch(p[0]) {case "weather":d.Weather=v;break;case "lighting":d.Lighting=v;break;case "sky":d.Sky=ArcadeArt.ColorFrom("#"+v);break;case "horizon":d.Horizon=ArcadeArt.ColorFrom("#"+v);break;case "ground":d.Ground=ArcadeArt.ColorFrom("#"+v);break;case "hill":d.Hill=ArcadeArt.ColorFrom("#"+v);break;case "tree":d.Tree=ArcadeArt.ColorFrom("#"+v);break;case "water":d.Water=ArcadeArt.ColorFrom("#"+v);break;case "sand":d.Sand=ArcadeArt.ColorFrom("#"+v);break;}
             }
         }
-        public static TrackDefinition Get(int id) => Levels[Mathf.Clamp(id,1,20)-1];
+        public static TrackDefinition Get(int id) => Levels[Mathf.Clamp(id,1,Levels.Length)-1];
         public static bool Open(int level)=>level>=10;
         // Target corner radius in metres. Early courses sweep; later ones tighten but stay drivable.
         public static float Radius(int level)=>level<=3?230:level<=8?170:level<=13?120:95-(level-14)*5;
@@ -187,7 +212,7 @@ namespace TurboVerse
         }
         public static TrackPoint[] Route(int level)
         {
-            var raw=Get(level).Points;if(level==1)return raw;
+            var raw=Get(level).Points;if(level==1||Progression.IsDrag(level))return raw;
             var p=(TrackPoint[])raw.Clone();var n=p.Length;
             float T(int i)=>Mathf.Abs(Turn(p[(i+n-1)%n],p[i],p[(i+1)%n]));
             void Relax(float limit,HashSet<int> keep)

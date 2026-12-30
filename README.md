@@ -397,6 +397,15 @@ Three.js build. The default scene bootstraps the game automatically.
 - NEON: purple sky, neon cyan/magenta city towers, floating structures,
   illuminated gates and energy pickups.
 - Shared HUD: central score, damage shield gauge, digital speed and fire gauge.
+- Campaign: 22 stages. Two airfield drag races sit between levels 5 and 6
+  (average ×6 to win) and between levels 13 and 14 (average ×8). Each is a
+  straight 2.4 km, six-lane runway against a rival car that averages exactly
+  the target, with turbo pickups, oncoming cars and crash barriers at the
+  runway edges. Older saves are migrated to the new stage order.
+- Hills: sand, outback and coast tracks (levels 4–6 and 18–20) and the drag
+  strips are flat; the other tracks keep their climbs and descents.
+- Space Battle: the player car and the raiders have headlights that point in
+  their direction of travel.
 - Desktop: Enter/Space starts; arrows steer/accelerate/brake; B switches world;
   P toggles autopilot preview; C cycles chase camera; Escape pauses.
 - Quest: left stick steers and selects levels; left trigger accelerates; right
