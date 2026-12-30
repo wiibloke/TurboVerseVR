@@ -132,6 +132,78 @@ public sealed class ArcadeArtTests
     }
 
     [Test]
+    public void WeatherStopsInsideRoadAndBonusTunnelsAndReturnsOutside()
+    {
+        var go=new GameObject("Tunnel weather");
+        try
+        {
+            var world=go.AddComponent<ArcadeWorld>();world.Build();
+            var race=new RaceSimulation();race.Start(15);
+            var distance=typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Distance));
+            var particles=go.transform.Find("Weather particles").gameObject;
+            distance.SetValue(race,100f);world.RenderRace(race);
+            Assert.IsTrue(particles.activeSelf);
+            var zone=race.Schedule.Splits[0];
+            distance.SetValue(race,zone.At+140f);world.RenderRace(race);
+            Assert.IsTrue((bool)typeof(TrackSchedule).GetMethod("TunnelAt",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic).Invoke(null,new object[]{race.Distance,15,race.World,race.Schedule}));
+            Assert.IsFalse(particles.activeSelf);
+            var flurries=0;
+            foreach(Transform child in go.transform.Find("Road/Open Road scenery"))
+                if(child.name=="Flurry"&&child.gameObject.activeSelf)flurries++;
+            Assert.AreEqual(0,flurries);
+            distance.SetValue(race,zone.At+zone.Length+150f);world.RenderRace(race);
+            Assert.IsTrue(particles.activeSelf);
+            race.Start(2);
+            world.RenderRace(race);
+            Assert.IsTrue(particles.activeSelf);
+            typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Phase)).SetValue(race,RacePhase.TunnelBreaker);
+            race.Breaker.Start(2);world.RenderRace(race);
+            Assert.IsFalse(particles.activeSelf);
+            typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Phase)).SetValue(race,RacePhase.TunnelBreakerTravel);
+            world.RenderRace(race);
+            Assert.IsFalse(particles.activeSelf);
+            typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Phase)).SetValue(race,RacePhase.Road);
+            world.RenderRace(race);
+            Assert.IsTrue(particles.activeSelf);
+        }
+        finally{Object.DestroyImmediate(go);}
+    }
+
+    [Test]
+    public void VrHomeStartsCentredAndFurtherAwayAndLeavesOtherMenusUnchanged()
+    {
+        var go=new GameObject("VR home alignment");
+        var simulated=ArcadeHud.SimulateXr;
+        try
+        {
+            ArcadeHud.SimulateXr=true;
+            var world=go.AddComponent<ArcadeWorld>();world.Build();
+            var hud=go.AddComponent<ArcadeHud>();hud.Build(world.View,world.Rig);
+            var race=new RaceSimulation();race.Start(2);
+            var state=new ArcadeMenuState();
+            var camera=world.View.transform;
+            camera.localPosition=new Vector3(.08f,.1f,.02f);
+            camera.localRotation=Quaternion.Euler(0,-13,0);
+            hud.Home(state,2,20,true,false);
+            var front=HudCanvas(go).transform.Find("Front menu");
+            var relative=camera.InverseTransformPoint(front.position);
+            Assert.AreEqual(0,relative.x,.001f);
+            Assert.AreEqual(0,relative.y,.001f);
+            Assert.AreEqual(4,relative.z,.001f);
+            Assert.AreEqual(2.1f,front.localScale.x,.001f);
+            camera.localRotation=Quaternion.Euler(0,17,0);
+            hud.UpdateHud(race,false,false,false,2,"");
+            relative=camera.InverseTransformPoint(front.position);
+            Assert.AreEqual(0,relative.x,.001f);
+            Assert.AreEqual(0,Quaternion.Angle(camera.rotation,front.rotation),.001f);
+            hud.Levels(2,20,true);
+            Assert.AreEqual(ArcadeHud.MenuScale,front.localScale.x,.001f);
+            Assert.AreEqual(ArcadeHud.MenuY,front.localPosition.y,.001f);
+        }
+        finally{ArcadeHud.SimulateXr=simulated;Object.DestroyImmediate(go);}
+    }
+
+    [Test]
     public void CrashRailsFollowTheRenderedRoadAndOnlyHitAtContact()
     {
         var go=new GameObject("Crash rails");
@@ -291,6 +363,50 @@ public sealed class ArcadeArtTests
             Assert.GreaterOrEqual(lit,race.SpeedGear,"Boost cells light one per gear");
         }
         finally{Object.DestroyImmediate(go);}
+    }
+    [Test]
+    public void VrHudFollowsTheHeadAndBringsTheLowerDialsIntoView()
+    {
+        var go=new GameObject("VR HUD alignment");
+        var simulated=ArcadeHud.SimulateXr;
+        try
+        {
+            var world=go.AddComponent<ArcadeWorld>();world.Build();
+            var hud=go.AddComponent<ArcadeHud>();hud.Build(world.View,world.Rig);
+            var race=new RaceSimulation();race.Start(2);
+            ArcadeHud.SimulateXr=true;
+            hud.UpdateHud(race,true,false,false,2,"");
+            var group=HudCanvas(go).transform.Find("Open Road HUD");
+            var bar=group.Find("Dashboard");
+            var position=bar.Find("Position wing").GetComponent<RectTransform>();
+            var speed=bar.Find("Speed pod").GetComponent<RectTransform>();
+            var hull=bar.Find("Hull corner").GetComponent<RectTransform>();
+            var fire=bar.Find("Boost wing").GetComponent<RectTransform>();
+            var boost=bar.Find("Boost corner").GetComponent<RectTransform>();
+            Assert.AreEqual(260,position.anchoredPosition.y);
+            Assert.AreEqual(position.anchoredPosition.y,speed.anchoredPosition.y);
+            Assert.AreEqual(-220,hull.anchoredPosition.y);
+            Assert.AreEqual(hull.anchoredPosition.y,fire.anchoredPosition.y);
+            Assert.AreEqual(hull.anchoredPosition.y,boost.anchoredPosition.y);
+            var camera=world.View.transform;
+            camera.localPosition=new Vector3(.05f,.1f,.02f);
+            camera.localRotation=Quaternion.Euler(10,20,0);
+            hud.UpdateHud(race,true,false,false,2,"");
+            var centre=camera.InverseTransformPoint(group.position);
+            Assert.AreEqual(0,centre.x,.001f);
+            Assert.AreEqual(.2f,centre.y,.001f);
+            Assert.AreEqual(1.7f,centre.z,.001f);
+            Assert.AreEqual(0,Quaternion.Angle(camera.rotation,group.rotation),.001f);
+            var hullCentre=camera.InverseTransformPoint(hull.position);
+            Assert.Greater(hullCentre.y,-.2f);
+            var topCentre=camera.InverseTransformPoint(speed.position);
+            Assert.Less(topCentre.y,.7f);
+            ArcadeHud.SimulateXr=false;
+            hud.UpdateHud(race,true,false,false,2,"");
+            Assert.AreEqual(320,position.anchoredPosition.y);
+            Assert.AreEqual(-320,hull.anchoredPosition.y);
+        }
+        finally{ArcadeHud.SimulateXr=simulated;Object.DestroyImmediate(go);}
     }
     [TestCase(2,-1)] [TestCase(6,1)] [TestCase(3,1)] [TestCase(7,-1)]
     [TestCase(4,-1)] [TestCase(8,1)]

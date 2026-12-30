@@ -9,6 +9,7 @@ namespace TurboVerse
     public sealed class OpenRoadInstruments
     {
         public const float MphPerMultiplier=22.5f,KphPerMph=1.609344f,BottomXr=-500,BottomDesktop=-450;
+        private const float XrRise=.2f;
         public bool Kph;
         private readonly RectTransform group,bar,car,left,right,hullCorner,boostCorner,scoreTab,pod;
         private readonly Text position,level,time,hullLabel,hullValue,speed,units,gear,score,boostLabel,fire,notice,status,statusDetail;
@@ -178,15 +179,38 @@ namespace TurboVerse
             var dashEntry=inside&&entry;
             var scale=dashEntry?.65f:xr?.95f:1.05f;
             var depth=dashEntry?2.4f:1.7f;
-            group.localPosition=new Vector3(0,xr?-.35f:-.65f,-(3.5f-depth))/.0018f;
-            group.localRotation=Quaternion.identity;
+            if(xr&&view)
+            {
+                group.SetPositionAndRotation(view.transform.TransformPoint(0,XrRise*depth/1.7f,depth),view.transform.rotation);
+            }
+            else
+            {
+                group.localPosition=new Vector3(0,xr?-.35f:-.65f,-(3.5f-depth))/.0018f;
+                group.localRotation=Quaternion.identity;
+            }
             group.localScale=Vector3.one*scale;
             var edge=view&&view.aspect>0?Mathf.Tan(view.fieldOfView*.5f*Mathf.Deg2Rad)*depth*view.aspect:1.8f;
             var x=xr?520:Mathf.Clamp((edge-.18f)/(.0018f*scale)-80,145,760);
-            left.anchoredPosition=new Vector2(-x,320);
-            pod.anchoredPosition=new Vector2(x,320);
-            hullCorner.anchoredPosition=new Vector2(-x,-320);
-            right.anchoredPosition=new Vector2(x,-320);
+            left.anchoredPosition=new Vector2(-x,xr?260:320);
+            pod.anchoredPosition=new Vector2(x,xr?260:320);
+            hullCorner.anchoredPosition=new Vector2(-x,xr?-220:-320);
+            right.anchoredPosition=new Vector2(x,xr?-220:-320);
+            if(xr)
+            {
+                scoreTab.anchoredPosition=new Vector2(0,235);
+                level.rectTransform.anchoredPosition=new Vector2(-65,180);
+                time.rectTransform.anchoredPosition=new Vector2(65,180);
+                boostCorner.anchoredPosition=new Vector2(0,-220);
+                map.rectTransform.anchoredPosition=new Vector2(175,-220);
+            }
+            else
+            {
+                scoreTab.anchoredPosition=new Vector2(0,275);
+                level.rectTransform.anchoredPosition=new Vector2(-65,210);
+                time.rectTransform.anchoredPosition=new Vector2(65,210);
+                boostCorner.anchoredPosition=new Vector2(0,-300);
+                map.rectTransform.anchoredPosition=new Vector2(175,-300);
+            }
             var narrow=x<280;
             boostCorner.gameObject.SetActive(!narrow);
             map.gameObject.SetActive(!narrow);

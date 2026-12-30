@@ -296,6 +296,7 @@ namespace TurboVerse
         {
             celebration.Tick(Time.unscaledDeltaTime);
             FollowViewTilt(running&&!race.OnEntryLane);
+            front.FollowHome(canvas.worldCamera);
             var road=running&&!race.InMiniGame;
             notifications.Show(road&&!paused);
             if(running&&!paused)notifications.Tick(Time.unscaledDeltaTime);

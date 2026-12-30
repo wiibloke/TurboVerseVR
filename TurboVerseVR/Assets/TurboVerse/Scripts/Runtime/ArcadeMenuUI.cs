@@ -31,6 +31,24 @@ namespace TurboVerse
         public bool HomeVisible=>home.gameObject.activeSelf;
         public bool LevelsVisible=>levels.gameObject.activeSelf;
         public bool OptionsVisible=>options.gameObject.activeSelf;
+        private bool homeFraming;
+        private void FrameHome(bool active,Camera view=null)
+        {
+            if(!active)
+            {
+                if(!homeFraming)return;
+                homeFraming=false;
+                root.localPosition=new Vector2(0,ArcadeHud.MenuY);
+                root.localRotation=Quaternion.identity;
+                root.localScale=Vector3.one*ArcadeHud.MenuScale;
+                return;
+            }
+            if(!ArcadeHud.Xr||!view)return;
+            homeFraming=true;
+            root.SetPositionAndRotation(view.transform.TransformPoint(0,0,4),view.transform.rotation);
+            root.localScale=Vector3.one*2.1f;
+        }
+        public void FollowHome(Camera view){if(home.gameObject.activeSelf)FrameHome(true,view);}
 
         public ArcadeMenuUI(RectTransform canvas,Font font)
         {
@@ -256,11 +274,13 @@ namespace TurboVerse
 
         public void Hide()
         {
+            FrameHome(false);
             root.gameObject.SetActive(false);
             home.gameObject.SetActive(false);levels.gameObject.SetActive(false);options.gameObject.SetActive(false);preview.gameObject.SetActive(false);result.gameObject.SetActive(false);
         }
         public void ShowHome(ArcadeMenuState state,int level,int unlocked,bool all,float time,bool muted)
         {
+            FrameHome(true,root.GetComponentInParent<Canvas>().worldCamera);
             root.gameObject.SetActive(true);veil.gameObject.SetActive(true);
             veil.color=new Color(.025f,.045f,.085f,.52f);
             home.gameObject.SetActive(true);levels.gameObject.SetActive(false);options.gameObject.SetActive(false);preview.gameObject.SetActive(false);result.gameObject.SetActive(false);
@@ -276,6 +296,7 @@ namespace TurboVerse
         }
         public void ShowLevels(int selected,int unlocked,bool all)
         {
+            FrameHome(false);
             root.gameObject.SetActive(true);veil.gameObject.SetActive(true);
             home.gameObject.SetActive(false);levels.gameObject.SetActive(true);options.gameObject.SetActive(false);preview.gameObject.SetActive(false);result.gameObject.SetActive(false);
             if(lastLevel==selected&&lastUnlocked==unlocked&&lastAll==all)return;
@@ -293,6 +314,7 @@ namespace TurboVerse
         }
         public void ShowOptions(ArcadeMenuState state,QuestTier tier,RaceSimulation race)
         {
+            FrameHome(false);
             root.gameObject.SetActive(true);veil.gameObject.SetActive(true);
             home.gameObject.SetActive(false);levels.gameObject.SetActive(false);options.gameObject.SetActive(true);preview.gameObject.SetActive(false);result.gameObject.SetActive(false);
             option=state.Option;
@@ -312,6 +334,7 @@ namespace TurboVerse
         }
         public void ShowPreview(int level,int selection,bool canPlay,bool all)
         {
+            FrameHome(false);
             root.gameObject.SetActive(true);veil.gameObject.SetActive(true);
             home.gameObject.SetActive(false);levels.gameObject.SetActive(false);options.gameObject.SetActive(false);preview.gameObject.SetActive(true);result.gameObject.SetActive(false);
             var playImage=play.GetComponent<Image>();
@@ -335,6 +358,7 @@ namespace TurboVerse
 
         public void ShowResult(RaceSimulation race,ResultFlow flow,Leaderboard board,char[] initials,int cursor,bool submitted)
         {
+            FrameHome(false);
             root.gameObject.SetActive(true);veil.gameObject.SetActive(true);veil.color=new Color(.025f,.045f,.085f,.62f);
             home.gameObject.SetActive(false);levels.gameObject.SetActive(false);options.gameObject.SetActive(false);preview.gameObject.SetActive(false);result.gameObject.SetActive(true);
             var over=race.State==RaceState.Over;var final=Progression.IsLast(race.Level)&&race.State==RaceState.Complete;var split=!over&&!final;

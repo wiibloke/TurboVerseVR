@@ -28,6 +28,7 @@ namespace TurboVerse
             mesh.bounds=new Bounds(Vector3.forward*30,new Vector3(45,25,100));
             root.gameObject.SetActive(false);
         }
+        public void Hide()=>root.gameObject.SetActive(false);
         public void Render(TrackDefinition theme,WorldKind world,float distance,float time)
         {
             var weather=TrackData.WeatherAt(theme.Id,distance);

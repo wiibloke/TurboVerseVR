@@ -415,7 +415,11 @@ namespace TurboVerse
             Rig.position=new Vector3(0,3.25f,-1);
             Rig.rotation=Quaternion.identity;
             flame.gameObject.SetActive(boosting);
-            if(theme!=null)weather.Render(theme,world,distance,Time.unscaledTime);
+            if(theme!=null)
+            {
+                if(TrackSchedule.TunnelAt(distance,theme.Id,world,TrackSchedule.Get(theme.Id)))weather.Hide();
+                else weather.Render(theme,world,distance,Time.unscaledTime);
+            }
         }
 
         public void RenderRace(RaceSimulation race)
@@ -490,7 +494,10 @@ namespace TurboVerse
             }
             UpdateSpaceCamera(race);
             RenderRoadHazards(race);
-            weather.Render(theme,world,race.Distance,race.VisualTime);
+            var tunnel=tunnelOnly||minis.BreakerVisible||race.Phase==RacePhase.TunnelBreakerTravel&&!maze||
+                TrackSchedule.TunnelAt(race.Distance,race.Level,world,race.Schedule);
+            if(tunnel)weather.Hide();
+            else weather.Render(theme,world,race.Distance,race.VisualTime);
             if (cockpit && !race.InMiniGame) Rig.position=Car.position+Vector3.up*1.3f;
             else if(drag)Rig.position=new Vector3(handling.CameraX,ChaseHeight,-1);
             else if(!spaceCamera)Rig.position=RoadChasePosition();

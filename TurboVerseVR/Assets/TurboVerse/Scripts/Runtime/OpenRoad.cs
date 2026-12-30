@@ -224,10 +224,10 @@ namespace TurboVerse
             arrow.transform.localScale=new Vector3(2.1f*turn,1.85f,1);
         }
 
-        public void Snow(int slot,Vector3 center,float ahead)
+        public void Snow(int slot,Vector3 center,float ahead,bool tunnel=false)
         {
             var flurry=snow[slot];
-            var visible=!sci&&snowfall&&ahead>=-18&&ahead<75;
+            var visible=!sci&&snowfall&&!tunnel&&ahead>=-18&&ahead<75;
             flurry.gameObject.SetActive(visible);
             if(visible)flurry.position=center;
         }

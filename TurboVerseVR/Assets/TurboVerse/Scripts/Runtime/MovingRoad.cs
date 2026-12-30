@@ -392,11 +392,11 @@ namespace TurboVerse
                 var groundOrigin=new Vector3(origin.x,GroundY(at,terra),origin.z);
                 var opening=fork&&at>=entry.Start-20&&at<=entry.Start+(entry.Space?140:98);
                 open.Place(slot,world==WorldKind.Real?groundOrigin:origin,rotation,profile.Width(at)*.5f,track.Curvature(at),profile.Divided,opening?entry.Side:0);
-                open.Snow(slot,origin,at-distance);
+                open.Snow(slot,origin,at-distance,TrackSchedule.TunnelAt(at,theme.Id,world,data));
                 if(gated)
                 {
                     preview.Place(slot,to==WorldKind.Real?groundOrigin:origin,rotation,profile.Width(at)*.5f,track.Curvature(at),profile.Divided);
-                    preview.Snow(slot,origin,at-distance);
+                    preview.Snow(slot,origin,at-distance,TrackSchedule.TunnelAt(at,theme.Id,to,data));
                 }
                 var clearance=Across(frame)*Mathf.Max(0,profile.Width(at)*.5f-8);
                 if (world!=WorldKind.Real||gated)
