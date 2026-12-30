@@ -125,7 +125,6 @@ let sessionError = '';
 let uiHud: NativeHud = {
   screen: screenState,
   mode,
-  environment: model.environment,
   level: model.level,
   score: 0,
   time: formatRaceClock(CONFIG.duration),
@@ -517,7 +516,6 @@ function hud(): NativeHud {
   return {
     screen: screenState,
     mode,
-    environment: model.environment,
     level: model.level,
     score: model.score,
     time: formatRaceClock(Math.max(0, CONFIG.duration - model.realElapsed)),
@@ -755,7 +753,6 @@ function tick(now: number, frame?: XRFrame): void {
       model.fireBoosts,
       model.firePowerLocked,
       model.steering,
-      model.environment,
     );
     if (screenState !== 'race' && screenState !== 'loading') {
       hovered = buttons[selected];
@@ -857,7 +854,7 @@ if (
 ) {
   Object.assign(window, {
     __turboQuestDebug: (
-      command?: 'race' | 'home' | 'levels' | 'preview' | 'demo' | 'world' | `level:${number}` | 'world:real' | 'world:sci-fi',
+      command?: 'race' | 'home' | 'levels' | 'preview' | 'demo',
     ) => {
       if (command === 'race' && screenState !== 'race') void race();
       if (command === 'home') home();
@@ -867,30 +864,11 @@ if (
         screenState = 'level-preview';
       }
       if (command === 'demo') void race(selectedLevel, true);
-      if (command?.startsWith('level:')) {
-        const level = Number(command.slice(6));
-        if (Number.isInteger(level) && level >= 1 && level <= LEVELS.length) {
-          selectedLevel = level;
-          void race(level, true);
-        }
-      }
-      if (command === 'world') {
-        model.environment = model.environment === 'real' ? 'sci-fi' : 'real';
-        view.setEnvironment(model.environment, true);
-        worldDirty = true;
-      }
-      if (command === 'world:real' || command === 'world:sci-fi') {
-        model.environment = command === 'world:real' ? 'real' : 'sci-fi';
-        view.setEnvironment(model.environment, true);
-        worldDirty = true;
-      }
       return {
         ...debugStats,
         mode,
         screen: screenState,
         environment: model.environment,
-        level: model.level,
-        distance: model.distance,
         nativeFar: nativeCamera.far,
         graphics: settings.graphics,
         refresh: settings.refresh,

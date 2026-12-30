@@ -1304,8 +1304,6 @@ test('sci-fi scenery uses original floating islands, neon strips and futuristic 
   assert.ok(pixels.some((value, index) => index % 4 === 2 && value > 70));
   assert.ok(landscape.group.getObjectByName('sci-fi-island-1'));
   assert.ok(landscape.group.getObjectByName('sci-fi-building-1'));
-  assert.ok(landscape.group.getObjectByName('sci-fi-skyline'));
-  assert.ok(landscape.group.getObjectByName('sci-fi-floating-rings'));
   const island = landscape.group.getObjectByName('sci-fi-island-1');
   assert.equal(
     island?.children.filter((child) => child.name === 'island-neon-strip')
@@ -1697,15 +1695,6 @@ test('native ground and scenery extend beyond the classic draw distance', () => 
     dash.getZ(index),
   );
   assert.ok(Math.min(...depths) < -450);
-  assert.ok(road.group.getObjectByName('real-roadside-architecture'));
-  assert.ok(road.group.getObjectByName('real-waterfalls'));
-  const near = road.group.children.filter(
-    (object) =>
-      object.name.startsWith('road-scenery-') &&
-      object.visible &&
-      object.position.z > -45,
-  );
-  assert.ok(near.length > 0);
 });
 
 test('main road strips are clipped at split boundaries instead of overlaying branches', () => {

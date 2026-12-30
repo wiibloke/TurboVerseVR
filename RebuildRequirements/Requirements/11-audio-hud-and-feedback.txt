@@ -1,0 +1,72 @@
+TURBO VERSE VR - IMPLEMENTATION PROMPTS
+11 - AUDIO, HUD, ARTWORK AND FEEDBACK
+
+Implement original in-game audio and spatial HUD/feedback. Preserve supplied
+artwork and music from sibling `turboverselite/icons` and `turboverselite/Music`
+as appropriate; import to Unity Assets with deterministic names. Do not use
+third-party artwork/music services or add a network dependency.
+
+AUDIO
+- Intro: supplied title theme, 30 seconds; start immediately when policy
+  permits. Browser autoplay failure has ENABLE MUSIC fallback; native Quest
+  should start only when allowed and not require a browser permission prompt.
+  First user interaction may unlock audio; do not play intro in demo/race.
+- In-game tracks: 8 stereo MP3s, 32 kHz, max 256 kbps VBR. Levels 1-5 use
+  First Tracks and First Tracks-2 alternately; 6-10 Middle Tracks/Middle
+  Tracks-2; 11-15 Nearing End Tracks/Nearing End Tracks-2; 16-20 Final
+  Tracks/Final Tracks-2. Alternate by (level-1)%2, loop, preserve offset when
+  pausing/resuming, avoid overlap when changing levels.
+- Separate music, intro and effects volumes, saved independently. Existing
+  native design defaults music/effects 75; browser defaults 45/45/70.
+  Preserve selected native default. Tunnel Breaker adds echo; Space adds reverb.
+- Player fire, enemy bullet, guided missile, landmine, collision, enemy
+  destruction, pickup, jump/landing and mini-game events need distinct
+  layered sounds. Enemy destruction differs from generic pickup; player
+  firing differs from enemy bullet. Completion/Game Over use short ascending
+  jingle; level 20 victory longer/livelier jingle and staggered fireworks.
+- Audio must not depend on frame rate or on visual state; consume simulation
+  events. Suppress duplicate overlapping sound from pooled projectiles.
+  Never play effects from a paused or exited race; maintain state cleanly.
+
+HUD AND NOTIFICATIONS
+- Persistent HUD: damage 0-100% colored full-height meter, score (6-digit
+  minimum, no truncation), speed/fire multiplier progress, turbo remaining
+  when active, and shield indicator where applicable. Live speed/damage/fire
+  needle dials are shown in cockpit and native spatial HUD. Speed gauge values
+  can exceed 8x during turbo (16x); do not clamp presentation to 5x.
+- Damage dial orange through 70%, then blends to red at 100%; fire dial blue
+  to violet/magenta as power increases. Show current 1/2/4/8 fire icon and
+  lock when held permanently. The shoot control mirrors bullet fan/lock.
+- Icons: supplied REAL/SCI-FI pairs Speed, Fire, Turbo, Shield, Health, Bullet,
+  Missile, Landmine; Breaker_Bonus.svg is shared. Use exact file names from
+  sibling `icons/`. Keep world-appropriate art in road, HUD and notices.
+- Beneficial pickups (including dropped ammo) use cyan-white halo and ground
+  ring; danger projectiles/mines use fixed red circular glow, no trails or
+  extra animation on the artwork. Bullets and missiles are small 3D moving
+  projectiles with trails; their size/glow reduce in cockpit. Mines remain
+  distinct fixed ground artwork. Preload shield/repair and provide immediate
+  fallback artwork, never an empty glowing pickup.
+- Notifications: icon-led queue, up to 5 items including hazard; hazard
+  deduplicated while active, same key updates instead of duplicating. Auto
+  clear 5s, puff/exit in .28s, center to right, stay centered when queue
+  grows. Show only active warnings and suppress ordinary split warning for
+  tunnel/flyover. Show jump, cyclone, snow/gravel/water/sand, rear fire,
+  junction, split, tunnel/flyover, mini-game and finish alerts.
+- Mini HUD: Breaker `TUNNEL BREAKER / STEER TO COLLECT / score` and earned
+  bonuses, no sequence names/hit counts. Space launch/flight/battle/return
+  labels, armored 8x requirement and bonus; stay near top so not over cars.
+  Warning text for road and worlds should be explicit (REAL/SCI-FI AHEAD,
+  chosen lane, no post when route does not change).
+- Race completion counts remaining time bonus down and points up over
+  1.2-4.5 seconds; do not mutate score during animation. Level 20 victory
+  has larger staggered multicolor fireworks; ordinary completion uses
+  confetti. At 100 damage use a dramatic 1.2s explosion before Game Over.
+- Logo: TURBO VERSE, native VR stamp; warm metallic/REAL and neon SCI-FI
+  split. Original RACE button is a responsive checkered flag with traveling
+  cloth folds, fixed pole and reduced-motion alternative. Keep title centered
+  above start menu and clear of HUD; game car hidden until race starts.
+
+ACCEPTANCE
+- Verify exact track selection for levels 1-20, pause/resume, both mini-game
+  effects, audio volumes, all icon variants, no missing fallback, readable
+  HUD in both eyes and modes, and event timing for results/failures.

@@ -1,0 +1,90 @@
+TURBO VERSE VR - IMPLEMENTATION PROMPTS
+08 - MENUS, LEVEL SELECTOR, LEVEL PREVIEWS, DEMOS AND OPTIONS
+
+Implement the complete menu state machine and distinguish three demo modes:
+normal idle attract mode, an explicit level preview demo, and debug/simulation
+fast-forward (not a player-facing mode). Use 02 state architecture and 09 input.
+
+MAIN MENU / CAMPAIGN
+- Main menu: RACE (open/select or continue according to selected flow),
+  SELECT LEVEL, SETTINGS, LEADERBOARD; Classic Arcade / Immersive VR choices.
+  RACE may open level selector, as in web; native design RACE starts selected
+  level and separate SELECT LEVEL opens selector. Preserve native distinction.
+- Level selector has 20 levels, paged 5 at a time in Quest, two columns and
+  dedicated Previous/Next/Back; on wide flat UI independently scroll list
+  with Close always visible. Cards show name, theme terrain/weather, course
+  summary and lock state. Include an explicit All Levels off/on test option
+  (session only; never permanently unlock campaign progress). Shift in desktop
+  browser is a convenience, not a Quest requirement.
+- Unlock next level only after completing previous in real play. Persist
+  unlocked level separately; explicit starting at an unlocked level starts
+  a new score/run and `levelsPlayed=1`. A demo must never unlock/submit scores.
+- Selecting a card opens a full-screen/spatial tightly framed track preview
+  with terrain/scenery, split/wrap branches, actual road surfaces, start
+  marker, mini-game markers, title and detailed course notes. Render the
+  same data as gameplay. Show PLAY/RACE and PREVIEW/DEMO plus Back.
+- Orange/green funnel plus car marks Tunnel Breaker pickup in level cards,
+  full previews and next-level cards; spaceship icon marks Space ramp. The
+  title/menu is hidden while playing; car hidden until a race starts.
+- Result: completion docks result left and next course preview right in equal
+  halves for flat UI; spatial UI must retain equivalent clear choices. Next
+  level card can be selected to continue. Game Over/final completion center
+  result alone. Show retry/current level, next level or restart as applicable;
+  Home returns to start screen. Scores carry across completed campaign levels.
+
+NORMAL DEMO MODE (IDLE ATTRACT)
+- After 30s without input on home/main screen, start a random level excluding
+  the last demo level; do not wait for title music. Only when ready/no panel
+  open. Stop title music and play racing music/effects. Camera is random from
+  available cameras excluding last camera; low quality excludes top-down.
+- Demo drives automatically, accelerates, fires only at aligned enemies, enters
+  available mini-games, targets breaker and space pickups, dodges cyclones/
+  nearby enemies/mines, and prevents failure. It must use the real simulation,
+  not prerecorded video or a fake state. Show DEMO/AUTOPILOT/exit hint.
+- Any key/mouse/touch/controller input (including meaningful pointer activity)
+  exits demo to home; preserve camera setting before demo and restore on exit.
+  A completed demo returns home; after another idle interval choose a different
+  random level and camera. Pausing or panel opening suppresses idle start.
+- In native VR, a meaningful controller action exits; menu button/secondary
+  button behavior should be explicit and not accidentally select a level.
+
+EXPLICIT LEVEL PREVIEW DEMO
+- Opening a level preview and choosing PREVIEW starts that exact level in
+  demo mode, never a different random level. Respect seed if debug supplied.
+- It uses the same autonomous controls and mini-games as idle demo. In native
+  Quest, completing or exiting returns to that selected level preview; in
+  browser behavior, it returns to home. Preserve this distinction; native
+  back/menu action must return to selected preview without unlocking it.
+- Preview mode must not write scores, progression, settings or camera choice.
+  UI labels must distinguish preview from playable RACE and indicate how to exit.
+
+OPTIONS AND PERSISTENCE
+- Quest settings page 1: dominant hand left/right; comfort vignette on/off;
+  controller vibration on/off; acceleration assist Off/Low/Medium/High;
+  steering assist Off/Low/Medium/High; immersive chase/cockpit camera.
+- Page 2: music volume 0/25/50/75/100, effects volume same; graphics (see 10);
+  recenter view; reset Quest settings; refresh target 72/90/120 (and only
+  show rates supported by device; additional supported rates can be shown
+  when requested without promising availability). Native defaults: right,
+  comfort on, haptics on, Low assist for both, chase, music 75/effects 75,
+  high graphics, 120 refresh when available.
+- Browser-equivalent options: quality Auto/Low/Medium/High/Ultra; keyboard
+  arrows/QAOP; touch handedness; TV remote orientation; bindings; separate
+  in-game music, intro music and sound effect volumes; window/fullscreen;
+  camera preference. Port these only to compatible Unity targets: XR mode
+  need not present remote/TV settings, but Editor/desktop must retain them
+  when supported. Never expose a dead setting.
+- Reset settings restores defaults without deleting progress/leaderboard.
+  Settings should persist on device; version data and validate each field.
+  A failed persistence write must be surfaced, without blocking gameplay.
+- Local leaderboard: top 10, exactly 3 alphanumeric initials (A-Z/0-9),
+  score 0..999999999, level reached, levels played and date/time. Ask explicit
+  consent before persistence; denial/removal clears local access/data. No
+  names, email, analytics or personal details. Qualify only a positive score
+  above 10th if full; avoid identical initials+score duplicates.
+
+ACCEPTANCE
+- Navigate all 20 cards and every preview; every marker matches gameplay;
+  locked and All Levels modes behave separately; completion unlocks only
+  next; explicit demo returns to selected preview; idle demo rotates levels
+  and cameras and exits on actual controller input; settings survive restart.

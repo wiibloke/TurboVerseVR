@@ -1,0 +1,100 @@
+TURBO VERSE VR - IMPLEMENTATION PROMPTS
+07 - SPACE BATTLE MINI-GAME
+
+Implement optional Space Battle for levels 4,8,12,16,20. Reference
+turboverselite/src/game/{model,space}.ts and effects/space.ts.
+
+LAUNCH / RETURN
+- Split zone 2 on those levels is SCI-FI flyover; ramp at zone.at+zone.length
+  *.55. Ramp length 58, rise 24, after 24; pickup at ramp+55, banner +40.6.
+  Default lane=2.8 or -2.8 chosen per run (source default alternates by
+  level: - for 4/12/20, + for 8/16); pickup radius 1.8. Road drops quickly
+  and bends upward into TURBO pickup. Miss => jump back onto road normally.
+- Exact generated ramp/pickup positions: level 4 ramp 1703.8125 / pickup
+  1758.8125; 8 ramp 1623.375 / pickup 1678.375; 12 ramp 1663.59375 /
+  pickup 1718.59375; 16 ramp 1703.8125 / pickup 1758.8125; 20 ramp
+  1623.375 / pickup 1678.375. End is ramp+58; banner is ramp+40.6.
+- A hit sends player off road, then vertically into hyperspace: launch 1.5s,
+  camera transition .65s, flight 3.5s. The track falls below as starfield
+  builds; use continuous camera/track/star transition and no black screen.
+  Show overhead BONUS! banner only on road, never in space. The player car
+  and 3 enemy variants gain spaceship additions; preserve body identity.
+- Flight: two fire pickups at x=-2.2,+2.2, z=-20,-38, moving +19/s; big
+  pickup grants 2 power tiers (radius 4.2), small grants 1 (radius 2.4).
+  From 1x collect both to reach 8x; preserve starting race fire if higher.
+  Fast hyperspace star streaks and enlarged icons. Battle HUD near top.
+- Space battle pauses race timer/road progress. After return resume at
+  ramp.end+24+playerZ, advance elapsed only for travel skipped since pickup;
+  x is clamped to +/-2.4; restore state, clear projectiles/enemies/pickups,
+  stop turbo/afterburner and give 1s road return. Failure return=1.2s and
+  spins; successful return=1.5s. Flame stays off until landing.
+
+EIGHT SEQUENCES - TEN ENEMIES EACH
+1 TOP DOWN - LINE: lane=(index-4.5)*3.8; z=-55+age*9.
+2 TOP DOWN - WAVE: same lane +sin(age*2.3+index*.6)*2.2; z=-55+age*9.
+  Every third index does a loop starting age 1.2.
+3 LEFT - UP THE MIDDLE: start x=-21, then approach lane*.75 over 2.4s;
+  z=-10-(index%3)*11 - progress*8, then z=-18-(index%3)*11-(age-2.4)*12.
+  x=lane*.75+sin((age-2.4)*2)*1.2 after entry.
+4 RIGHT - UP THE MIDDLE: mirror sequence 3, start x=+21.
+5 LEFT & RIGHT - SCRAMBLE: each side enters at +/-21, approaches lane*.6,
+  and splits outward toward side*(3+(index%5)*2.4). Entry 2.4s, split 1.5s;
+  every even index loops at age 3 (radius 3.2). Base z=-48+entry*29+
+  (index%3)*4.5; later z=-19+(index%3)*4.5+(age-2.4)*11.
+6 SIDES - DIVE TO THE MIDDLE: enter side +/-21 to lane*.6 in 2.2s;
+  z=-45+(index%5)*6+entry*18; then attack player target from
+  lane*.6,z=-27+(index%5)*6, speed .4. Every index%3==1 loops at age 2.4.
+7 FROM BEHIND - SPLIT & DIVE: for age<2.5, x=lane*.9,z=24-age*28;
+  split outward by side*10 over 1.1s while z=-46+progress*9; then attack
+  player from lane*.9+side*10,z=-37, speed .45.
+8 HIGH SPEED - DOUBLE FLANK: x=lane*.85,z=-65+age*28 for age<1.8;
+  then x=lane*.85+side*(age-1.8)*10, z=-14.6+(age-1.8)*5 until age 3;
+  then attack from lane*.85+side*12,z=-8.6,speed .62; index%3==2 loops at
+  age 3.1. Sequences 6-8 are armored and require 8x fire to destroy.
+
+FORMATION DETAILS
+- Side is -1 for even index, +1 for odd. `loop(start,radius=3.8)` p=(age-
+  start)/1.3, when 0<=p<=1: x=sin(p*2pi)*radius*side, z=(1-cos(p*2pi))
+  *radius*.65; otherwise zero. `attack(start,x,z,speed)`: p=clamp((age-
+  start)*speed,0,1); x=x+(target-x)*p*accuracy; z=z+(playerZ+10-z)*p.
+- Clamp formation x: within +/-14 unchanged; outside compress to
+  sign*min(18,14+(abs(x)-14)*.75). Per-enemy jitter varies by sequence and
+  run, and is reset between sequences; x adds jitter*(.75+sequence*.1),
+  z adds jitter*(2.4+sequence*.3), age adds jitter*.12. Keep test seed.
+- Enemy target captures player x at spawn and again at age 2.2; thereafter
+  track target with `1-exp(-dt*tracking)`. Heading derives from movement:
+  atan2(-dx,-dz), use previous for near-zero; clamp ±pi consistently.
+- Difficulty stage=clamp((level-4)/4,0,4): pace=3.36+stage*.3; interval=
+  .42-stage*.015; accuracy=min(1,.78+stage*.06); tracking=stage*.8;
+  fire interval=infinity level4, otherwise (1.5-stage*.18)/2; fire gap=
+  (.42-stage*.05)/2; projectile speed=24+stage*4; spread=4.5-stage*.85.
+- Per sequence (0-based): pace*=.75+seq*.085; interval+=seq*.055; accuracy=
+  min(1,base+seq*.035); tracking+=seq*.15; fire interval*=1-seq*.045;
+  projectile speed+=seq*1.2. Spawn 10 at interval with .28 initial delay;
+  intersequence wait=.5+nextSequence*.08. Pools and spawn timing are fixed.
+- Player x +/-20, speed 22, z=12. Player shots speed 90; cooldown .11;
+  fan offsets 1x=[0], 2x=[-.75,.75], 4x=[-2.4,-.8,.8,2.4],
+  8x=[-3.6,-2.55,-1.5,-.5,.5,1.5,2.55,3.6]; vx=offset*.55.
+- Enemy firing: only levels 8+; projectiles are aimed at current player with
+  random spread, fire gap/interval above, pool 64. Enemy shot hit radius x1.05,
+  z1.3; 3 hits end zone, invulnerability .7s, flash .25s. Enemy collision
+  x1.65,z2.1 ends zone immediately. Demo ignores hits/collisions but visibly
+  dodges danger and fires only aligned enemies; late waves without 8x do not
+  waste fire. Enemy bullet vs enemy swept collision uses half extents 1.35,2.2.
+
+SCORING AND FEEDBACK
+- 10 per destroyed car; 100 for clearing a complete 10-car sequence; 1000
+  extra for clearing all eight. Even escaped cars do not prevent completion
+  once all eight sequences have run; completion resets damage to zero.
+- The 3-hit/collision failure is incomplete, not a repair; show amber
+  crossed/spaceship feedback and return. A missed launch shows crossed
+  spaceship icon. Bonus notifications are shown in icon area and Space HUD.
+- Keep stars, camera, player and enemy movement readable in VR; avoid camera
+  roll/teleport. Show `SPACE LAUNCH`, `SPACE FLIGHT`, `SPACE BATTLE`,
+  `SPACE HIT` and `RETURNING`; late waves without 8x show armored warning.
+
+ACCEPTANCE
+- Check all five levels, both ramp sides, pickup miss/hit, both ascent pickups,
+  all eight patterns, armor at 6-8, 3-hit and collision failure, normal and
+  demo behavior, score and damage restoration, and exact return world/time.
+- Use fixed-seed recordings of each sequence and headset comfort checks.

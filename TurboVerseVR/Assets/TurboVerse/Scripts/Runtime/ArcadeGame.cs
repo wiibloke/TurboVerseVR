@@ -1,0 +1,403 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.XR;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+
+namespace TurboVerse
+{
+    [DefaultExecutionOrder(-100)]
+    public sealed class ArcadeGame : MonoBehaviour
+    {
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void Bootstrap(){if(FindFirstObjectByType<ArcadeGame>()==null)new GameObject("TurboVerse Arcade",typeof(ArcadeGame));}
+        private readonly RaceSimulation race=new RaceSimulation();
+        private readonly List<InputDevice> controllers=new List<InputDevice>();
+        private UnityEngine.InputSystem.InputAction primaryAction;
+        private bool waitForFireRelease;
+        private ArcadeWorld world;private ArcadeHud hud;private ArcadeAudio audio;
+        private bool running,preview,tracking,immersive,allLevels,debug;private int selected=1,cameraMode;private float refreshAttempt;private int refreshAttempts;
+        private readonly ArcadeMenuState menuState=new ArcadeMenuState();
+        private readonly ResultFlow result=new ResultFlow();
+        private bool settingsFromResult,settingsFromPause;
+        private int pauseSelection;
+        private int previousCamera=-1,previousHome=1;
+        private string message=string.Empty;private float messageUntil;private bool leftHand,prevSelect,prevBack,prevMenu,prevCamera,prevStick;private bool lastConnected;
+        private readonly bool[] connected=new bool[2];private QuestTier tier;private RaceMode demoReturn;
+        private enum Screen { Home,Levels,Preview,Settings,Leaderboard,Result }
+        private Screen screen;private readonly Leaderboard board=new Leaderboard();private char[] initials={'A','A','A'};private int initialCursor;private bool submitted;private const string Glyphs="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        private void Awake()
+        {
+            primaryAction=new UnityEngine.InputSystem.InputAction("Fire",UnityEngine.InputSystem.InputActionType.Button,
+                "<XRController>/primaryButton");
+            primaryAction.Enable();
+            world=gameObject.AddComponent<ArcadeWorld>();world.Build();hud=gameObject.AddComponent<ArcadeHud>();hud.Build(world.View,world.Rig);audio=gameObject.AddComponent<ArcadeAudio>();audio.Build();
+            tier=QuestPerformance.Detect(SystemInfo.deviceModel,SystemInfo.graphicsDeviceName,SystemInfo.systemMemorySize);
+            tracking=XRSettings.enabled;if(!tracking)world.View.transform.localRotation=Quaternion.Euler(10,0,0);
+            race.Event+=OnEvent;race.Start(selected);race.Exit();world.SetLevel(selected);world.Car.gameObject.SetActive(false);hud.UpdateHud(race,false,false,false,selected,message);
+            LoadSettings();
+            if(EventSystem.current==null)
+            {
+                var events=new GameObject("Menu events",typeof(EventSystem),typeof(InputSystemUIInputModule));
+                events.transform.SetParent(transform,false);
+            }
+            hud.BindMenu(HomeAction,LevelAction,OptionAction);
+            hud.BindLevelsBack(ReturnHome);
+            hud.BindOptionsBack(BackSettings);
+            hud.BindMusic(()=>audio.EnableIntro());
+            hud.BindPreview(StartRace,()=>StartDemo(false),()=>screen=Screen.Levels,ReturnHome);
+            hud.BindResult(PrimaryResult,HomeResult,()=>{settingsFromResult=true;screen=Screen.Settings;},()=>{result.Prompt=true;result.Offered=true;},AllowResult,DenyResult,ClosePrompt,SaveResult);
+            hud.BindPause(ResumePause,ExitRace,OpenPauseSettings,ExitMini);
+            audio.PlayIntro();
+#if UNITY_ANDROID && !UNITY_EDITOR
+            StartCoroutine(LogQuestRendering());
+#endif
+        }
+        private void OnDestroy() => primaryAction?.Dispose();
+        private void ReturnHome(){screen=Screen.Home;menuState.Home=2;menuState.ResetIdle();}
+#if UNITY_ANDROID && !UNITY_EDITOR
+        private System.Collections.IEnumerator LogQuestRendering()
+        {
+            var renderedFrames = 0;
+            void CountCamera(UnityEngine.Rendering.ScriptableRenderContext context, Camera camera)
+            {
+                if (camera == world.View) renderedFrames++;
+            }
+            UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += CountCamera;
+            try
+            {
+                yield return new WaitForSecondsRealtime(2);
+                var displays = new List<XRDisplaySubsystem>();
+                SubsystemManager.GetSubsystems(displays);
+                var display = displays.Find(candidate => candidate.running);
+                Debug.Log($"TurboVerse XR startup: active={XRSettings.isDeviceActive}, passes={display?.GetRenderPassCount() ?? 0}, cameraFrames={renderedFrames}, stereo={world.View.stereoEnabled}, pipeline={UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline?.name}");
+            }
+            finally
+            {
+                UnityEngine.Rendering.RenderPipelineManager.endCameraRendering -= CountCamera;
+            }
+        }
+#endif
+        private void Update()
+        {
+            var dt=Mathf.Min(Time.deltaTime,.05f);
+            if(XRSettings.enabled&&refreshAttempts<3&&Time.unscaledTime-refreshAttempt>1f){refreshAttempt=Time.unscaledTime;refreshAttempts++;if(QuestPerformance.RequestRefresh(menuState.Quality==QualityPreset.Ultra?120:menuState.Quality==QualityPreset.High?90:72))refreshAttempts=3;}
+            var input=ReadInput();var meaningful=HasInput(input);
+            if(meaningful&&audio.IntroMuted)audio.EnableIntro();
+            if(input.Recenter)Recenter();
+            if(menuState.Tick(dt,screen==Screen.Home,running,meaningful))StartDemo(true);
+            if(running&&race.IsDemo&&meaningful&&Time.unscaledTime>demoGuard){ExitDemo();return;}
+            if(menu&&running&&!settingsFromPause){if(race.Paused)race.Resume();else {race.Pause();pauseSelection=0;}audio.Pause(race.Paused);return;}
+            if(running&&race.Paused&&!settingsFromPause)
+            {
+                var actions=race.Phase==RacePhase.TunnelBreaker||race.Phase==RacePhase.Maze||race.SpaceGame.Active?4:3;
+                if(level!=0||vertical!=0)pauseSelection=menuState.Move(pauseSelection,level!=0?level:vertical,actions);
+                if(select){waitForFireRelease=input.Fire;if(pauseSelection==0)ResumePause();else if(pauseSelection==1)ExitRace();else if(pauseSelection==2)OpenPauseSettings();else ExitMini();return;}
+            }
+            if(back&&running&&!settingsFromPause){if(race.Paused) {ExitRace();return;}race.Pause();return;}
+            if(camera&&running&&!settingsFromPause){cameraMode=(cameraMode+1)%3;world.SetCamera(cameraMode,immersive);if(!race.IsDemo){menuState.SaveCamera(cameraMode);PlayerPrefs.SetInt("turbo.camera",cameraMode);PlayerPrefs.Save();}}
+            if(!running||settingsFromPause)
+            {
+                Menu(input);
+                if(running)
+                {
+                    waitForFireRelease=input.Fire;
+                    input=new RaceInput(input.Steering,input.Accelerate,input.Brake,false);
+                }
+            }
+            if(running&&!race.Paused)
+            {
+                if(race.Distance==0)world.SetCamera(cameraMode,immersive);
+                if(race.IsDemo)input=DemoInput();
+                race.Tick(dt,input);
+                world.RenderRace(race);
+                if(race.Finished){if(race.IsDemo){ExitDemo();return;}running=false;screen=Screen.Result;audio.Stop();if(race.State==RaceState.Complete)SaveProgress();BeginResult();}
+            }
+            if(!running&&screen!=Screen.Result) {world.Advance(dt,Time.time*2,0,false);world.MenuCamera();if(screen==Screen.Preview)world.SetLevel(selected);}
+            world.Preview(selected,false);
+            if(!running&&screen==Screen.Result){race.AdvanceTimeBonus(dt);result.Tick(dt,race,board);}
+            if(Time.time>messageUntil)message=string.Empty;
+            hud.Cockpit=immersive&&cameraMode==1;
+            hud.Immersive=immersive;hud.Comfort=menuState.Comfort;hud.Kph=menuState.Kph;
+            audio.Environment(race.Phase==RacePhase.TunnelBreaker||race.Phase==RacePhase.TunnelBreakerTravel&&!(race.Entry!=null&&race.Entry.Maze),race.SpaceGame.Active);
+            hud.UpdateHud(race,running&&!settingsFromPause,race.Paused&&!settingsFromPause,preview,selected,message);
+            hud.ShowMenu(running&&!settingsFromPause,!running&&screen==Screen.Home,!running&&screen==Screen.Levels,!running&&screen==Screen.Preview,settingsFromPause||!running&&screen==Screen.Settings,!running&&screen==Screen.Leaderboard,!running&&screen==Screen.Result,selected,(selected-1)/ArcadeMenuState.LevelColumns,(selected-1)%ArcadeMenuState.LevelColumns,allLevels,Unlocked(),immersive,debug,leftHand,tier,QuestPerformance.RefreshStatus,QuestPerformance.FoveationStatus);
+            if(!running&&screen==Screen.Home)hud.Home(menuState,selected,Unlocked(),allLevels,audio.IntroMuted);
+            else if(!running&&screen==Screen.Levels)hud.Levels(selected,Unlocked(),allLevels);
+            else if(settingsFromPause||!running&&screen==Screen.Settings)hud.Options(menuState,tier,race);
+            else if(!running&&screen==Screen.Preview)hud.PreviewLevel(selected,menuState.Preview,CanPlaySelected(),allLevels);
+            else if(!running&&screen==Screen.Result)hud.Result(race,result,board,initials,initialCursor,submitted);
+            else hud.HideFront();
+            if(!running&&screen==Screen.Leaderboard)hud.RestoreMenu();
+            DetailMenu();
+            hud.CameraMode=cameraMode;
+            hud.PauseSelection(pauseSelection);
+        }
+        private bool HasInput(RaceInput input)
+        {
+            var k=UnityEngine.InputSystem.Keyboard.current;var m=UnityEngine.InputSystem.Mouse.current;var g=UnityEngine.InputSystem.Gamepad.current;
+            if(k!=null&&k.anyKey.wasPressedThisFrame)return true;
+            if(m!=null&&(m.leftButton.wasPressedThisFrame||m.rightButton.wasPressedThisFrame||m.middleButton.wasPressedThisFrame||m.scroll.ReadValue()!=Vector2.zero||m.position.ReadValue().sqrMagnitude>0&&m.delta.ReadValue()!=Vector2.zero))return true;
+            if(g!=null&&(g.wasUpdatedThisFrame&&(g.leftStick.ReadValue().sqrMagnitude>.01f||g.buttonSouth.wasPressedThisFrame||g.buttonEast.wasPressedThisFrame||g.startButton.wasPressedThisFrame)))return true;
+            return input.Steering!=0||input.Accelerate||input.Brake||input.Fire||select||back||menu||camera||level!=0||debugKey;
+        }
+        private RaceInput DemoInput()
+        {
+            var steer=0f;var target=0f;
+            foreach(var p in race.Pickups){var ahead=p.At-race.Distance;if(p.Active&&p.Kind!="ammo"&&ahead>-3&&ahead<53){target=p.Lane;break;}}
+            foreach(var obstacle in race.Schedule.Obstacles)
+            {
+                var ahead=obstacle.At-race.Distance;
+                var x=obstacle.Side*(TrackSchedule.Width(obstacle.At)*.5f+(obstacle.Kind==0?.4f:1));
+                if(ahead>0&&ahead<42&&Mathf.Abs(race.Lateral-x)<2.5f){target=-obstacle.Side*Mathf.Max(3,race.RoadWidthAt*.5f-2);break;}
+            }
+            if(race.UpcomingCyclone.HasValue)
+            {
+                var cyclone=race.UpcomingCyclone.Value;var x=cyclone.X(race.Distance-8);
+                if(Mathf.Abs(x-race.Lateral)<3.9f)target=x>=0?-4.5f:4.5f;
+            }
+            if(Mathf.Abs(target-race.Lateral)>.35f)steer=Mathf.Clamp(target-race.Lateral,-1,1);
+            var fire=false;foreach(var e in race.Enemies)if(e.Active&&Mathf.Abs(e.X-race.Lateral)<1.4f&&e.Z<6&&e.Z>-75)fire=true;
+            return new RaceInput(steer,true,false,fire);
+        }
+        private void Menu(RaceInput input)
+        {
+            if(screen==Screen.Result&&result.Prompt){EnterInitials();return;}
+            if(screen==Screen.Result&&(level!=0||vertical!=0))
+                result.Selection=result.Move(level!=0?level:vertical,race.State==RaceState.Complete&&race.Level<20?3:2);
+            if(screen==Screen.Preview)menuState.Preview=ArcadeMenuState.MovePreview(menuState.Preview,level,vertical,CanPlaySelected());
+            if(screen==Screen.Levels&&(level!=0||vertical!=0))selected=ArcadeMenuState.MoveLevel(selected,level,vertical);
+            if(level!=0){if(screen==Screen.Home)menuState.Home=menuState.Move(menuState.Home,level,ArcadeMenuState.HomeCount);if(screen==Screen.Settings)ChangeSetting(level);}
+            if(vertical!=0){if(screen==Screen.Home)menuState.Home=menuState.Move(menuState.Home,vertical,ArcadeMenuState.HomeCount);if(screen==Screen.Settings){menuState.Option=menuState.Move(menuState.Option,vertical,ArcadeMenuState.ControlCount);menuState.Status=string.Empty;}}
+            if(camera&&screen==Screen.Home&&UnityEngine.InputSystem.Keyboard.current?.cKey.wasPressedThisFrame==true){immersive=!immersive;menuState.Immersive=immersive;PlayerPrefs.SetInt("turbo.immersive",immersive?1:0);PlayerPrefs.Save();return;}
+            if(select)
+            {
+                if(screen==Screen.Home)HomeAction(menuState.Home);
+                else if(screen==Screen.Levels)LevelAction(selected);
+                else if(screen==Screen.Preview){if(menuState.Preview==0)StartRace();else if(menuState.Preview==1)StartDemo(false);else if(menuState.Preview==2)screen=Screen.Levels;else ReturnHome();}
+                else if(screen==Screen.Settings)ChangeSetting(1,true);
+                else if(screen==Screen.Leaderboard)board.SetConsent(board.Consent!=true);
+                else if(screen==Screen.Result){if(result.Selection==1)HomeResult();else PrimaryResult();}
+            }
+            if(back){if(screen==Screen.Settings)BackSettings();else if(screen==Screen.Result)HomeResult();else if(screen==Screen.Levels||screen==Screen.Leaderboard)ReturnHome();else if(screen==Screen.Preview)screen=Screen.Levels;}
+            if(previewKey&&screen==Screen.Preview)StartDemo(false);
+            if(debugKey&&Application.isEditor){debug=!debug;race.SetWorld(race.World==WorldKind.Real?WorldKind.SciFi:WorldKind.Real);}
+        }
+        private void HomeAction(int action)
+        {
+            menuState.Home=action;menuState.ResetIdle();
+            if(action==2)screen=Screen.Levels;
+            else if(action==0)screen=Screen.Settings;
+            else screen=Screen.Leaderboard;
+        }
+        private void LevelAction(int value)
+        {
+            selected=Mathf.Clamp(value,1,20);menuState.Level=selected;menuState.ResetIdle();
+            menuState.Preview=CanPlaySelected()?0:1;screen=Screen.Preview;world.SetLevel(selected);
+        }
+        private bool CanPlaySelected()=>menuState.CanPlay(selected,Unlocked(),allLevels);
+        private void OptionAction(int value){menuState.Option=value;ChangeSetting(1,true);}
+        private void OpenPauseSettings(){settingsFromPause=true;screen=Screen.Settings;menuState.Option=2;menuState.Status=string.Empty;}
+        private void BackSettings()
+        {
+            if(settingsFromPause){settingsFromPause=false;screen=Screen.Home;pauseSelection=2;return;}
+            if(settingsFromResult){settingsFromResult=false;screen=Screen.Result;return;}
+            ReturnHome();
+        }
+        private void StartRace(){if(!CanPlaySelected())return;race.Start(selected,RaceMode.ExplicitLevel,1);running=true;preview=false;world.SetLevel(selected);world.SetWorld(WorldKind.Real);world.Car.gameObject.SetActive(true);audio.PlayRace(selected);demoGuard=Time.unscaledTime+.3f;}
+        private void StartResultRace()
+        {
+            selected=race.Level;running=true;preview=false;screen=Screen.Home;world.SetLevel(selected);world.SetWorld(WorldKind.Real);world.Car.gameObject.SetActive(true);audio.PlayRace(selected);demoGuard=Time.unscaledTime+.3f;waitForFireRelease=true;
+        }
+        private void PrimaryResult()
+        {
+            if(race.State==RaceState.Over)race.Retry();
+            else if(race.Level==20)race.RestartCampaign();
+            else race.Next();
+            StartResultRace();
+        }
+        private void HomeResult()
+        {
+            race.Exit();selected=1;world.SetLevel(1);world.Car.gameObject.SetActive(false);audio.PlayIntro();ReturnHome();result.Reset();settingsFromResult=false;
+        }
+        private void AllowResult(){board.SetConsent(true);result.PromptSelection=0;}
+        private void DenyResult(){board.SetConsent(false);ClosePrompt();}
+        private void ClosePrompt(){result.Prompt=false;result.PromptSelection=0;}
+        private void SaveResult(){submitted=board.Add(new string(initials),race.Score,race.Level,race.LevelsPlayed,System.DateTime.Now);}
+        private void ChangeSetting(int direction,bool activate=false)
+        {
+            var option=menuState.Option;
+            if(option==0){leftHand=!leftHand;menuState.LeftHand=leftHand;PlayerPrefs.SetInt("turbo.left",leftHand?1:0);}
+            if(option==1){race.AccelerationAssist=(Assist)menuState.Move((int)race.AccelerationAssist,direction,4);PlayerPrefs.SetInt("turbo.accel",(int)race.AccelerationAssist);}
+            if(option==2){race.SteeringAssist=(Assist)menuState.Move((int)race.SteeringAssist,direction,4);PlayerPrefs.SetInt("turbo.steer",(int)race.SteeringAssist);}
+            if(option==3){immersive=!immersive;menuState.Immersive=immersive;cameraMode=ArcadeMenuState.DefaultCamera(immersive,menuState.Quality);menuState.SaveCamera(cameraMode);world.SetCamera(cameraMode,immersive);PlayerPrefs.SetInt("turbo.immersive",immersive?1:0);PlayerPrefs.SetInt("turbo.camera",cameraMode);}
+            if(option==4){menuState.Quality=ArcadeMenuState.ChangeQuality(menuState.Quality,direction,tier);QuestPerformance.Apply(menuState.Quality,tier);PlayerPrefs.SetInt("turbo.quality",(int)menuState.Quality);refreshAttempts=0;}
+            if(option==5){menuState.Comfort=!menuState.Comfort;PlayerPrefs.SetInt("turbo.comfort",menuState.Comfort?1:0);}
+            if(option==6){menuState.Haptics=!menuState.Haptics;PlayerPrefs.SetInt("turbo.haptics",menuState.Haptics?1:0);}
+            if(option==7){menuState.Kph=!menuState.Kph;PlayerPrefs.SetInt("turbo.kph",menuState.Kph?1:0);}
+            if(option==8&&activate)Recenter();
+            if(option==9&&activate)ResetSettings();
+            PlayerPrefs.Save();
+        }
+        private void Recenter(){menuState.Status=world.Recenter()?"VIEW RECENTERED":"RECENTER UNAVAILABLE / NO XR HEADSET";message=menuState.Status;messageUntil=Time.time+3;}
+        private void ResetSettings()
+        {
+            leftHand=menuState.LeftHand=false;immersive=menuState.Immersive=false;race.AccelerationAssist=race.SteeringAssist=Assist.Low;
+            menuState.Comfort=menuState.Haptics=true;menuState.Kph=false;menuState.Quality=ArcadeMenuState.DefaultQuality(tier);
+            cameraMode=ArcadeMenuState.DefaultCamera(immersive,menuState.Quality);
+            audio.MusicVolume=audio.IntroVolume=.45f;audio.EffectsVolume=.7f;audio.ApplyVolumes();
+            PlayerPrefs.SetInt("turbo.left",0);PlayerPrefs.SetInt("turbo.immersive",0);PlayerPrefs.SetInt("turbo.camera",cameraMode);
+            PlayerPrefs.SetInt("turbo.accel",(int)Assist.Low);PlayerPrefs.SetInt("turbo.steer",(int)Assist.Low);
+            PlayerPrefs.SetInt("turbo.comfort",1);PlayerPrefs.SetInt("turbo.haptics",1);PlayerPrefs.SetInt("turbo.kph",0);PlayerPrefs.SetInt("turbo.quality",(int)menuState.Quality);
+            PlayerPrefs.SetFloat("turbo.music",audio.MusicVolume);PlayerPrefs.SetFloat("turbo.intro",audio.IntroVolume);PlayerPrefs.SetFloat("turbo.effects",audio.EffectsVolume);
+            QuestPerformance.Apply(menuState.Quality,tier);world.SetCamera(cameraMode,immersive);refreshAttempts=0;
+            menuState.Status="SETTINGS RESET / PROGRESS AND SCORES KEPT";
+        }
+        private float demoGuard;
+        private void StartDemo(bool idleDemo)
+        {
+            demoReturn=idleDemo?RaceMode.AttractDemo:RaceMode.LevelPreviewDemo;
+            if(idleDemo){previousHome=selected;selected=menuState.NextDemo(Random.Range(0,20));}
+            if(previousCamera<0)previousCamera=cameraMode;
+            var mode=idleDemo?menuState.NextCamera(Random.Range(0,menuState.Quality==QualityPreset.Medium?2:3)):menuState.Quality==QualityPreset.Medium?1:2;
+            menuState.BeginDemo(selected,mode);cameraMode=mode;world.SetCamera(cameraMode,immersive);
+            race.Start(selected,demoReturn,1);running=true;preview=true;world.SetLevel(selected);world.Car.gameObject.SetActive(true);audio.PlayRace(selected);demoGuard=Time.unscaledTime+.3f;
+        }
+        private void ExitDemo(){running=false;preview=false;race.Exit();world.Car.gameObject.SetActive(false);audio.PlayIntro();screen=demoReturn==RaceMode.LevelPreviewDemo?Screen.Preview:Screen.Home;if(demoReturn==RaceMode.AttractDemo){selected=previousHome;world.SetLevel(selected);}if(previousCamera>=0){cameraMode=previousCamera;world.SetCamera(cameraMode,immersive);previousCamera=-1;}menuState.ResetIdle();}
+        private void ExitRace(){running=false;settingsFromPause=false;race.Exit();selected=1;world.SetLevel(1);world.Car.gameObject.SetActive(false);screen=Screen.Home;audio.PlayIntro();menuState.ResetIdle();}
+        private int Unlocked()=>Mathf.Clamp(PlayerPrefs.GetInt("turbo.unlocked",1),1,20);
+        private void SaveProgress(){var unlocked=Unlocked();if(!race.IsDemo&&race.Level==unlocked&&unlocked<20){PlayerPrefs.SetInt("turbo.unlocked",unlocked+1);PlayerPrefs.Save();}}
+        private void LoadSettings()
+        {
+            leftHand=PlayerPrefs.GetInt("turbo.left",0)==1;immersive=PlayerPrefs.GetInt("turbo.immersive",0)==1;
+            race.AccelerationAssist=(Assist)Mathf.Clamp(PlayerPrefs.GetInt("turbo.accel",1),0,3);race.SteeringAssist=(Assist)Mathf.Clamp(PlayerPrefs.GetInt("turbo.steer",1),0,3);
+            audio.MusicVolume=Mathf.Clamp01(PlayerPrefs.GetFloat("turbo.music",.45f));audio.IntroVolume=Mathf.Clamp01(PlayerPrefs.GetFloat("turbo.intro",.45f));audio.EffectsVolume=Mathf.Clamp01(PlayerPrefs.GetFloat("turbo.effects",.7f));audio.ApplyVolumes();board.Load();
+            menuState.LeftHand=leftHand;menuState.Immersive=immersive;menuState.Comfort=PlayerPrefs.GetInt("turbo.comfort",1)==1;menuState.Haptics=PlayerPrefs.GetInt("turbo.haptics",1)==1;menuState.Kph=PlayerPrefs.GetInt("turbo.kph",0)==1;
+            menuState.Quality=PlayerPrefs.HasKey("turbo.quality")?(QualityPreset)Mathf.Clamp(PlayerPrefs.GetInt("turbo.quality"),0,2):ArcadeMenuState.DefaultQuality(tier);
+            if(!ArcadeMenuState.QualityAvailable(menuState.Quality,tier))menuState.Quality=ArcadeMenuState.DefaultQuality(tier);
+            cameraMode=PlayerPrefs.GetInt("turbo.camera",ArcadeMenuState.DefaultCamera(immersive,menuState.Quality));menuState.Camera=cameraMode;
+            world.SetCamera(cameraMode,immersive);QuestPerformance.Apply(menuState.Quality,tier);
+        }
+        private void OnEvent(GameEvent e){var text=EventMessage(race,e);if(text!=null){message=text;messageUntil=Time.time+(e==GameEvent.BreakerEnd||e==GameEvent.SpaceCollision||e==GameEvent.SpaceMiss?3f:1.5f);}if(e==GameEvent.Crash&&race.Damage>=100){audio.Explosion();hud.Explosion();}audio.Event(e,race.LastEnemyWeapon,race.LastPickup);hud.Notify(race,e);Haptic(e);}
+        private void ResumePause(){race.Resume();audio.Pause(false);}
+        private void ExitMini(){race.ExitMini();ResumePause();}
+        private float lastHaptic;
+        private void Haptic(GameEvent e)
+        {
+            if(!menuState.Haptics||!XRSettings.enabled)return;
+            var amplitude=e==GameEvent.Crash?.75f:e==GameEvent.Collision||e==GameEvent.Obstacle?.4f:e==GameEvent.Pickup||e==GameEvent.RoadBonus?.18f:e==GameEvent.BreakerHit||e==GameEvent.SpaceHit||e==GameEvent.Cyclone?.3f:e==GameEvent.BreakerCar||e==GameEvent.SpaceBonus?.2f:0;
+            if(amplitude<=0||e!=GameEvent.Crash&&Time.unscaledTime-lastHaptic<.08f)return;
+            lastHaptic=Time.unscaledTime;
+            for(var i=0;i<2;i++)
+            {
+                var dominant=leftHand?XRNode.LeftHand:XRNode.RightHand;
+                var hand=i==0?dominant:dominant==XRNode.LeftHand?XRNode.RightHand:XRNode.LeftHand;
+                InputDevices.GetDevicesAtXRNode(hand,controllers);
+                foreach(var device in controllers)if(device.SendHapticImpulse(0,amplitude,e==GameEvent.Crash?.22f:.09f))return;
+            }
+        }
+        public static string EventMessage(RaceSimulation race,GameEvent e)
+        {
+            switch(e)
+            {
+                case GameEvent.Pickup:
+                    if(race.InMiniGame)return null;
+                    switch(race.LastPickup)
+                    {
+                        case "speed":return "SPEED x"+race.SpeedMultiplier;
+                        case "fire":case "ammo":return "FIREPOWER x"+race.FireMultiplier+(race.FireLocked?" LOCKED":"");
+                        case "shield":return "IMMUNITY 5s";
+                        case "turbo":return "TURBO BOOST x16";
+                        case "health":return "REPAIR";
+                        default:return null;
+                    }
+                case GameEvent.BreakerCar:return "COLLECTED +"+TunnelBreaker.CarScore;
+                case GameEvent.MazeFinish:return "FINISH! • +"+race.Maze.Score;
+                case GameEvent.MazeLoop:return "LOOPED BACK TO START • BONUS OVER";
+                case GameEvent.MazeCrash:return race.Maze.Reason==MazeEnd.DeadEnd?"DEAD END • BONUS OVER":"TIME UP • BONUS OVER";
+                case GameEvent.BreakerEnd:if(race.Entry!=null&&race.Entry.Maze)return race.BreakerWon?"ISLAND MAZE CLEAR • +"+race.Maze.Score+" • DAMAGE CLEARED":"ISLAND MAZE • BONUS ENDED";var b=race.Breaker;return race.BreakerWon?"TUNNEL BREAKER CLEAR • +"+b.Score+(b.Perfect?" • PERFECT":"")+" • "+(race.BreakerReward=="repair"?"DAMAGE CLEARED":"FIRE BOOST"):"BONUS ENDED • "+(race.BreakerResult==BreakerEnd.Hits?"3 SHOTS HIT":race.BreakerResult==BreakerEnd.Exit?"TUNNEL EXIT":"TIME UP");
+                case GameEvent.SpaceCollision:return "SPACE BATTLE INCOMPLETE • BACK TO THE ROAD";
+                case GameEvent.SpaceMiss:return null;
+                case GameEvent.SpaceRepair:return "SPACE BATTLE COMPLETE • DAMAGE CLEARED";
+                default:return null;
+            }
+        }
+        private RaceInput ReadInput()
+        {
+            var k=UnityEngine.InputSystem.Keyboard.current;var steering=0f;var accelerate=false;var brake=false;var fire=false;select=back=menu=camera=previewKey=debugKey=recenter=false;level=vertical=0;
+            if(k!=null){steering=(k.rightArrowKey.isPressed||k.pKey.isPressed?1:0)-(k.leftArrowKey.isPressed||k.oKey.isPressed?1:0);accelerate=k.upArrowKey.isPressed||k.qKey.isPressed;brake=k.downArrowKey.isPressed||k.aKey.isPressed;fire=k.spaceKey.isPressed;select=k.enterKey.wasPressedThisFrame||k.spaceKey.wasPressedThisFrame;back=k.escapeKey.wasPressedThisFrame;menu=k.escapeKey.wasPressedThisFrame;camera=k.cKey.wasPressedThisFrame;previewKey=k.pKey.wasPressedThisFrame;debugKey=k.bKey.wasPressedThisFrame;recenter=k.rKey.wasPressedThisFrame;if(k.rightArrowKey.wasPressedThisFrame)level=1;if(k.leftArrowKey.wasPressedThisFrame)level=-1;if(k.downArrowKey.wasPressedThisFrame)vertical=1;if(k.upArrowKey.wasPressedThisFrame)vertical=-1;if(k.tabKey.wasPressedThisFrame&&Application.isEditor)allLevels=!allLevels;if(k.f1Key.wasPressedThisFrame&&Application.isEditor)debug=!debug;}
+            bool primaryHeld=primaryAction.IsPressed(),secondaryHeld=false,menuHeld=false;
+            var gamepadA=false;var gamepadB=false;var questA=false;var questB=false;
+            var gamepad=UnityEngine.InputSystem.Gamepad.current;
+            if(gamepad!=null)
+            {
+                steering=gamepad.leftStick.ReadValue().x;accelerate|=gamepad.rightTrigger.isPressed;brake|=gamepad.leftTrigger.isPressed;
+                gamepadA=gamepad.buttonSouth.isPressed;gamepadB=gamepad.buttonEast.isPressed;
+                primaryHeld|=gamepadA;secondaryHeld|=gamepadB;menuHeld|=gamepad.startButton.isPressed;
+                if(gamepad.dpad.left.wasPressedThisFrame)level=-1;if(gamepad.dpad.right.wasPressedThisFrame)level=1;
+                if(gamepad.dpad.up.wasPressedThisFrame)vertical=-1;if(gamepad.dpad.down.wasPressedThisFrame)vertical=1;
+            }
+            for(var i=0;i<2;i++){var node=i==0?XRNode.LeftHand:XRNode.RightHand;InputDevices.GetDevicesAtXRNode(node,controllers);connected[i]=controllers.Count>0&&controllers[0].isValid;foreach(var c in controllers){if(c.TryGetFeatureValue(CommonUsages.primary2DAxis,out var stick)){var steer=i==(leftHand?1:0);if(steer){steering=Mathf.Abs(stick.x)<.1f ? 0 : stick.x;if(Mathf.Abs(stick.y)>.7f&&!prevStick)vertical=stick.y>0?-1:1;if(Mathf.Abs(stick.x)>.7f&&!prevStick)level=stick.x>0?1:-1;prevStick=Mathf.Max(Mathf.Abs(stick.y),Mathf.Abs(stick.x))>.7f;}}
+                if(c.TryGetFeatureValue(CommonUsages.triggerButton,out var trigger)){if(i==(leftHand?1:0))accelerate=trigger;else brake=trigger;}
+                var primary=c.TryGetFeatureValue(CommonUsages.primaryButton,out var a)&&a;
+                var secondary=c.TryGetFeatureValue(CommonUsages.secondaryButton,out var b)&&b;
+                primaryHeld|=primary;secondaryHeld|=secondary;
+                if(i==1){questA|=primary;questB|=secondary;}
+                if(c.TryGetFeatureValue(CommonUsages.menuButton,out var m))menuHeld|=m;}}
+            fire|=primaryHeld || primaryAction.WasPressedThisFrame();
+            if(waitForFireRelease)
+            {
+                waitForFireRelease=fire;
+                fire=false;
+            }
+            var aPressed=primaryHeld&&!prevSelect;var bPressed=secondaryHeld&&!prevBack;
+            var courseMenu=!running&&(screen==Screen.Home||screen==Screen.Levels||screen==Screen.Preview);
+            var heldA=questA||gamepadA;var heldB=questB||gamepadB;
+            var (confirm,cancel,unlock)=menuState.CourseButtons(courseMenu,
+                heldA,heldB, aPressed,bPressed,Time.unscaledTime,questA&&questB||gamepadA&&gamepadB);
+            if(unlock)
+            {
+                allLevels=true;
+                if(screen==Screen.Home)HomeAction(2);
+            }
+            select|=confirm;back|=cancel;camera|=!courseMenu&&cancel;menu|=menuHeld&&!prevMenu;
+            prevSelect=primaryHeld;prevBack=secondaryHeld;prevMenu=menuHeld;
+            var bothConnected=connected[0]&&connected[1];
+            if(XRSettings.enabled&&running&&lastConnected&&!bothConnected){race.Pause();audio.Pause(true);}
+            lastConnected=bothConnected;
+            if(running&&menu&&!settingsFromPause)back=false;if(running&&camera&&!settingsFromPause)back=false;
+            if(running&&!race.Paused&&fire&&select)select=false;
+            return new RaceInput(steering,accelerate,brake,fire,select,back,camera,recenter);
+        }
+        private bool select,back,menu,camera,previewKey,debugKey,recenter;private int level,vertical;
+        private void BeginResult()
+        {
+            submitted=false;initialCursor=0;result.Reset();result.Tick(0,race,board);
+            if(race.State==RaceState.Complete){var final=race.Level==20;audio.Complete(final);hud.Celebrate(final,menuState.Quality);}
+        }
+        private void EnterInitials()
+        {
+            if(back){ClosePrompt();return;}
+            if(board.Consent==true)
+            {
+                if(level!=0){var i=Glyphs.IndexOf(initials[initialCursor]);initials[initialCursor]=Glyphs[(i+level+Glyphs.Length)%Glyphs.Length];}
+                if(vertical!=0)initialCursor=(initialCursor+vertical+3)%3;
+                if(select){if(initialCursor<2)initialCursor++;else SaveResult();}
+                return;
+            }
+            if(level!=0||vertical!=0)result.PromptSelection=Mathf.Clamp(result.PromptSelection+(level!=0?level:vertical),0,2);
+            if(select){if(result.PromptSelection==0)AllowResult();else if(result.PromptSelection==1)DenyResult();else ClosePrompt();}
+        }
+        private static string Assists(Assist a)=>a.ToString().ToUpperInvariant();
+        private void DetailMenu()
+        {
+            if(running)return;
+            if(screen==Screen.Leaderboard)
+            {
+                var body="";if(board.Consent==true){for(var i=0;i<board.Entries.Count;i++){var e=board.Entries[i];body+=(i+1).ToString("D2")+"  "+e.Initials+"  "+e.Score.ToString("N0").PadLeft(11)+"   LV "+e.Level.ToString("D2")+"   "+e.Date+"\n";}if(board.Entries.Count==0)body="NO SCORES YET";}
+                else body="SCORES ARE KEPT ONLY ON THIS HEADSET.\nTHREE INITIALS, SCORE, LEVEL AND DATE.\nNO ACCOUNTS • NO NETWORK • REVOKE ANY TIME";
+                hud.SetMenuText("LEADERBOARD",board.Consent==true?"LOCAL TOP 10":"LOCAL ONLY / CONSENT REQUIRED",board.Consent==true?"ENTER: REVOKE & DELETE":"ENTER: ALLOW LOCAL SCORES",body+(board.LastError.Length>0?"\n"+board.LastError:""),"B / ESC: BACK");
+            }
+        }
+    }
+}

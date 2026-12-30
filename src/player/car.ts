@@ -95,10 +95,9 @@ function box(
 
 function loft(sections: Section[]): BufferGeometry {
   const vertices: number[] = [];
-  const uvs: number[] = [];
   const indices: number[] = [];
   const sides = 20;
-  for (const [ring, section] of sections.entries()) {
+  for (const section of sections) {
     const { z, width, bottom, top } = section;
     const points = Array.from({ length: 20 }, (_, index) => {
       const angle = (index / 20) * Math.PI * 2;
@@ -109,10 +108,7 @@ function loft(sections: Section[]): BufferGeometry {
         bottom + ((sine + 1) / 2) * (top - bottom),
       ] as const;
     });
-    for (const [index, [x, y]] of points.entries()) {
-      vertices.push(x ?? 0, y ?? 0, z);
-      uvs.push(index / (sides - 1), ring / Math.max(1, sections.length - 1));
-    }
+    for (const [x, y] of points) vertices.push(x ?? 0, y ?? 0, z);
   }
   for (let ring = 0; ring < sections.length - 1; ring++) {
     for (let point = 0; point < sides; point++) {
@@ -130,7 +126,6 @@ function loft(sections: Section[]): BufferGeometry {
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3));
-  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;

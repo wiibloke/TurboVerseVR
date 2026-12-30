@@ -44,7 +44,6 @@ import { projectilePosition, type GameModel } from '../game/model.ts';
 import { enemyFireArtworkUrl, iconUrl } from '../ui/icons.ts';
 import { glowTexture, pickupGlowTexture } from '../environment/textures.ts';
 import { WorldTransition } from './world-transition.ts';
-import { arcadePalette } from '../core/arcade.ts';
 
 const pickupColors: Record<PickupKind, number> = {
   speed: 0x58f5a1,
@@ -1342,19 +1341,6 @@ export class VisualEffects {
   }
 
   update(model: GameModel, dt: number, cameraView = 1): void {
-    const palette = arcadePalette(model.environment);
-    this.pickupAuraMaterial.color.setHex(palette.pickup);
-    this.pickupGroundMaterial.color.setHex(palette.pickup);
-    this.pickupFrameMaterial.color.setHex(
-      model.environment === 'sci-fi' ? palette.edge : palette.pickup,
-    );
-    this.afterburnerOuter.material.color.setHex(
-      model.environment === 'sci-fi' ? palette.opposite : palette.pickup,
-    );
-    this.afterburnerInner.material.color.setHex(
-      model.environment === 'sci-fi' ? palette.edge : 0x72efff,
-    );
-    this.afterburnerCore.material.color.setHex(0xffffff);
     const center = roadCenter(
       model.distance - CONFIG.playerZ,
       model.levelConfig.bend,
@@ -1536,17 +1522,8 @@ export class VisualEffects {
         visual.frame.visible = this.native && !!url && !pickup.breaker;
         visual.core.visible = visual.frame.visible;
         if (visual.core.visible) {
-          const color =
-            model.environment === 'real' &&
-            (pickup.kind === 'speed' ||
-              pickup.kind === 'turbo' ||
-              pickup.kind === 'bonus')
-              ? palette.pickup
-              : model.environment === 'sci-fi' && pickup.kind === 'fire'
-                ? palette.opposite
-                : pickupColors[pickup.kind];
-          visual.core.material.color.setHex(color);
-          visual.core.material.emissive.setHex(color);
+          visual.core.material.color.setHex(pickupColors[pickup.kind]);
+          visual.core.material.emissive.setHex(pickupColors[pickup.kind]);
           visual.core.rotation.y = model.elapsed * 0.7 + index;
           visual.frame.rotation.y = model.elapsed * 0.2 + index;
         }
@@ -1664,25 +1641,24 @@ export class VisualEffects {
             )
           : center) +
         model.playerOffset;
-      const length =
-        model.afterburnerLength * flicker * (this.native ? 1.15 : 1);
+      const length = model.afterburnerLength * flicker;
       const height = model.breakerTravel
         ? model.breakerTravelHeight
         : model.track.height;
       this.afterburnerOuter.position.set(
-        x - (this.native ? 0.7 : 0),
+        x,
         0.65 + height,
-        model.playerRoadZ + 2.4 + length / 2,
+        model.playerRoadZ + 1.8 + length / 2,
       );
       this.afterburnerOuter.scale.set(
-        model.afterburnerWidth * (this.native ? 0.95 : 1.4),
+        model.afterburnerWidth * 1.4,
         length,
         model.afterburnerWidth,
       );
       this.afterburnerInner.position.set(
-        x + (this.native ? 0.7 : 0),
+        x,
         0.65 + height,
-        model.playerRoadZ + 2.4 + length * 0.34,
+        model.playerRoadZ + 1.8 + length * 0.34,
       );
       this.afterburnerInner.scale.set(
         model.afterburnerWidth * 0.8,

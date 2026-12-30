@@ -1,0 +1,72 @@
+TURBO VERSE VR - IMPLEMENTATION PROMPTS
+01 - PROJECT AND QUEST 3 PLATFORM
+
+COPY THIS PROMPT TO GITHUB COPILOT IN THE UNITY REPOSITORY
+Implement the following requirements in the active Unity project
+TurboVerseVR/TurboVerseVR (the nested folder), not the legacy TurboVerseVR/unity
+folder and not the Three.js/web project. Preserve the repository's unrelated
+changes. Work through requirements/ in numeric order; each prompt is a separate
+implementation slice. Do not report a device result as tested unless it was
+actually run on that device. Do not claim Quest 3 exclusivity for an API unless
+the current official package/device documentation establishes it.
+
+PROJECT AND PRODUCT
+- Build an original 3D arcade combat racer for Meta Quest, optimized for Quest 3.
+- Deliver a 20-level campaign; each race is 180 seconds at normal speed and can
+  finish earlier with acceleration/speed upgrades. Preserve fixed level identity
+  and authored routes while allowing seeded per-run variety.
+- Two selectable modes share progression, combat, levels and mini-games:
+  Classic Arcade = a virtual screen/arcade presentation; Immersive VR = spatial
+  3D chase/cockpit racing. Classic is the default in the existing native design.
+- The game must remain playable in desktop Unity Editor for quick iteration,
+  with keyboard input; physical Quest 3 is required for final performance/comfort
+  validation. Support Quest 2/3S only as graceful fallback when explicitly
+  supported by the chosen runtime; do not silently relabel 3S as Quest 3.
+- No backend, accounts, subscriptions, cloud dependency or paid asset/API is
+  required for core play. Local scores/settings only. No external art/music
+  service. Preserve original supplied art and music; import assets from the
+  sibling project when appropriate, not from untrusted external sources.
+
+CURRENT REPOSITORY BASELINE
+- Unity editor 6000.3.31f1; URP 17.3.0; Unity OpenXR 1.19.1; Unity OpenXR:
+  Meta 2.7.1; XR Management 4.6.1; Input System 1.20.2; Test Framework 1.6.0.
+- Android currently targets ARM64/IL2CPP, Vulkan only, Android min API 29,
+  target API 34, package com.wiibloke.turboversevr, product TurboVerse VR.
+  Keep these unless an official current compatibility requirement requires a
+  reviewed change. Do not add GLES as a hidden Android fallback.
+- The active Unity scene is Assets/Scenes/SampleScene.unity; runtime bootstraps
+  ArcadeGame. Preserve or replace this bootstrap deliberately. The current Unity
+  implementation is a prototype: a straight road, 20 selectable IDs, generic
+  gold pickups, simple preview and world-toggle B; it is not feature-complete.
+- The old unity/ project contains empty QuestPerformance and PlatformSetup files;
+  do not target it. The real active project is TurboVerseVR/TurboVerseVR.
+- QuestPerformance currently requests 120 then 90, applies 1.25x eye scale and
+  enables an occlusion mesh on Quest 3; it does not implement all requested
+  quality tiers, dynamic foveation, refresh selection or device capability checks.
+- The sibling turboverselite/src and TurboVerseVR/src are behavioral sources.
+  Core reference: turboverselite/src/config/{tracks,game}.ts, game/{model,demo,
+  space,breaker}.ts, core/{camera,quality,view}.ts, environment/, player/,
+  effects/, audio/, ui/, and tests/game.test.ts. The nested Unity project is the
+  destination, not a TypeScript port dependency.
+
+PLATFORM ACCEPTANCE
+- Make project boot deterministic and usable in Editor, desktop standalone and
+  Android/Quest. Do not require Three.js, web hosting or a Node process at runtime.
+- Enable the Meta Quest OpenXR feature, Quest touch controller profile(s) and
+  Meta Display Utilities. Verify `TryGetSupportedDisplayRefreshRates` and
+  `TryRequestDisplayRefreshRate` in the official Meta package, not a hardcoded
+  success assumption. Enable the standard OpenXR foveation feature if supported.
+- Do not declare an exclusive Ultra API without official verification. Keep
+  cross-device features separate from Quest 3-only capability gates; see 10.
+- Add reproducible Editor tests and a headless build command. Keep secrets and
+  release signing credentials outside source control.
+- Done when: project opens with the specified baseline; Android ARM64 Vulkan
+  builds; desktop can run the existing simple race; a Quest device reports actual
+  refresh capability and an explicit fallback; and build/validation instructions
+  exist without depending on a developer-specific absolute path.
+
+IMPLEMENTATION ORDER
+01 platform -> 02 architecture -> 03 track engine -> 04 driving/combat ->
+05 worlds -> 06/07 mini-games -> 08 menus/demos -> 09 VR/controls ->
+10 graphics -> 11 HUD/audio -> 12 verification/release.
+Use this file as context for every subsequent prompt.

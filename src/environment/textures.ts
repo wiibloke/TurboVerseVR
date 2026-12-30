@@ -518,41 +518,17 @@ export function nebulaTexture(width = 512, height = 256): DataTexture {
       const i = (y * width + x) * 4;
       data[i] = Math.min(
         255,
-        20 + bright * 155 + violet * bright * 125 + star * 180 - dark * 8,
+        8 + bright * 115 + violet * bright * 95 + star * 180 - dark * 8,
       );
       data[i + 1] = Math.min(
         255,
-        15 + bright * 105 + cyan * 150 + star * 210 - dark * 8,
+        11 + bright * 100 + cyan * 110 + star * 210 - dark * 8,
       );
       data[i + 2] = Math.min(
         255,
-        65 + bright * 190 + cyan * 175 + star * 230 - dark * 16,
+        28 + bright * 190 + cyan * 140 + star * 230 - dark * 16,
       );
       data[i + 3] = 255;
-    }
-  }
-  const texture = new DataTexture(data, width, height, RGBAFormat);
-  texture.colorSpace = SRGBColorSpace;
-  texture.magFilter = LinearFilter;
-  texture.minFilter = LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.needsUpdate = true;
-  return texture;
-}
-
-export function waterfallTexture(): DataTexture {
-  const width = 64;
-  const height = 128;
-  const data = new Uint8Array(width * height * 4);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const edge = Math.max(0, 1 - Math.abs((x / (width - 1) - 0.5) * 2));
-      const streak = noise(x / 3, y / 18, 31) * 0.65 + random(x, y, 43) * 0.35;
-      const index = (y * width + x) * 4;
-      data[index] = 125 + streak * 95;
-      data[index + 1] = 205 + streak * 50;
-      data[index + 2] = 255;
-      data[index + 3] = Math.round(edge ** 0.55 * (0.48 + streak * 0.52) * 235);
     }
   }
   const texture = new DataTexture(data, width, height, RGBAFormat);

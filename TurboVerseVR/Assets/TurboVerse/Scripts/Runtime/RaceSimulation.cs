@@ -1,0 +1,681 @@
+using System;
+using UnityEngine;
+
+namespace TurboVerse
+{
+    public enum WorldKind { Terra,Neon,Real=Terra,SciFi=Neon }
+    public enum RaceState { Ready,Loading,Playing,Paused,Complete,Over }
+    public enum RaceMode { Campaign,ExplicitLevel,LevelPreviewDemo,AttractDemo }
+    public enum RacePhase { Road,Jump,Landing,TunnelBreakerTravel,TunnelBreaker,SpaceLaunch,SpaceFlight,SpaceBattle,SpaceReturn,EntryLane,Maze }
+    public enum Assist { Off,Low,Medium,High }
+    public enum GameEvent { Shoot,EnemyShoot,Enemy,AmmoDrop,Pickup,Collision,Obstacle,Crash,Landing,World,Cyclone,SpaceStart,SpaceMiss,SpaceCollision,SpaceHit,SpaceEnemyShoot,SpaceRepair,SpaceBonus,SpaceReturn,BreakerStart,BreakerCar,BreakerRow,BreakerMiss,BreakerRelease,BreakerHit,BreakerEnd,BreakerReward,Over,Complete,RoadBonus,MazeJunction,MazeBoost,MazeLoop,MazeCrash,MazeFinish }
+    public readonly struct RaceInput
+    {
+        public readonly float Steering; public readonly bool Accelerate,Brake,Fire,Select,Back,Camera,Recenter;
+        public RaceInput(float steering,bool accelerate,bool brake,bool fire,bool select=false,bool back=false,bool camera=false,bool recenter=false)
+        {Steering=Mathf.Clamp(steering,-1,1);Accelerate=accelerate;Brake=brake;Fire=fire;Select=select;Back=back;Camera=camera;Recenter=recenter;}
+    }
+    public sealed class RaceSimulation
+    {
+        public const int LevelCount=20; public const float PickupWindow=2.3f,RaceDuration=360f,RoadWidth=16f,FixedStep=1f/60f;
+        public int Level {get;private set;}=1; public float Distance {get;private set;} public float Elapsed {get;private set;} public float RealElapsed {get;private set;}
+        public float Speed {get;private set;}=25; public float Lateral {get;private set;} public int Score {get;private set;} public int Damage {get;private set;}
+        public int FireMultiplier {get;private set;}=1; public bool FireLocked {get;private set;} public int SpeedGear {get;private set;} public int SpeedMultiplier=>TrackSchedule.Gears[SpeedGear];
+        // Effective engine multiplier; it pulls up through each gear instead of jumping, and tapers near the top.
+        public float Drive {get;private set;}=1;
+        public bool Finished=>State==RaceState.Complete||State==RaceState.Over; public WorldKind World {get;private set;}=WorldKind.Real;
+        public RaceState State {get;private set;}=RaceState.Ready; public RacePhase Phase {get;private set;}=RacePhase.Road; public RaceMode Mode {get;private set;}
+        public Assist AccelerationAssist=Assist.Low,SteeringAssist=Assist.Low; public bool Paused=>State==RaceState.Paused; public bool IsDemo=>Mode==RaceMode.AttractDemo||Mode==RaceMode.LevelPreviewDemo;
+        public static float SteeringHelp(Assist assist)=>assist==Assist.High?.5f:assist==Assist.Medium?.3f:assist==Assist.Low?.15f:0;
+        public int Seed {get;private set;} public int LevelsPlayed {get;private set;}=1; public int Unlocked {get;private set;}=1; public float Shield {get;private set;}
+        public float Turbo {get;private set;} public float TurboPower {get;private set;} public bool TurboActive=>Turbo>0; public float JumpHeight {get;private set;}
+        public float CornerLoad {get;private set;} public float CornerDrag {get;private set;}
+        public float SpeedFraction=>Mathf.Clamp01(Mathf.Min(Speed,25)*Drive/(25f*TrackSchedule.Gears[TrackSchedule.Gears.Length-1]));
+        public float SteeringVelocity {get;private set;} public float Cornering {get;private set;} public float Recovery {get;private set;} public float CrashAge {get;private set;}
+        public float VisualTime {get;private set;} public float MiniTime {get;private set;} public float PhaseTime {get;private set;}
+        public int FireEncountered {get;private set;} public int FireCollected {get;private set;} public int FireBoosts {get;private set;}
+        public int Bonus=>Result?.Points??0; public int DistancePoints {get;private set;} public int Branch {get;private set;}=1;
+        public int BankedScore {get;private set;}
+        public int LevelBaseScore=>Score-BankedScore-(State==RaceState.Complete?Bonus:0);
+        public int LevelScore=>Score-BankedScore;
+        public int DisplayedScore=>State==RaceState.Complete?BankedScore+LevelBaseScore+DisplayedBonus:Score;
+        public int DisplayedLevelScore=>DisplayedScore-BankedScore;
+        public int DisplayedBonus=>Result?.Display.Points??0;
+        public bool JumpFailed {get;private set;}
+        public bool GravelActive {get;private set;}
+        public bool SnowActive {get;private set;}
+        public string RoadSurface {get;private set;}="tarmac";
+        public float RoadGrip {get;private set;}=1;
+        public float Spin {get;private set;}
+        public float CycloneHit {get;private set;}
+        public float RoadBonus {get;private set;}
+        public int RoadBonusCount {get;private set;}
+        public bool RoadBonusCollected(int index)=>roadBonuses.Contains(index);
+        public Cyclone? UpcomingCyclone {get;private set;}
+        private readonly System.Collections.Generic.HashSet<int> roadPatches=new System.Collections.Generic.HashSet<int>(),cyclones=new System.Collections.Generic.HashSet<int>(),roadBonuses=new System.Collections.Generic.HashSet<int>();
+        public RaceResult Result {get;private set;}
+        private float finishTime;
+        public float FinishTime=>finishTime;
+        public event Action<GameEvent> Event;
+        private float accumulator,scoreProgress,gearTime,fireCooldown,boostTimer,collisionCooldown,spin,landing,landingGrip; private int jumpIndex,junctionIndex; private bool turboEnding;
+        private float originDistance,originElapsed,originReal,originLane;private int originPoints;
+        private readonly float[] boosts=new float[3];private bool branchChosen;private int lastSplit; private float enemyTimer;private int featureZone;private WorldKind featureOrigin;
+        public const int PickupCount=23, ShotCount=112, EnemyShotCount=48;
+        public readonly Enemy[] Enemies=new Enemy[18];public readonly Projectile[] Shots=new Projectile[ShotCount];public readonly Projectile[] EnemyShots=new Projectile[EnemyShotCount];
+        public readonly Pickup[] Pickups=new Pickup[PickupCount];
+        public readonly System.Collections.Generic.HashSet<int> HitObstacles=new System.Collections.Generic.HashSet<int>();
+        public string LastPickup { get; private set; }
+        public int LastEnemyWeapon {get;private set;}
+        public bool Afterburner { get; private set; }
+        private bool queuedFire;
+        private static readonly float[][] Fans = {
+            new[]{0f},new[]{-.5f,.5f},new[]{-1.2f,-.4f,.4f,1.2f},
+            new[]{-1.8f,-1.25f,-.7f,-.2f,.2f,.7f,1.25f,1.8f}
+        };
+        private readonly int[] bag={0,1,2};private int bagIndex=3;private int spawnCount,lastLane=-99,killCount;private float lastSpawn;private SeedRandom rng=new SeedRandom(1);
+        public TrackScheduleData Schedule=>TrackSchedule.Get(Level);
+        public BonusLane Entry=>Schedule.Entry;
+        public float EntryDistance {get;private set;}
+        public float EntrySpeed {get;private set;}
+        private float entryBoostSpeed;
+        public float EntryOffset {get;private set;}
+        public bool OnEntryLane=>Phase==RacePhase.EntryLane||
+            Phase==RacePhase.TunnelBreakerTravel&&!BreakerReturning&&BreakerTravelProgress<.78f||
+            Phase==RacePhase.SpaceLaunch&&PhaseTime<.16f;
+        public bool EntryBoost=>(OnEntryLane&&EntryDistance>=Entry.BoostAt)||Phase==RacePhase.SpaceLaunch;
+        public bool EntryAhead=>Phase==RacePhase.Road&&Entry!=null&&Distance<Entry.Start&&Entry.Start-Distance<220;
+        public float RoadWidthAt=>TrackSchedule.Profile(Distance,Level,Branch,World).Width(Distance);
+        public float FlameLength=>Mathf.Lerp(2.5f+1.3f*SpeedGear,14,TurboPower);
+        public float FlameWidth=>Mathf.Lerp(.65f+.18f*SpeedGear,2.4f,TurboPower);
+        public int Position {get {var position=1;foreach(var rival in Enemies)if(rival.Active&&rival.Z<8)position++;return position;}}
+        public float GearProgress=>SpeedGear>=TrackSchedule.Gears.Length-1?1:Mathf.Clamp01(Mathf.InverseLerp(SpeedGear>0?TrackSchedule.Gears[SpeedGear-1]:0,SpeedMultiplier,Drive)*.6f+gearTime/ShiftDelay*.4f);
+        public const float ShiftDelay=.45f;
+        public void Start(int level) => Start(level,Mode,Seed);
+        public void Start(int level,RaceMode mode,int seed=1)
+        {
+            Level=Mathf.Clamp(level,1,LevelCount);Mode=mode;Seed=seed;rng=new SeedRandom(seed);Distance=Elapsed=RealElapsed=VisualTime=MiniTime=PhaseTime=0;Speed=25;Lateral=0;Score=DistancePoints=Damage=0;scoreProgress=0;FireMultiplier=1;FireLocked=false;FireBoosts=FireEncountered=FireCollected=0;Shield=Turbo=TurboPower=0;turboEnding=false;JumpHeight=0;SteeringVelocity=Cornering=CornerLoad=CornerDrag=Recovery=CrashAge=0;State=RaceState.Playing;Phase=RacePhase.Road;World=WorldKind.Real;accumulator=gearTime=fireCooldown=boostTimer=collisionCooldown=spin=landing=landingGrip=enemyTimer=lastSpawn=0;jumpIndex=junctionIndex=bagIndex=spawnCount=killCount=0;bagIndex=3;lastLane=-99;branchChosen=false;lastSplit=0;Result=null;finishTime=0;JumpFailed=false;BankedScore=0;LevelsPlayed=1;for(var i=0;i<boosts.Length;i++)boosts[i]=0;
+            for(var i=0;i<Enemies.Length;i++)Enemies[i]=default;for(var i=0;i<Shots.Length;i++)Shots[i]=default;for(var i=0;i<EnemyShots.Length;i++)EnemyShots[i]=default;for(var i=0;i<Pickups.Length;i++)Pickups[i]=default;Breaker.Reset();Maze.Reset();BreakerReturning=false;BreakerResult=BreakerEnd.None;BreakerWon=false;BreakerReward=string.Empty;ReturnSpin=SpaceRoadReturn=0;SpaceAttempted=SpaceMissed=SpaceFailed=false;miniScore=0;
+            SpeedGear=0;Drive=1;Branch=1;featureZone=0;featureOrigin=WorldKind.Real;LastPickup=null;Afterburner=queuedFire=false;
+            LastEnemyWeapon=0;
+            HitObstacles.Clear();
+            roadPatches.Clear();cyclones.Clear();roadBonuses.Clear();GravelActive=SnowActive=false;Spin=CycloneHit=RoadBonus=RoadBonusCount=0;UpcomingCyclone=null;
+            EntryDistance=EntrySpeed=EntryOffset=entryBoostSpeed=0;
+            SpaceGame.Reset();
+            Schedule.BuildPickups(Level,seed);
+            if (Schedule.Pickups.Count>Pickups.Length) throw new InvalidOperationException("Road pickup pool exhausted");
+            for(var i=0;i<Schedule.Pickups.Count;i++)
+            {
+                var p=Schedule.Pickups[i];
+                var at=p.Time*TrackSchedule.Pace;
+                var lane=Mathf.Min(4.2f,TrackSchedule.Profile(at,Level,Branch).Width(at)*.5f-1.4f);
+                Pickups[i]=new Pickup{Active=true,Kind=p.Kind,At=at,Lane=p.Kind=="turbo"?0:(i%3-1)*lane};
+            }
+        }
+        public void Next()
+        {
+            var previous=Score;var damage=Damage;var speed=SpeedGear;var shield=Shield;var played=LevelsPlayed;
+            var timers=(float[])boosts.Clone();
+            var locked=FireLocked;var collected=FireCollected;var encountered=FireEncountered;
+            Start(Mathf.Min(20,Level+1),RaceMode.Campaign,Seed);
+            BankedScore=previous;Score=previous;scoreProgress=previous;Damage=damage;SpeedGear=speed;Drive=SpeedMultiplier;Shield=shield;LevelsPlayed=Mathf.Min(20,played+1);
+            for(var i=0;i<timers.Length;i++) if(timers[i]>0){boosts[i]=timers[i];FireBoosts++;}
+            FireCollected=collected;FireEncountered=encountered;FireLocked=locked;
+            UpdateFire();
+        }
+        public void Retry()
+        {
+            var banked=BankedScore;var played=LevelsPlayed;var level=Level;var mode=Mode;var seed=Seed;
+            Start(level,mode,seed);BankedScore=banked;Score=banked;scoreProgress=banked;LevelsPlayed=played;
+        }
+        public void RestartCampaign()=>Start(1,RaceMode.Campaign,Seed);
+        public void AdvanceTimeBonus(float dt){if(State==RaceState.Complete)Result?.Tick(dt);}
+        public void CompleteLevel(float actual)
+        {
+            if(State==RaceState.Complete)return;
+            finishTime=Mathf.Max(0,actual);RealElapsed=finishTime;Result=new RaceResult(finishTime);
+            Score+=Bonus;scoreProgress=Score;State=RaceState.Complete;Unlocked=Mathf.Max(Unlocked,Mathf.Min(20,Level+1));Event?.Invoke(GameEvent.Complete);
+        }
+        public void Pause() {if(State==RaceState.Playing){State=RaceState.Paused;queuedFire=false;}}
+        public void Resume() {if(State==RaceState.Paused)State=RaceState.Playing;}
+        public void Exit() {var seed=Seed;Start(1,RaceMode.Campaign,seed);State=RaceState.Ready;Phase=RacePhase.Road;SpaceGame.Reset();ClearPools();}
+        public void SetWorld(WorldKind world) {if(World==world)return;World=world;Event?.Invoke(GameEvent.World);}
+        public void Tick(float dt,RaceInput input)
+        {
+            // A short button press can start and end between two simulation steps at 120 Hz.
+            queuedFire |= input.Fire && State==RaceState.Playing;
+            accumulator+=Mathf.Max(0,dt);
+            while(accumulator+1e-6f>=FixedStep)
+            {
+                Step(FixedStep,queuedFire && !input.Fire ? new RaceInput(input.Steering,input.Accelerate,input.Brake,true) : input);
+                queuedFire=false;
+                accumulator-=FixedStep;
+            }
+        }
+        public void Step(float dt,RaceInput input)
+        {
+            if(State!=RaceState.Playing){if(State==RaceState.Complete)AdvanceTimeBonus(dt);return;}dt=Mathf.Clamp(dt,0,.05f);VisualTime+=dt;
+            if(InMiniGame) {MiniStep(dt,input);return;}
+            RealElapsed+=dt;ReturnSpin=Mathf.Max(0,ReturnSpin-dt);SpaceRoadReturn=Mathf.Max(0,SpaceRoadReturn-dt);collisionCooldown=Mathf.Max(0,collisionCooldown-dt);Recovery=Mathf.Max(0,Recovery-dt);Shield=Mathf.Max(0,Shield-dt);
+            Spin=Mathf.Max(0,Spin-dt);CycloneHit=Mathf.Max(0,CycloneHit-dt);RoadBonus=Mathf.Max(0,RoadBonus-dt);
+            if(CrashAge>0){CrashAge+=dt;if(CrashAge>=1.2f){State=RaceState.Over;Event?.Invoke(GameEvent.Over);}return;}
+            if(Recovery>0)return;
+            UpdateThrottle(dt,input);
+            var assistance=IsDemo?1:SteeringHelp(SteeringAssist);
+            var guiding=IsDemo&&EntryAhead;
+            var steering=guiding?Mathf.Clamp(Entry.Centre-Lateral,-1,1):input.Steering;
+            UpdateSteering(dt,steering,SpeedFraction);var response=steering==0?85:75;
+            var road=RoadWidthAt;var profile=Split(Distance);var boundary=road*.5f-1;
+            var previousPatch=Schedule.PatchAt(Distance-8);
+            GravelActive=World==WorldKind.Terra&&!profile.Active&&previousPatch.HasValue&&previousPatch.Value.Kind=="gravel"&&previousPatch.Value.Id<100;
+            SnowActive=World==WorldKind.Terra&&!profile.Active&&previousPatch.HasValue&&previousPatch.Value.Kind=="snow"&&previousPatch.Value.Id<100;
+            RoadSurface=TrackSchedule.SurfaceAt(Level,Distance,World);
+            if(GravelActive)RoadSurface="gravel";if(SnowActive)RoadSurface="snow";
+            RoadGrip=TrackSchedule.Grip(RoadSurface);
+            var patchGrip=RoadGrip;
+            var wind=TrackData.Get(Level).Wind;
+            if(World==WorldKind.Neon)wind*=.7f;
+            if(wind>0&&Phase==RacePhase.Road)Lateral+=Mathf.Sin(VisualTime*2.4f)*wind*dt;
+            foreach(var zone in Schedule.Splits){var forced=TrackSchedule.Feature(Level,zone.Id);if(!forced.HasValue)continue;if(featureZone==0&&Distance>=zone.At&&Distance<=zone.At+zone.Length){featureZone=zone.Id;featureOrigin=World;SetWorld(forced.Value);}if(featureZone==zone.Id&&Distance>zone.At+zone.Length){featureZone=0;SetWorld(featureOrigin);}}
+            if(Mathf.Abs(steering)<.05f&&assistance>0&&Mathf.Abs(Lateral)>boundary*.8f)SteeringVelocity=Mathf.MoveTowards(SteeringVelocity,-Mathf.Sign(Lateral)*assistance*4,response*dt);
+            var curvature=TrackCache.Get(Level).Sweep(Distance,30);
+            var load=Phase==RacePhase.Jump?0:CornerPush(curvature,SpeedFraction,Level,patchGrip,World)*(1-profile.Blend);
+            CornerLoad=Mathf.Abs(load)/Mathf.Max(.01f,SteerLimit(SpeedFraction)*Mathf.Lerp(1,patchGrip,.75f));
+            var corner=load*(1-assistance);
+            if(assistance>0&&Mathf.Abs(Lateral)>road*.5f)corner+=Mathf.Sign(Lateral)*2.4f*assistance;
+            if(guiding)corner=0;
+            Cornering=corner;
+            // Loose surfaces dull steering, but not so far that lane changes become sluggish at speed.
+            Lateral+= (SteeringVelocity*Mathf.Lerp(1,patchGrip,.75f)+corner)*dt;
+            var scrub=SpeedFraction*(.05f*Mathf.Abs(SteeringVelocity)/11+.2f*Mathf.Clamp01((CornerLoad-.6f)/.6f));
+            CornerDrag=Mathf.MoveTowards(CornerDrag,scrub,(scrub>CornerDrag?.8f:.4f)*dt);
+            if(GravelActive)Lateral+=Mathf.Sin(Elapsed*4)*2.8f*dt;
+            if(SnowActive)
+            {
+                Lateral+=Mathf.Sin(Elapsed*5)*4*dt;
+                if(previousPatch.HasValue&&roadPatches.Add(previousPatch.Value.Id)&&rng.Next()<.6f)Spin=1.1f;
+            }
+            if(Spin>0)Lateral+=Mathf.Sign(Lateral==0?1:Lateral)*(Mathf.Abs(Lateral)>boundary?4:1.5f)*dt;
+            var clamp=road*.5f+(SteeringAssist==Assist.Off?1.05f:.8f);Lateral=Mathf.Clamp(Lateral,-clamp,clamp);
+            if(Mathf.Abs(Lateral)>road*.5f+1)Crash();
+            var jump=jumpIndex<Jumps.Length?Jumps[jumpIndex]:default;
+            if(jumpIndex<Jumps.Length&&Distance>=jump.At&&Distance<=jump.At+jump.Length)
+            {
+                if(Phase!=RacePhase.Jump){Phase=RacePhase.Jump;PhaseTime=0;if(!input.Accelerate&&AccelerationAssist!=Assist.High||Speed<34&&TurboPower<.5f||SpeedMultiplier<jump.Required) {JumpFailed=true;landing=TrackSchedule.LandingLength(jump.Surface);landingGrip=jump.Surface==LandingSurface.Water?.55f:jump.Surface==LandingSurface.Sand?.7f:.85f;Phase=RacePhase.Landing;Event?.Invoke(GameEvent.Landing);}}
+                if(Phase==RacePhase.Jump&&(!input.Accelerate&&AccelerationAssist!=Assist.High||input.Brake)){Phase=RacePhase.Landing;landing=TrackSchedule.LandingLength(jump.Surface);landingGrip=jump.Surface==LandingSurface.Water?.55f:jump.Surface==LandingSurface.Sand?.7f:.85f;Event?.Invoke(GameEvent.Landing);}
+            }
+            if(jumpIndex<Jumps.Length&&Distance>jump.At+jump.Length){jumpIndex++;Phase=RacePhase.Road;JumpHeight=0;}
+            if(Phase==RacePhase.Jump){PhaseTime+=dt;JumpHeight=Mathf.Sin(Mathf.Clamp01((Distance-jump.At)/jump.Length)*Mathf.PI)*4;}
+            if(Phase==RacePhase.Landing){landing-=dt*Speed*.5525f;if(landing<=0){Phase=RacePhase.Road;landingGrip=0;}}
+            var travel=RoadTravelSpeed(landingGrip)*dt;
+            var previous=Distance;
+            AdvanceRoad(travel);
+            var currentPatch=Schedule.PatchAt(Distance-8);
+            GravelActive=World==WorldKind.Terra&&!Split(Distance).Active&&currentPatch.HasValue&&currentPatch.Value.Kind=="gravel"&&currentPatch.Value.Id<100;
+            SnowActive=World==WorldKind.Terra&&!Split(Distance).Active&&currentPatch.HasValue&&currentPatch.Value.Kind=="snow"&&currentPatch.Value.Id<100;
+            CheckRoadHazards(previous);
+            CheckObstacles(previous);
+            if(junctionIndex<Schedule.Junctions.Count&&Distance>=Schedule.Junctions[junctionIndex].At){var j=Schedule.Junctions[junctionIndex++];if(Mathf.Sign(Lateral)==j.Side&&Mathf.Abs(Lateral)>=TrackSchedule.Width(j.At)*.5f-.8f)SetWorld(j.Branch);else SetWorld(j.Main);}
+            Afterburner=!input.Brake && (input.Accelerate || TurboPower>0);
+            if(Entry!=null&&previous<Entry.Start&&Distance>=Entry.Start)
+            {
+                if(Entry.Space)SpaceAttempted=true;
+                if(Phase==RacePhase.Road&&World==Entry.World&&Entry.Contains(Lateral))
+                {
+                    EntryDistance=Distance-Entry.Start;
+                    EntryOffset=Mathf.Clamp(Lateral-Entry.Centre,-1.35f,1.35f);
+                    EntrySpeed=RoadTravelSpeed(landingGrip);
+                    Phase=RacePhase.EntryLane;PhaseTime=MiniTime=0;
+                    Spin=CycloneHit=0;
+                    Cornering=0;
+                    ClearPools();
+                    return;
+                }
+                if(Entry.Space){SpaceMissed=true;Event?.Invoke(GameEvent.SpaceMiss);}
+            }
+            for(var i=0;i<Pickups.Length;i++)
+            {
+                var p=Pickups[i];
+                if(!p.Active || Distance<p.At-PickupWindow) continue;
+                if(Distance-travel<=p.At+PickupWindow && Mathf.Abs(Lateral-p.Lane)<1.8f)
+                {
+                    Collect(i);
+                    if(InMiniGame)return;
+                }
+                else if(Distance>p.At+PickupWindow)
+                {
+                    if(p.Kind=="fire" || p.Kind=="ammo") { FireEncountered++; UpdateFire(); }
+                    Pickups[i].Active=false;
+                }
+            }
+            fireCooldown=Mathf.Max(0,fireCooldown-dt);
+            if(input.Fire&&fireCooldown<=.00001f){Fire();fireCooldown=.2f;}
+            for(var i=0;i<3;i++)if(boosts[i]>0){boosts[i]-=dt;if(boosts[i]<=0){boosts[i]=0;FireBoosts--;UpdateFire();}}
+            Combat(dt,travel);
+            if(Distance>=TrackSchedule.Distance||Elapsed>=RaceDuration)CompleteLevel(RealElapsed>0?RealElapsed:Elapsed);
+        }
+        private Jump[] Jumps=>Schedule.Jumps;
+        private void CheckRoadHazards(float previous)
+        {
+            var at=Distance-8;var old=previous-8;
+            UpcomingCyclone=null;
+            if(World==WorldKind.Terra&&!Split(at).Active&&Phase==RacePhase.Road&&Recovery<=0)
+            {
+                foreach(var cyclone in Schedule.Cyclones)
+                {
+                    if(cyclone.At>at&&cyclone.At-at<85&&UpcomingCyclone==null)UpcomingCyclone=cyclone;
+                    if(cyclones.Contains(cyclone.Id)||old>cyclone.At+3||at<cyclone.At-3||Mathf.Abs(Lateral-cyclone.X(cyclone.At))>2.4f)continue;
+                    cyclones.Add(cyclone.Id);
+                    if(IsDemo)continue;
+                    Spin=CycloneHit=1.1f;Turbo=TurboPower=0;turboEnding=false;Speed*=.8f;Event?.Invoke(GameEvent.Cyclone);
+                }
+            }
+            for(var i=0;i<2;i++)
+            {
+                var zone=TrackSchedule.BonusAt[i];
+                if(roadBonuses.Contains(i)||Mathf.Abs(at-zone)>20||Mathf.Sign(Lateral)!=TrackSchedule.BonusSide[i]||
+                    Mathf.Abs(Lateral)<TrackSchedule.Width(at)*.5f-2)continue;
+                roadBonuses.Add(i);RoadBonus=1.5f;RoadBonusCount++;AddPickup(150);Event?.Invoke(GameEvent.RoadBonus);
+            }
+        }
+        public SplitProfile Split(float distance) {var active=false;foreach(var z in Schedule.Splits)if(distance>=z.At-110&&distance<=z.At+z.Length+110){active=true;if(lastSplit!=z.Id){lastSplit=z.Id;branchChosen=false;}if(!branchChosen&&distance<z.At){Branch=Lateral<0?-1:1;branchChosen=true;}if(TrackSchedule.Feature(Level,z.Id).HasValue)Branch=1;}if(!active)branchChosen=false;return TrackSchedule.Profile(distance,Level,Branch,World);}
+        public void ApplyDamage(int amount) {if(amount<=0||IsDemo)return;if(Shield>0)return;Damage=Mathf.Clamp(Damage+amount,0,100);SpeedGear=Mathf.Max(0,SpeedGear-TrackSchedule.Impact(amount));Drive=Mathf.Min(Drive,SpeedMultiplier);if(SpeedGear==0)Speed=Mathf.Min(Speed,13);Event?.Invoke(GameEvent.Collision);if(Damage>=100&&CrashAge==0){CrashAge=.001f;Event?.Invoke(GameEvent.Crash);}}
+        public void Repair(int amount) {Damage=Mathf.Clamp(Damage-Mathf.Max(0,amount),0,100);}
+        private void CheckObstacles(float previous)
+        {
+            if(IsDemo||Phase==RacePhase.Jump||collisionCooldown>0)return;
+            foreach(var o in Schedule.Obstacles)
+            {
+                if(HitObstacles.Contains(o.Id)||previous>o.At+1.5f||Distance<o.At-1.5f)continue;
+                var x=o.Side*(TrackSchedule.Width(o.At)*.5f+(o.Kind==0?.4f:1));
+                if(Mathf.Abs(Lateral-x)>(o.Kind==0?1.4f:1.2f))continue;
+                HitObstacles.Add(o.Id);collisionCooldown=1.1f;Lateral-=o.Side*.8f;Speed*=.8f;
+                if(Shield>0)continue;
+                var damage=o.Kind==0?12:o.Kind==1?18:16;
+                ApplyDamage(damage);Event?.Invoke(GameEvent.Obstacle);return;
+            }
+        }
+        public void AddPickup(int points,int fire=0) {Score+=Mathf.Max(0,points);scoreProgress+=Mathf.Max(0,points);if(fire>0)AddFire(fire);}
+        public void AddFire(int tiers=1) {for(var t=0;t<tiers;t++){var found=false;for(var i=0;i<3;i++)if(boosts[i]<=0){boosts[i]=10;FireBoosts++;found=true;break;}if(!found)boosts[0]=10;}UpdateFire();}
+        private void UpdateFire()
+        {
+            var qualifies=FireCollected>=3 && FireCollected>=.8f*FireEncountered;
+            if(FireLocked && !qualifies)
+            {
+                FireLocked=false;
+                if(FireBoosts<2) AddFire(2-FireBoosts);
+            }
+            if(qualifies && FireBoosts>=3) FireLocked=true;
+            FireMultiplier=FireLocked ? 8 : 1<<FireBoosts;
+        }
+        private void Collect(int i)
+        {
+            var p=Pickups[i];Pickups[i].Active=false;
+            LastPickup=p.Kind;
+            if(p.Kind=="speed"){SpeedGear=Mathf.Min(5,SpeedGear+1);AddPickup(50);}
+            else if(p.Kind=="fire"){FireEncountered++;FireCollected++;AddFire();AddPickup(50);}
+            else if(p.Kind=="health"){Repair(50);AddPickup(50);}
+            else if(p.Kind=="shield"){Shield=5;AddPickup(50);}
+            else if(p.Kind=="turbo"){Turbo=3;AddPickup(50);}
+            else if(p.Kind=="ammo"){FireEncountered++;FireCollected++;AddFire();AddPickup(50);}
+            Event?.Invoke(GameEvent.Pickup);
+        }
+        private void Crash()
+        {
+            if(IsDemo){Lateral=0;return;}
+            ApplyDamage(20);Lateral=0;Turbo=0;TurboPower=0;CornerLoad=CornerDrag=0;
+            if(!FireLocked && FireBoosts>0)
+            {
+                var i=Array.FindIndex(boosts,t=>t>0);
+                boosts[i]=0;FireBoosts--;UpdateFire();
+            }
+            Recovery=.8f;Event?.Invoke(GameEvent.Crash);
+        }
+        private void Fire()
+        {
+            var offsets=Fans[FireMultiplier==8?3:FireMultiplier==4?2:FireMultiplier==2?1:0];
+            var height=TrackSchedule.Profile(Distance,Level,Branch,World).Height+JumpHeight;
+            var slot=0;
+            foreach(var o in offsets)
+            {
+                while(slot<Shots.Length && Shots[slot].Active) slot++;
+                if(slot==Shots.Length) break;
+                Shots[slot++]=new Projectile{Active=true,X=Lateral+o,Z=5.7f,Vx=1.8f*o*.5525f,Vz=72*.5525f,Branch=Branch,Height=height};
+            }
+            Event?.Invoke(GameEvent.Shoot);
+        }
+        // Project only road-bound targets into the launch frame. Bullets travel straight in it.
+        private Vector2 RoadTarget(float at,float lane,float reference,int side)
+        {
+            var frame=TrackCache.Get(Level).Frame(at,reference);
+            var target=TrackSchedule.Profile(at,Level,side,World);
+            var origin=TrackSchedule.Profile(reference,Level,Branch,World);
+            var position=TrackSampler.RoadPoint(frame,target.Offset+lane,origin.Offset,0);
+            return new Vector2(position.x,16-position.z);
+        }
+
+        private void Combat(float dt,float travel)
+        {
+            var playerHeight=TrackSchedule.Profile(Distance,Level,Branch,World).Height+JumpHeight;
+            enemyTimer-=dt;var cap=Mathf.Min(18,3+Mathf.Max(1,Level));var active=0;for(var i=0;i<Enemies.Length;i++)if(Enemies[i].Active)active++;
+            if(enemyTimer<=0&&active<cap){enemyTimer=1.65f/TrackData.Get(Level).EnemyFactor+(rng.Next()-.5f)*1.2f;SpawnEnemy();}
+            for(var i=0;i<Enemies.Length;i++)
+            {
+                ref var e=ref Enemies[i];
+                if(!e.Active)continue;
+                e.PreviousZ=e.Z;
+                e.Z+=travel-(e.Speed+(e.FromBehind?10:0))*.5525f*dt;
+                e.PreviousPosition=RoadTarget(Distance-travel+8-e.PreviousZ,e.X,Distance-travel,e.Branch);
+                var at=Distance+8-e.Z;
+                var profile=TrackSchedule.Profile(at,Level,e.Branch,World);
+                var edge=profile.Width(at)*.5f-1.6f;
+                e.Timer-=dt;
+                if(e.Timer<=0)
+                {
+                    e.Target=e.X+(rng.Next()-.5f)*profile.Width(at)*.6f;
+                    e.Timer=1.5f+rng.Next()*2;
+                }
+                e.Target=Mathf.Clamp(e.Target,-edge,edge);
+                var direction=Mathf.Clamp((e.Target-e.X)/2,-1,1);
+                e.Steering=Mathf.MoveTowards(e.Steering,direction,5*dt);
+                e.X=Mathf.MoveTowards(e.X,e.Target,2.8f*Mathf.Abs(e.Steering)*dt);
+                e.X=Mathf.Clamp(e.X,-edge,edge);
+                e.Position=RoadTarget(at,e.X,Distance,e.Branch);
+                e.Height=profile.Height;
+                if(!IsDemo&&e.Branch==Branch&&Mathf.Abs(e.Height-playerHeight)<1.5f&&collisionCooldown<=0&&
+                    Mathf.Abs(e.X-Lateral)<1.8f&&Mathf.Min(e.PreviousZ,e.Z)<=11.5f&&Mathf.Max(e.PreviousZ,e.Z)>=4.5f)
+                {
+                    e.Target=e.X<Lateral?-4.8f:4.8f;e.Timer=1.5f;e.Z+=e.FromBehind||e.Z>8?.8f:-2;
+                    collisionCooldown=1.1f;
+                    if(Shield<=0)ApplyDamage(1+Mathf.FloorToInt(rng.Next()*10));
+                }
+                if(Afterburner && e.Branch==Branch && Mathf.Abs(e.Height-playerHeight)<1.5f &&
+                    e.Position.y>9.8f && e.Position.y<9.8f+FlameLength && Mathf.Abs(e.Position.x-Lateral)<.9f+FlameWidth*.5f)
+                {
+                    e.Active=false;
+                    AddPickup(10);
+                    Event?.Invoke(GameEvent.Enemy);
+                    continue;
+                }
+                e.FireTimer-=dt;
+                e.Flash=Mathf.Max(0,e.Flash-dt);
+                if(e.FireTimer<=0 && JumpHeight==0 && e.Branch==Branch && Mathf.Abs(e.Height-playerHeight)<1.5f &&
+                    (e.Z<3&&e.Z>-80 || e.Z>11&&e.Z<22))
+                {
+                    EnemyFire(e);
+                    e.FireTimer=3/TrackData.Get(Level).EnemyFactor+rng.Next()*.8f;
+                }
+                if(e.Z>35||e.Z<-100)e.Active=false;
+            }
+            for(var i=0;i<EnemyShots.Length;i++)
+            {
+                ref var enemyShot=ref EnemyShots[i];
+                if(!enemyShot.Active)continue;
+                enemyShot.Age+=dt;
+                if(enemyShot.Kind==2)
+                {
+                    var at=Distance-travel+8-enemyShot.Z;
+                    enemyShot.PreviousPosition=RoadTarget(at,enemyShot.X,Distance-travel,enemyShot.Branch);
+                    enemyShot.Z+=travel;
+                    enemyShot.Position=RoadTarget(at,enemyShot.X,Distance,enemyShot.Branch);
+                    enemyShot.Height=TrackSchedule.Profile(at,Level,enemyShot.Branch,World).Height;
+                    continue;
+                }
+                enemyShot.PreviousPosition=new Vector2(enemyShot.X,enemyShot.Z);
+                if(enemyShot.Kind==1)
+                    enemyShot.Vx=Mathf.MoveTowards(enemyShot.Vx,Mathf.Clamp((Lateral-enemyShot.X)*3.5f,-5,5),dt*3.5f);
+                enemyShot.Z+=enemyShot.Vz*dt;
+                enemyShot.X+=enemyShot.Vx*dt;
+                enemyShot.Position=new Vector2(enemyShot.X,enemyShot.Z);
+            }
+            for(var i=0;i<Shots.Length;i++)
+            {
+                ref var s=ref Shots[i];
+                if(!s.Active) continue;
+                s.PreviousPosition=new Vector2(s.X,s.Z);
+                s.Z-=s.Vz*dt; s.X+=s.Vx*dt; s.Age+=dt;
+                s.Position=new Vector2(s.X,s.Z);
+                if(s.Z<-95||s.Age>3)s.Active=false;
+                for(var j=0;s.Active && j<EnemyShots.Length;j++)
+                {
+                    ref var hazard=ref EnemyShots[j];
+                    if(hazard.Active && hazard.Branch==s.Branch && Mathf.Abs(hazard.Height-s.Height)<1.5f &&
+                        Crossed(s.PreviousPosition-hazard.PreviousPosition,s.Position-hazard.Position,hazard.Kind==2?.9f:.65f,.9f))
+                        s.Active=hazard.Active=false;
+                }
+                for(var j=0;s.Active && j<Enemies.Length;j++)
+                {
+                    ref var rival=ref Enemies[j];
+                    if(!rival.Active || rival.Branch!=s.Branch || Mathf.Abs(rival.Height-s.Height)>=1.5f ||
+                        !Crossed(s.PreviousPosition-rival.PreviousPosition,s.Position-rival.Position,1.3f,2.2f)) continue;
+                    rival.Health--; rival.Flash=.18f; s.Active=false;
+                    if(rival.Health>0) continue;
+                    rival.Active=false; AddPickup(10); killCount++; Event?.Invoke(GameEvent.Enemy);
+                    if(rival.Variant>=2 || !(killCount==1 || killCount%3==0 && rng.Next()<.7f)) continue;
+                    for(var k=0;k<Pickups.Length;k++)
+                    {
+                        if(Pickups[k].Active) continue;
+                        Pickups[k]=new Pickup{Active=true,Kind="ammo",Missile=rival.Variant==1,At=Distance+Mathf.Max(15,8-rival.Z),Lane=rival.X};
+                        Event?.Invoke(GameEvent.AmmoDrop);
+                        break;
+                    }
+                }
+            }
+            for(var i=0;i<EnemyShots.Length;i++)
+            {
+                ref var s=ref EnemyShots[i];
+                if(!s.Active)continue;
+                var player=new Vector2(Lateral,8);
+                if(s.Branch==Branch && Mathf.Abs(s.Height-playerHeight)<1.5f && collisionCooldown<=0 &&
+                    Crossed(s.PreviousPosition-player,s.Position-player,1.2f,1.2f))
+                {
+                    ApplyDamage(s.Kind==0?2:s.Kind==1?4:8);
+                    collisionCooldown=1.1f;s.Active=false;
+                }
+                if(s.Age>12||s.Z>35||s.Z<-100)s.Active=false;
+            }
+        }
+        private static bool Crossed(Vector2 before,Vector2 after,float width,float depth)
+        {
+            var enter=0f;var exit=1f;
+            for(var axis=0;axis<2;axis++)
+            {
+                var radius=axis==0?width:depth;
+                var delta=after[axis]-before[axis];
+                if(Mathf.Abs(delta)<.00001f)
+                {
+                    if(Mathf.Abs(before[axis])>radius)return false;
+                    continue;
+                }
+                var a=(-radius-before[axis])/delta;var b=(radius-before[axis])/delta;
+                enter=Mathf.Max(enter,Mathf.Min(a,b));exit=Mathf.Min(exit,Mathf.Max(a,b));
+                if(enter>exit)return false;
+            }
+            return true;
+        }
+        private void SpawnEnemy()
+        {
+            for(var i=0;i<Enemies.Length;i++)if(!Enemies[i].Active){if(bagIndex>=3){for(var b=0;b<3;b++)bag[b]=b;for(var b=2;b>0;b--){var n=rng.Range(0,b+1);var v=bag[b];bag[b]=bag[n];bag[n]=v;}bagIndex=0;}var lane=rng.Range(0,4);if(lane==lastLane)lane=(lane+1)%4;lastLane=lane;var behind=spawnCount>=2&&rng.Next()<.35f;var e=new Enemy{Active=true,Variant=bag[bagIndex++],X=(lane-1.5f)*3.2f+(rng.Next()-.5f)*1.3f,Z=behind?28:-67-rng.Next()*8,Speed=18+rng.Next()*12,Health=1,FireTimer=3/TrackData.Get(Level).EnemyFactor+rng.Next()*.8f,FromBehind=behind,Branch=Branch,Height=Split(Distance).Height,Timer=1.5f+rng.Next()*2};e.Target=e.X;e.Health=e.Variant+1;Enemies[i]=e;spawnCount++;lastSpawn=VisualTime;return;}
+        }
+        private void EnemyFire(Enemy e)
+        {
+            var slot=Array.FindIndex(EnemyShots,s=>!s.Active);
+            if(slot<0)return;
+            var mine=e.Variant==2;
+            var speed=e.Variant==1?12*.5525f:34*.5525f;
+            var direction=Mathf.Sign(8-e.Position.y);
+            var aim=(Lateral-e.Position.x)*speed/Mathf.Max(1,Mathf.Abs(8-e.Position.y));
+            EnemyShots[slot]=new Projectile {
+                Active=true,Kind=e.Variant,Branch=e.Branch,Height=e.Height,
+                X=mine?e.X:e.Position.x,Z=mine?e.Z+1.8f:e.Position.y+direction*1.8f,
+                Vx=e.Variant==0?Mathf.Clamp(aim,-9,9):0,Vz=mine?0:direction*speed
+            };
+            LastEnemyWeapon=e.Variant;Event?.Invoke(GameEvent.EnemyShoot);
+        }
+        public readonly TunnelBreaker Breaker=new TunnelBreaker();
+        public readonly SpaceBattle SpaceGame;
+        public readonly MazeRun Maze=new MazeRun();
+        public RaceSimulation(){SpaceGame=new SpaceBattle(()=>rng.Next());}
+        public bool BreakerReturning {get;private set;}
+        public BreakerEnd BreakerResult {get;private set;}
+        public bool BreakerWon {get;private set;}
+        public string BreakerReward {get;private set;}=string.Empty;
+        public float ReturnSpin {get;private set;}
+        public float SpaceRoadReturn {get;private set;}
+        public bool SpaceAttempted {get;private set;}
+        public bool SpaceMissed {get;private set;}
+        public bool SpaceFailed {get;private set;}
+        public bool InMiniGame=>Phase!=RacePhase.Road&&Phase!=RacePhase.Jump&&Phase!=RacePhase.Landing;
+        public float BreakerTravelProgress=>Mathf.Clamp01(PhaseTime/(BreakerReturning?TunnelBreaker.TravelDuration:TunnelBreaker.EntryDuration));
+        private int miniScore;
+        private void AdvanceRoad(float travel)
+        {
+            Distance+=travel;Elapsed=Mathf.Min(RaceDuration,Elapsed+travel/TrackSchedule.Pace);
+            DistancePoints+=Mathf.FloorToInt(travel*3);scoreProgress+=travel*3;Score=Mathf.FloorToInt(scoreProgress);
+        }
+        private void UpdateThrottle(float dt,RaceInput input)
+        {
+            if(input.Brake) {if(gearTime>0)gearTime-=dt;else {gearTime=.65f;if(SpeedGear>0)SpeedGear--;}} else if(input.Accelerate||AccelerationAssist==Assist.High) {gearTime+=dt;if(gearTime>=ShiftDelay&&Drive>=SpeedMultiplier-.05f&&SpeedGear<TrackSchedule.Gears.Length-1){gearTime=0;SpeedGear++;}} else gearTime=0;
+            var top=TrackSchedule.Gears[TrackSchedule.Gears.Length-1];
+            var pull=Mathf.Lerp(1.3f,.38f,Mathf.InverseLerp(1,top,Drive))*Mathf.Lerp(.7f,1,TrackSchedule.Grip(TrackSchedule.SurfaceAt(Level,Distance,World)));
+            Drive=Drive<SpeedMultiplier?Mathf.MoveTowards(Drive,SpeedMultiplier,pull*dt):Mathf.MoveTowards(Drive,SpeedMultiplier,(input.Brake?3.2f:2)*dt);
+            var coast=AccelerationAssist==Assist.Off?0:AccelerationAssist==Assist.Medium?25:AccelerationAssist==Assist.High?43:13;
+            var target=input.Brake?13:input.Accelerate?43:coast;var rate=target>Speed?16f:26f;
+            var traction=TrackSchedule.Grip(TrackSchedule.SurfaceAt(Level,Distance,World));
+            Speed=Mathf.MoveTowards(Speed,target,rate*Mathf.Lerp(.65f,1,traction)*dt);
+            if(Turbo>0){Turbo=Mathf.Max(0,Turbo-dt);TurboPower=Mathf.MoveTowards(TurboPower,1,dt/.16f);if(Turbo==0)turboEnding=true;}else if(turboEnding){TurboPower=Mathf.MoveTowards(TurboPower,0,dt/.24f);if(TurboPower==0)turboEnding=false;}
+        }
+        // Full lateral steering at low speed, calmer and heavier to turn in at top gear.
+        public static float SteerLimit(float speedFraction)=>11*Mathf.Lerp(1,.7f,speedFraction);
+        private void UpdateSteering(float dt,float steer,float speedFraction=0)=>
+            SteeringVelocity=Mathf.MoveTowards(SteeringVelocity,steer*SteerLimit(speedFraction),(steer==0?Mathf.Lerp(85,55,speedFraction):Mathf.Lerp(75,42,speedFraction))*dt);
+        // Outward push through a bend. Sideways drift over a corner scales with its turn angle and speed squared,
+        // so a hairpin at full speed needs braking; loose surfaces push a little more, Neon cars hover with extra grip.
+        public static float CornerPush(float sweep,float speedFraction,int level,float grip,WorldKind world)
+        {
+            var progression=Mathf.Lerp(.8f,1.15f,(Mathf.Clamp(level,1,LevelCount)-1)/(float)(LevelCount-1));
+            var surface=Mathf.Lerp(1.1f,1,Mathf.Clamp01(grip));
+            var hover=world==WorldKind.Neon?.8f:1;
+            var n=Mathf.Clamp01(speedFraction);
+            return -Mathf.Sign(sweep)*Mathf.Min(14,2.6f*Mathf.Abs(sweep)*TopTravel*n*n*n*progression*surface*hover);
+        }
+        public const float TopTravel=25*.5525f*8;
+        private float RoadTravelSpeed(float grip=0)
+        {
+            var speed=Mathf.Min(Speed,25)*.5525f;
+            var travel=speed*Drive*(grip>0?grip:1)*(1-CornerDrag);
+            return TurboPower>0?Mathf.Max(travel,speed*Mathf.Lerp(Drive,16,TurboPower)):travel;
+        }
+        private void AdvanceEntry(float dt,RaceInput input)
+        {
+            var lane=Entry;
+            var before=EntryDistance;
+            var previousOffset=EntryOffset;
+            var limit=BonusLane.Half-.9f;
+            if(before>=lane.BoostAt)
+            {
+                EntrySpeed=Mathf.MoveTowards(EntrySpeed,entryBoostSpeed,dt*38);
+            }
+            else
+            {
+                if(input.Brake)Speed=Mathf.Min(Speed,25);
+                UpdateThrottle(dt,input);
+                EntrySpeed=RoadTravelSpeed();
+                var steer=IsDemo?Mathf.Clamp(-EntryOffset,-1,1):input.Steering;
+                UpdateSteering(dt,steer);
+                var grip=TrackSchedule.Grip(TrackSchedule.SurfaceAt(Level,Distance,World));
+                var manualTime=Mathf.Min(dt,(lane.BoostAt-before)/Mathf.Max(EntrySpeed,.001f));
+                EntryOffset=Mathf.Clamp(EntryOffset+SteeringVelocity*grip*manualTime,-limit,limit);
+                Afterburner=!input.Brake&&(input.Accelerate||TurboPower>0);
+            }
+            EntryDistance=Mathf.Min(lane.Gate,before+EntrySpeed*dt);
+            if(EntryDistance>=lane.BoostAt)
+            {
+                var remaining=Mathf.Max(.001f,lane.Gate-Mathf.Max(before,lane.BoostAt));
+                EntryOffset*=Mathf.Clamp01((lane.Gate-EntryDistance)/remaining);
+                SteeringVelocity=(EntryOffset-previousOffset)/Mathf.Max(dt,.001f);
+            }
+            AdvanceRoad(Mathf.Max(0,lane.Sample(EntryDistance).At-Distance));
+            if(before<lane.BoostAt&&EntryDistance>=lane.BoostAt)
+            {
+                entryBoostSpeed=Mathf.Max(lane.Space?54:34,EntrySpeed+(lane.Space?24:16));
+                Afterburner=true;LastPickup="turbo";Event?.Invoke(GameEvent.Pickup);
+            }
+            if(EntryDistance<lane.Gate)return;
+            EntryOffset=0;
+            for(int i=0;i<Pickups.Length;i++)
+                if(Pickups[i].Active&&Pickups[i].At<=Distance)Pickups[i].Active=false;
+            Lateral=lane.Centre;
+            if(lane.Space)EnterSpace();else EnterBreaker();
+        }
+        private void Snapshot(){originDistance=Distance;originElapsed=Elapsed;originReal=RealElapsed;originPoints=DistancePoints;originLane=Lateral;miniScore=0;PhaseTime=0;MiniTime=0;Turbo=0;TurboPower=0;turboEnding=false;SteeringVelocity=0;CornerLoad=CornerDrag=0;ClearPools();}
+        private void EnterBreaker(){Snapshot();BreakerReturning=false;BreakerResult=BreakerEnd.None;BreakerWon=false;BreakerReward=string.Empty;Breaker.Reset();Maze.Reset();if(Entry.Maze)Maze.Start(Level);Phase=RacePhase.TunnelBreakerTravel;Event?.Invoke(GameEvent.BreakerStart);}
+        private void EnterSpace(){Snapshot();SpaceAttempted=true;SpaceFailed=false;SpaceGame.Start(FireMultiplier,Level);SpaceGame.Demo=IsDemo;Lateral=0;Phase=RacePhase.SpaceLaunch;Event?.Invoke(GameEvent.SpaceStart);}
+        /// <summary>Explicit exit from an active bonus (pause menu).</summary>
+        public void ExitMini(){if(Phase==RacePhase.Maze)Maze.End(MazeEnd.Exit);else if(Phase==RacePhase.TunnelBreaker)Breaker.End(BreakerEnd.Exit);else if(SpaceGame.Active)SpaceGame.Abort();}
+        private void SyncMiniScore(int score){if(score>miniScore){AddPickup(score-miniScore);miniScore=score;}}
+        private void MiniStep(float dt,RaceInput input)
+        {
+            PhaseTime+=dt;MiniTime+=dt;
+            if(IsDemo)Damage=0;
+            if(Phase==RacePhase.EntryLane){AdvanceEntry(dt,input);return;}
+            if(Phase==RacePhase.SpaceLaunch||Phase==RacePhase.TunnelBreakerTravel&&!BreakerReturning)
+            {
+                EntrySpeed=Mathf.MoveTowards(EntrySpeed,Mathf.Max(EntrySpeed,TunnelBreaker.RoadSpeed),dt*130);
+                EntryDistance+=EntrySpeed*dt;
+            }
+            if(Phase==RacePhase.TunnelBreakerTravel)
+            {
+                if(BreakerTravelProgress<1)return;
+                PhaseTime=0;
+                if(!BreakerReturning){MiniTime=0;if(Entry.Maze){Phase=RacePhase.Maze;Maze.Go();}else{Phase=RacePhase.TunnelBreaker;Breaker.Start(Level);}return;}
+                Phase=RacePhase.Road;BreakerReturning=false;Distance=originDistance;Elapsed=originElapsed;RealElapsed=originReal;DistancePoints=originPoints;
+                Lateral=BreakerWon?originLane:0;ReturnSpin=BreakerWon?0:TunnelBreaker.ReturnSpinDuration;Event?.Invoke(GameEvent.BreakerEnd);return;
+            }
+            if(Phase==RacePhase.Maze)
+            {
+                var m=Maze.Step(dt,input.Steering,input.Brake,IsDemo);
+                Lateral=Maze.Lateral;
+                if(m.Junction)Event?.Invoke(GameEvent.MazeJunction);
+                if(m.Boost){LastPickup="turbo";Event?.Invoke(GameEvent.MazeBoost);}
+                if(m.Loop)Event?.Invoke(GameEvent.MazeLoop);
+                else if(m.Crash)Event?.Invoke(GameEvent.MazeCrash);
+                if(m.Finish){SyncMiniScore(Maze.Score);Event?.Invoke(GameEvent.MazeFinish);}
+                if(!m.Done)return;
+                BreakerWon=Maze.Won;BreakerResult=Maze.Won?BreakerEnd.None:Maze.Reason==MazeEnd.Exit?BreakerEnd.Exit:BreakerEnd.Time;SteeringVelocity=0;
+                // Reaching the chequered flag always repairs the car.
+                if(BreakerWon){Damage=0;BreakerReward="repair";Event?.Invoke(GameEvent.BreakerReward);}
+                Phase=RacePhase.TunnelBreakerTravel;BreakerReturning=true;PhaseTime=0;return;
+            }
+            if(Phase==RacePhase.TunnelBreaker)
+            {
+                var e=Breaker.Step(dt,input.Steering,IsDemo);SyncMiniScore(Breaker.Score);Lateral=Breaker.PaddleX;
+                if(e.Shot)Event?.Invoke(GameEvent.EnemyShoot);if(e.Car)Event?.Invoke(GameEvent.BreakerCar);if(e.Row)Event?.Invoke(GameEvent.BreakerRow);
+                if(e.Miss)Event?.Invoke(GameEvent.BreakerMiss);if(e.Release)Event?.Invoke(GameEvent.BreakerRelease);if(e.Hit)Event?.Invoke(GameEvent.BreakerHit);
+                if(!e.Done)return;
+                BreakerWon=Breaker.Won;BreakerResult=Breaker.Reason;SteeringVelocity=0;
+                if(BreakerWon){if(Damage>0){Damage=0;BreakerReward="repair";}else{FireEncountered++;FireCollected++;AddFire();BreakerReward="fire";}Event?.Invoke(GameEvent.BreakerReward);}
+                Phase=RacePhase.TunnelBreakerTravel;BreakerReturning=true;PhaseTime=0;return;
+            }
+            var wasCompleted=SpaceGame.Completed;var steer=input.Steering;var shoot=input.Fire;if(IsDemo)steer=SpaceGame.DemoSteer(out shoot);
+            var s=SpaceGame.Step(dt,steer,shoot);SyncMiniScore(SpaceGame.Score);Lateral=SpaceGame.PlayerX;
+            if(s.Shot)Event?.Invoke(GameEvent.Shoot);
+            if(s.Pickup){FireCollected+=s.PickupPower;FireEncountered+=s.PickupPower;AddFire(s.PickupPower);FireMultiplier=Mathf.Max(FireMultiplier,SpaceGame.Fire);Event?.Invoke(GameEvent.Pickup);}
+            if(s.Kill)Event?.Invoke(GameEvent.Enemy);if(s.Bonus>0)Event?.Invoke(GameEvent.SpaceBonus);if(s.Collision){SpaceFailed=true;Event?.Invoke(GameEvent.SpaceCollision);}
+            if(s.Hit)Event?.Invoke(GameEvent.SpaceHit);if(s.EnemyShot)Event?.Invoke(GameEvent.SpaceEnemyShoot);
+            if(SpaceGame.Completed&&!wasCompleted){Damage=0;Event?.Invoke(GameEvent.SpaceRepair);}
+            if(s.Done)
+            {
+                AdvanceRoad(Mathf.Max(0,Entry.ReturnAt-Distance));
+                Lateral=Mathf.Clamp(SpaceGame.PlayerX,-2.4f,2.4f);SteeringVelocity=0;Turbo=0;TurboPower=0;turboEnding=false;SpaceRoadReturn=1;Phase=RacePhase.Road;PhaseTime=0;ClearPools();
+                for(var i=0;i<Pickups.Length;i++)if(Pickups[i].Active&&Pickups[i].At<Distance)Pickups[i].Active=false;
+                Event?.Invoke(GameEvent.SpaceReturn);return;
+            }
+            Phase=SpaceGame.Phase==SpacePhase.Launch?RacePhase.SpaceLaunch:SpaceGame.Phase==SpacePhase.Flight?RacePhase.SpaceFlight:SpaceGame.Phase==SpacePhase.Battle?RacePhase.SpaceBattle:RacePhase.SpaceReturn;
+        }
+        private void ClearPools(){for(var i=0;i<Enemies.Length;i++)Enemies[i]=default;for(var i=0;i<Shots.Length;i++)Shots[i]=default;for(var i=0;i<EnemyShots.Length;i++)EnemyShots[i]=default;}
+    }
+    public struct Enemy {public bool Active,FromBehind;public int Variant,Health,Sequence,Branch;public float X,Z,PreviousZ,Speed,Target,Steering,Timer,FireTimer,Flash,Height;public Vector2 Position,PreviousPosition;}
+    public struct Projectile {public bool Active;public int Kind,Branch;public float X,Z,Vx,Vz,Age,Height;public Vector2 Position,PreviousPosition;}
+    public struct Pickup {public bool Active,Missile;public string Kind;public float At,Lane;}
+    public static class TrackCache {private static readonly TrackSampler[] Tracks=new TrackSampler[20];public static TrackSampler Get(int level){var i=Mathf.Clamp(level,1,20)-1;return Tracks[i]??(Tracks[i]=new TrackSampler(i+1));}}
+}

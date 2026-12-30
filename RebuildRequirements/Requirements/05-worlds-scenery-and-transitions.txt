@@ -1,0 +1,135 @@
+TURBO VERSE VR - IMPLEMENTATION PROMPTS
+05 - REAL, SCI-FI, SCENERY AND WORLD TRANSITIONS
+
+Implement distinct, readable worlds and seamless transitions. Gameplay worlds
+are a state change, not independent scenes with a loading screen. Reference
+turboverselite/src/environment/{road,scifi,textures,weather}.ts,
+core/lighting.ts, effects/world-transition.ts and the supplied artwork.
+
+REAL WORLD
+- Bright blue sky by default, moving procedural clouds, fixed world-space sun
+  that moves naturally as road turns; horizon roughly 15% from top in chase.
+  Day, mist, rain, golden, sunset, night and dusk palettes are level-specific.
+- Ground, hills and roadside terrain use grass/sand/gravel/snow textures.
+  Road: asphalt aggregate, tire wear, bump detail, edge/shoulder markings,
+  continuous curved entry/exit surfaces and no extra slivers at split joins.
+  Patches blend in-road; keep asphalt under unchanged strips. Bridge/jump
+  ramps are curved and join the road smoothly; do not add a second ramp at
+  the landing. Show farther dashed bridge/flyover markings, fading in early.
+- Scenery: layered trees, rocks, bushes, grass tufts, larger hills with
+  radial/smooth edges, intermittent left-side lakes and beaches, shorelines,
+  waterside fences and grazing animals. Trees and ground remain anchored to
+  world distance rather than drifting independently. No scenery overlaps road,
+  branches, gantries, obstacles or tunnel ceilings. Use GPU instancing/batching.
+- Roadside collidable objects: hay bales, traffic lights and signposts. Main
+  overhead junction signs only identify the lane changing worlds; ordinary
+  width changes do not show widening/narrowing signs. A physical finish gantry
+  and road label say FINISH!, or CONGRATULATIONS only for final level; include
+  confetti and a distinct final victory firework show.
+- Tunnel: four lanes; textured stone walls, raised concrete panels/ribs, high
+  ceiling, spaced lights, ventilation fans. Tunnel ceiling occludes sun and
+  sky clouds. Lane dashes and lights continue across approach/core/exit.
+  Use low, smoothly panned camera before portals and return smoothly after.
+  Keep wheel/cockpit normal framing but do not clip through a portal/ceiling.
+
+SCI-FI WORLD
+- Keep neon road and hard shoulder; replace scenery with a procedural nebula,
+  floating futuristic buildings and floating tree islands with bottom-to-top
+  neon strips; stepped alien mesas level with or slightly above road, cyan-lit
+  cliff edges and sparse glowing crystals. Anchor buildings/islands to shelves
+  and move them with the shelf; preserve gaps to keep nebula visible.
+- SCI-FI road circuits and cyan edge bloom are localized, not full-screen
+  blur. Keep same player/opponent body but hide wheels; hover pods and cyan/red
+  underglow. Sky/ambient is dark; cyan/magenta/neon must remain readable.
+- Flyovers are single two-lane carriageways (except normal split rules for
+  levels 3-7), elevated, railing-free; fall outward on the side the car exits.
+  Add no pillars that overlap the road. Feature camera eases low behind car
+  before feature and back out afterward. Upper wrapped surfaces stay solid
+  below camera; if obscuring the car, fade only as needed, not entire road.
+
+LEVEL THEMES - EXACT PALETTE SOURCE
+Every level uses these authored theme names and color families. Hex colors
+below are authored source values; convert sRGB to linear Unity color properly.
+01 FROST FOREST: snow/overcast, river yes/beach no; sky #294b68, horizon
+   #91b6ce, ground #6a8390, hill #8fa8ba, tree #356b72, water #79cde7,
+   sand #dce8e8, light #bdefff.
+02 MISTY PINES: mist/grass, river yes/beach no; sky #31575f, horizon
+   #8eb8bb, ground #3e6557, hill #587d78, tree #1e604f, water #62aebc,
+   sand #a9b6a0, light #c3f1e8.
+03 RIVER VALLEY: rain/grass, river/beach yes; sky #23475e, horizon #7398b3,
+   ground #426b43, hill #537e6b, tree #247b53, water #3eadd3, sand #c4c49b,
+   light #b8e8ff.
+04 COASTAL RUN: clear/gravel/day, river/beach yes; sky #276e87, horizon
+   #b6e7ef, ground #527e53, hill #6b967a, tree #2d8b62, water #39c8e4,
+   sand #f0d39a, light #d8f7ff.
+05 GOLDEN WOODS: wind/grass/golden, river yes/beach no; sky #6a6a64, horizon
+   #f0c38a, ground #6b7342, hill #8a8b62, tree #b0913e, water #5caeb8,
+   sand #e8c17d, light #ffe7ad.
+06 WHITEOUT: snow/overcast, river/beach yes; sky #4c6e87, horizon #d0e4ee,
+   ground #8aa0a8, hill #a8bac7, tree #4e7e87, water #8bd8f1, sand #e5edf0,
+   light #d4f3ff.
+07 SUNSET BEACH: sandstorm/sand/sunset, river/beach yes; sky #805a73, horizon
+   #f0a26d, ground #876c55, hill #9b7366, tree #4b8c68, water #58b8cf,
+   sand #f3bd83, light #ffd8b0.
+08 NIGHT OASIS: sandstorm/sand/night, river/beach yes; sky #07142d, horizon
+   #17365b, ground #695844, hill #705b4b, tree #244b45, water #2c778f,
+   sand #9f8258, light #9cbfff. Track name NIGHT RUN; moon, stars, headlights.
+09 VOLCANIC COAST: rain/gravel/rain, river/beach yes; sky #633c53, horizon
+   #cf795e, ground #5f4c52, hill #85535a, tree #6f6a50, water #5eabc4,
+   sand #d49b71, light #ffb78b.
+10 TROPICAL HEAT: heat/grass/day, river/beach yes; sky #3e7d8c, horizon
+   #ffd996, ground #547b47, hill #5d8a69, tree #258b58, water #35d4d8,
+   sand #ffda91, light #ffefb1.
+11 AMBER RIDGE: inherits 05, sky #725445, hill #a06d48, ground #7b6944,
+   tree #b77738.
+12 BLUE HOUR: inherits 08; lighting dusk, sky #132b55, horizon #5e83b3,
+   ground #334c60, hill #52677e, water #428cba.
+13 FROZEN PASS: inherits 06; sky #244c73, horizon #9acde5, ground #6c91a6,
+   hill #8faec6, tree #327d9b.
+14 DESERT STORM: inherits 07; weather sandstorm/lighting mist, sky #8c6458,
+   horizon #e4a97d, ground #957457, hill #ae8061, sand #f2c58b.
+15 EMERALD CANOPY: inherits 03; rain/rain, sky #245e67, ground #286d49,
+   hill #3e855f, tree #23a765, water #32c6ba.
+16 MIDNIGHT CITY: inherits 08; sky #070e2b, horizon #28477c, ground #263b55,
+   hill #3d4e73, tree #276e87, water #2c9acb.
+17 ASHEN VALLEY: inherits 09; wind/overcast, sky #414b65, horizon #9b9fb6,
+   ground #595c63, hill #777c87, tree #4b6670.
+18 CRIMSON DUNES: inherits 07; sunset, sky #663d67, horizon #ff956d,
+   ground #89554d, hill #aa625a, sand #f49b70.
+19 STORM FRONT: inherits 02; rain/rain, sky #183b57, horizon #79a8c4,
+   ground #31535f, hill #456c7d, tree #236c70.
+20 NEON HORIZON: inherits 10; dusk, sky #28305b, horizon #ff9d8e,
+   ground #3b5268, hill #5b6283, tree #2d9b87, water #43d6e3.
+For fields not listed for 11-20, use the inherited level exactly, including
+fog if not overridden. Fog matches sky for each base theme; an override to
+sky does not implicitly override inherited fog. Import config/game.ts if a
+field is unclear.
+
+WEATHER AND WORLD TRANSITIONS
+- Snow falls; rain streaks diagonally; mist drifts in layers; wind shows
+  directional gust lines without directly changing handling; heat shimmers.
+  Sandstorms move funnels/cyclones; hit them to spin, dodge to avoid; use
+  schedule targets 420/1200/2100 (relocate safely), lanes -3.5,+3.5,-1.8.
+  Weather is visual in High/Ultra; lower presets may disable it without
+  removing simulation effects. Weather follows road bends/ramps/over-under.
+- Night: stars/moon and straight player/enemy headlights; player uses two
+  broad separate sprays that can overlap a bright center stripe. No thin
+  projected player headlight strips. Elevated bridges activate headlights in
+  dim light. Keep rays, headlights and halos aligned forward, not road-bent.
+- Render destination landscape/road immediately behind each world sign while
+  current world remains in front. Gate only the lane whose route changes;
+  sign reads only REAL or SCI-FI in earthy/neon lettering. Show no post on a
+  route that does not change; signs disappear after the junction.
+- Change precisely at crossing, car-centered short outward cyan/amber glow
+  plus very light screen tint; reduced-motion uses smaller static glow/tint.
+  Core feature worlds change under portals; adjacent feature windows do not
+  overlap. Restore previous feature environment after exit, unless a valid
+  signed junction overrides. Keep transition visuals from showing stale world.
+- Explicitly expose a world-switch debug action for Editor only; the current
+  Unity B debug toggle is not the production world-switch mechanic.
+
+ACCEPTANCE
+- Capture REAL and SCI-FI for all 20 levels; visually compare with supplied
+  screenshots/video and level palette. Verify no surface slivers, overhead
+  overlaps, branch clipping or world flicker; test all transitions in both
+  directions, wrapped roads, tunnels, flyovers and mini-game returns.

@@ -28,21 +28,6 @@ import {
 } from '../src/native/performance.ts';
 import { levelLighting } from '../src/core/lighting.ts';
 import { LEVEL_THEMES } from '../src/config/game.ts';
-import { arcadePalette } from '../src/core/arcade.ts';
-import { nativeSpeedDisplay } from '../src/ui/meters.ts';
-
-test('bold arcade uses distinct world colors and a readable digital speed', () => {
-  assert.equal(arcadePalette('real').pickup, 0xffd54a);
-  assert.equal(arcadePalette('sci-fi').pickup, 0x65f5ff);
-  assert.notEqual(arcadePalette('real').sky, arcadePalette('sci-fi').sky);
-  assert.notEqual(
-    arcadePalette('sci-fi').edge,
-    arcadePalette('sci-fi').opposite,
-  );
-  assert.equal(nativeSpeedDisplay(1), 10);
-  assert.equal(nativeSpeedDisplay(14.2), 142);
-  assert.equal(nativeSpeedDisplay(20), 160);
-});
 
 test('native controllers split gas, brake, fire and menu edges by hand', () => {
   const pad = (handedness: string, axes: number[], buttons: number[]) => ({

@@ -1,0 +1,180 @@
+TURBO VERSE VR - IMPLEMENTATION PROMPTS
+03 - TRACK ENGINE AND ALL TWENTY LEVELS
+
+Implement the exact course data below as ScriptableObjects/C# data, a reusable
+track sampler and generated road geometry. The previews and gameplay must use
+the same source. Do not hand-build 20 unrelated scenes.
+
+TRACK MATH AND GEOMETRY
+- Coordinates are authored 2D points. For each level, prepend a point 25% of
+  the way from point 0 to point 1, retain points 1..end, then append point 0.
+  This is the actual start offset, not simply raw point 0.
+- For every cyclic point, corner entry = lerp(current,previous,round), exit =
+  lerp(current,next,round); round=0.24 for levels 1-3; 0.18 for levels 4-10;
+  max(0.07,0.18-(level-10)*0.011) after level 10. Draw a line to entry and
+  a quadratic Bezier (entry,current,exit). Preview path closes to start.
+- Sample each corner with 36 quadratic steps and each connecting straight with
+  12 steps, close the loop, compute cumulative lengths and binary-search by
+  distance. Interpolate between samples for position. Map distance in [0,2925]
+  to normalized arc length; sample tangents at +/-4. For gameplay, frame an
+  object relative to reference: right=(-tangent.y,tangent.x), x=dot(delta,right)
+  * scale, forward=dot(delta,tangent)*scale, heading=-atan2(tangentX,
+  tangentForward). `scale=2925/trackLength`; `roadCenter` = (sample.x -
+  start.x)*2.2*(0.8+bend*0.2). Keep consistent handedness in Unity.
+- The road is four lanes wide normally, with three dividers. Width is
+  16+sin(distance*0.014)*1.5. Widen near 840/1900/2300/2600 to 21 and narrow
+  100 after each to 12, with Gaussian widths 42/28. Outer-lane bonus is active
+  only at 840 (left) and 1900 (right), within 20 world units; require outer
+  lane (abs(playerX)>=roadWidth/2-2) and award 150 once per zone.
+- Split start fractions: 0.20, 0.50, 0.78 of 2925 (585,1462.5,2281.5).
+  Split transition=110 on each end. Length=2925*(0.10+((level+index)%3)*0.025),
+  where index=0,1,2. Lanes: 4 for levels 3-4; 3 for levels 5-6; 2 for 7+.
+  A REAL tunnel overrides to 4 lanes. Wrap from level 5. Ordinary split
+  separation=lanes*2+2; offset=side*separation*cos(progress*pi)*smooth when
+  wrapped, otherwise side*separation*smooth. Height=2*smooth plus wrapped
+  side*sin(progress*pi)*min(8,level-4)*0.8*smooth. Special features stay
+  centered (offset 0); flyover adds (12+min(8,level-8)*0.8)*smooth height.
+- Smoothstep blend from entry/exit over 110. Width transitions from full road
+  to branch width and back. Ordinary split lane choice is fixed at approach:
+  player sign selects left/right; feature roads force branch +1. Branches wrap
+  from side to opposite side at exit. Keep car/projectiles/AI/pickups on their
+  branch and do not hit through vertically separated roads (height >1.5).
+- Features: level 3/7/11/15/19 zone 1 is REAL/Tunnel Breaker; level 4 zone 2
+  is SCI-FI flyover. From level 8 zones 1/2 are features: zone 1 REAL tunnel,
+  zone 2 SCI-FI flyover; from 15 zone 3 is a feature: SCI-FI on odd levels,
+  REAL on even levels. Level 3/7/11/15/19 zone 1 is always the breaker tunnel.
+  Adjacent feature camera windows share a boundary to avoid overlapping states.
+- Junction seeds: (1300,left,SCI-FI branch/REAL main), (1700,right,REAL branch/
+  SCI-FI main), (2200,left,SCI-FI branch/REAL main), (2700,right,REAL branch/
+  SCI-FI main). Relocate to safe gaps; exclude split transition +/-16 and jump
+  +/-45 plus gap length; spacing >=120; maintain a reachable REAL branch when
+  possible. Route branch when player sign matches and abs(x)>=roadWidth/2-0.8.
+  Feature world portals take priority in their core; junctions outside can
+  override a feature window only when appropriate. See 05.
+- Jumps below: tuples are (requested time in 90-second authored scale, required
+  gear, gap length). Actual schedule maps time*2 to 180-second scale then calls
+  outsideSplitTime; move a conflicting jump to the closest safe side of the
+  split, preserving at least jump.length/16.25+1 seconds margin. Clamp time
+  to [1,176]. `outsideJumpTime` moves patches 4.25 seconds long, avoiding
+  jumps, landing, splits and other patches. Never force a patch onto a split.
+- Landing surface is `(level-2 + jumpIndex)%3` in water/sand/gravel order
+  (zero-based index); water speed .55, steering .62, drift 2.2; sand .70,
+  .72, 3.2; gravel .85, .82, 1.8. Landing length=clamp(16.25*speed*1.2,22,72).
+  Patches are 4.25 seconds; feather the beginning except jump landing patches.
+- Every level must have reachable SCI-FI and REAL paths. Scenery must stay
+  clear of all roads/branches, signs and obstacles; do not add pillars through
+  the road. Build pools/streaming; no frame allocation and no end-of-loop seam.
+
+ALL 20 ROUTES - ORDERED RAW POINTS (X,Y)
+01 OPEN ROAD: (12,18) (46,18) (54,30) (46,42) (14,42) (6,30)
+02 FIRST FLIGHT: (12,16) (40,16) (52,24) (54,36) (42,44) (14,44) (6,34) (6,24)
+03 LIFT OFF: (12,16) (34,16) (46,20) (54,28) (52,38) (42,44) (26,42) (14,44) (6,34) (6,24)
+04 GRAVEL RUN: (10,18) (28,14) (44,18) (54,28) (52,40) (42,48) (28,44) (20,48) (8,38) (6,28)
+05 LONG HAUL: (10,16) (30,16) (36,22) (46,16) (56,26) (52,38) (44,44) (34,38) (24,46) (12,42) (6,30)
+06 WHITEOUT: (12,14) (30,14) (36,20) (46,14) (56,24) (54,36) (44,44) (34,38) (26,48) (14,44) (6,32) (6,24)
+07 CROSSWIND: (10,16) (26,12) (36,18) (46,12) (56,24) (52,34) (42,40) (34,34) (26,42) (16,48) (6,38) (6,26)
+08 NIGHT RUN: (10,14) (28,14) (34,20) (44,14) (56,24) (54,34) (46,40) (38,34) (30,44) (20,48) (10,40) (6,30) (6,22)
+09 FINAL APPROACH: (10,14) (26,12) (34,18) (44,12) (56,22) (54,32) (46,38) (38,32) (30,40) (22,46) (12,42) (6,32) (8,22)
+10 TURBO RUN: (10,12) (26,12) (34,18) (44,12) (56,22) (54,30) (46,36) (38,30) (30,38) (22,46) (12,42) (6,32) (8,20)
+11 AMBER SWITCHBACK: (10,14) (44,14) (54,22) (50,28) (56,36) (46,42) (38,36) (30,44) (20,40) (12,46) (6,34) (10,26) (6,20)
+12 BLUE HOUR: (10,14) (42,14) (50,20) (56,28) (52,36) (44,42) (36,34) (28,42) (20,38) (12,46) (6,36) (10,28) (6,20)
+13 FROZEN SWITCHES: (10,14) (40,14) (48,20) (56,18) (54,28) (48,34) (56,40) (44,46) (34,38) (26,44) (16,40) (8,46) (6,34) (10,26)
+14 DUST DEVIL: (10,14) (38,14) (46,20) (54,16) (56,26) (50,32) (56,40) (44,44) (36,36) (28,44) (18,40) (10,46) (6,34) (10,26)
+15 CANOPY RUSH: (10,14) (44,14) (52,18) (56,24) (56,34) (52,40) (44,44) (36,38) (28,44) (20,38) (12,44) (6,34) (10,26) (6,18)
+16 MIDNIGHT BLITZ: (10,14) (44,14) (52,18) (56,24) (56,34) (52,40) (44,44) (36,40) (28,44) (20,36) (12,44) (6,34) (10,26) (6,18)
+17 ASHEN CIRCUIT: (10,14) (44,14) (52,18) (56,24) (56,34) (52,40) (44,44) (36,38) (28,46) (20,38) (12,44) (6,34) (10,26) (6,18)
+18 CRIMSON GAUNTLET: (10,14) (44,14) (52,18) (56,24) (56,34) (52,40) (44,44) (36,42) (28,36) (20,44) (12,38) (6,34) (10,26) (6,18)
+19 STORM CHASER: (10,14) (44,14) (52,18) (56,24) (56,34) (52,40) (44,44) (36,38) (28,44) (20,36) (12,44) (6,34) (10,26) (6,18)
+20 FINAL HORIZON: (10,14) (44,14) (52,18) (56,24) (56,34) (52,40) (44,44) (36,46) (28,36) (20,44) (12,36) (6,34) (10,24) (6,18)
+
+LEVEL PARAMETERS: BEND / ENEMY FACTOR; JUMPS=(TIME,GEAR,LENGTH); PATCH REQUESTS
+01: .35/.65; none; none.
+02: .50/.75; (35,1,18)(68,1,22); none.
+03: .65/.85; (28,2,28)(55,2,32)(78,2,32); none; Breaker.
+04: .80/.95; (30,4,38)(65,4,42); gravel 18,46,76; Space.
+05: .95/1.05; (25,4,56)(55,4,60)(78,4,60); gravel 18,45,70.
+06: 1.10/1.15; (25,4,56)(55,4,60)(78,4,60); gravel 18,45,70; snow 25,52,78.
+07: 1.25/1.25; (22,4,60)(48,4,64)(74,4,64); gravel 15,40,68; Breaker.
+08: 1.40/1.35; (20,4,64)(45,4,68)(70,4,68); gravel 15,38,62; Space.
+09: 1.60/1.45; (18,4,68)(40,4,72)(62,4,72)(80,4,72); gravel 12,34,56,76.
+10: 1.80/1.55; (16,4,72)(36,4,76)(56,4,76)(76,4,80); gravel 12,32,52,72.
+11: 1.95/1.65; (18,4,76)(40,4,80)(62,4,80)(80,4,84); gravel 12,34,56,76; Breaker.
+12: 2.05/1.75; (18,4,80)(39,4,80)(61,4,84)(80,4,84); gravel 12,34,56,76; Space.
+13: 2.15/1.85; (17,4,80)(38,4,84)(60,4,84)(79,4,88); gravel 12,34,56,76; snow 22,44,66,84.
+14: 2.25/1.95; (17,4,84)(38,4,84)(59,4,88)(79,4,88); gravel 12,34,56,76.
+15: 2.35/2.05; (16,4,84)(37,4,88)(58,4,88)(78,4,92); gravel 12,34,56,76; Breaker.
+16: 2.45/2.15; (16,4,88)(37,4,88)(58,4,92)(78,4,92); gravel 12,34,56,76; Space.
+17: 2.55/2.25; (15,4,88)(36,4,92)(57,4,92)(77,4,96); gravel 12,34,56,76.
+18: 2.65/2.35; (15,4,92)(36,4,92)(57,4,96)(77,4,96); gravel 12,34,56,76.
+19: 2.75/2.45; (14,4,92)(35,4,96)(56,4,96)(76,4,100); gravel 12,34,56,76; Breaker.
+20: 2.85/2.55; (14,4,96)(35,4,96)(56,4,100)(76,4,100); gravel 12,34,56,76; Space.
+
+EXACT GENERATED JUMP TIMES (SECONDS; NOT AUTHORED 90-SECOND REQUESTS)
+01 none; 02 70,136; 03 61.76923077,120.26923077,175.16923077;
+04 66.26923077,130; 05 70.76923077,115.76923077,170.66923077;
+06 61.76923077,120.26923077,175.16923077; 07 24.47692308,78.23076923,166.16923077;
+08 24.23076923,77.98461538,128.38461538; 09 23.98461538,80,124,175.16923077;
+10 23.73846154,72,124.76923077,166.16923077; 11 23.49230769,80,124,170.66923077;
+12 23.24615385,78,122,175.16923077; 13 23.24615385,76,124.76923077,166.16923077;
+14 23,76,118,170.66923077; 15 23,74,120.26923077,175.16923077;
+16 22.75384615,74,124.76923077,166.16923077; 17 22.75384615,72,115.76923077,170.66923077;
+18 22.50769231,72,120.26923077,175.16923077; 19 28,70,124.76923077,166.16923077;
+20 28,70,115.76923077,170.66923077.
+
+EXACT GENERATED JUNCTION WORLD POSITIONS (LEFT/RIGHT AND WORLDS AS SEEDED ABOVE)
+01 1300,1700,2200,2700; 02 1300,1700,2164,2700; 03 1300,2032,2155;
+04 1300,2701,2821; 05 1300,1987,2155; 06 1300,2060; 07 1226,2028,2155,2810;
+08 1222,1956,2774; 09 1254,2133; 10 1300,2149,2826; 11 1254,1956,2155;
+12 1222,2112; 13 1189,2834; 14 1189,2051; 15 1336,2088; 16 1336,2838;
+17 1308,2019,2155; 18 1308,2096; 19 1092,1336; 20 1300,2027,2155.
+These are generated positions in the current behavior, not fixed route data.
+If an implementation changes scheduling rules, update preview and gameplay
+together and regenerate tests rather than manually moving isolated signs.
+
+EXACT GENERATED GRAVEL/SNOW PATCH TIMES (SECONDS; IN REQUEST ORDER)
+01-03: none.
+04 gravel 24.98076923,78.98076923,166.16923077.
+05 gravel 24.98076923,78.98076923,129.38076923.
+06 gravel 24.98076923,78.98076923,74.23846154;
+   snow 67.06153846,125.80769231,20.23846154.
+07 gravel 19.73461538,73.48846154,129.38076923.
+08 gravel 19.48846154,73.24230769,123.64230769.
+09 gravel 19.24230769,68,75.25769231,63.25769231.
+10 gravel 18.99615385,66.26923077,78.98076923,172.93846154.
+11 gravel 18.75,70.76923077,115.76923077,14.00769231.
+12 gravel 18.50384615,68,129.01538462,73.25769231.
+13 gravel 18.50384615,68,173.43076923;
+   snow 13.76153846,9.01923077,4.27692308.
+14 gravel 18.25769231,70.76923077,125.26153846,13.51538462.
+15 gravel 18.25769231,68,127.53076923,63.25769231.
+16 gravel 18.01153846,68,173.67692308,13.26923077.
+17 gravel 18.01153846,123.27692308,128.01923077,13.26923077.
+18 gravel 17.76538462,67.25769231,128.02307692,62.51538462.
+19 gravel 23.25769231,77.75384615,174.16923077,18.51538462.
+20 gravel 23.25769231,77.75384615,123.76923077,129.38076923.
+Patch requests are assigned in sorted request-time order, then reconstructed
+in original kind/index order. Do not sort the output as an implementation
+shortcut if reproducing exact current behavior; the generated list above is
+the regression reference. Some source schedules relocate patches to earlier
+safe corridors; preserve that behavior unless explicitly redesigned.
+
+SPLIT FEATURE/LANE REFERENCE
+Zones start 585,1462.5,2281.5; each entry/exit adds 110.
+Length groups by (zone 1,2,3): 03/06/09/12/15/18=(292.5,365.625,438.75);
+04/07/10/13/16/19=(365.625,438.75,292.5);
+05/08/11/14/17/20=(438.75,292.5,365.625).
+Zones 1/2/3 lane counts: 03/04=(4,4,4); 05/06=(3,3,3);
+07=(4,2,2); 08-14=(4,2,2); 15=(4,2,2); 16=(4,2,4);
+17=(4,2,2); 18=(4,2,4); 19=(4,2,2); 20=(4,2,4).
+Feature worlds: 03/07 zone1 REAL; 04 zone2 SCI-FI; 08-14 zone1 REAL/zone2
+SCI-FI; 15/17/19 zone1 REAL/zone2 SCI-FI/zone3 SCI-FI; 16/18/20 zone1
+REAL/zone2 SCI-FI/zone3 REAL; 11 zone1 REAL/zone2 SCI-FI. Ordinary zones
+have no forced feature world. Wrap=false 03/04, true 05+.
+
+ACCEPTANCE
+- Every preview/road comparison agrees in shape, bends, surfaces, split
+  branches, world gates and bonus markers. Check at least 36 sampled points
+  per corner plus seam/finish. Include collision clearance for all branches.
+- Tests assert generated jump and junction positions above; split lengths,
+  normal vs special lane counts and wrap height; patches never overlap jumps
+  or split transitions; every level has both worlds reachable.

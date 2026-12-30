@@ -1,0 +1,78 @@
+TURBO VERSE VR - IMPLEMENTATION PROMPTS
+12 - TESTS, PROFILING, DEVICE VALIDATION AND RELEASE
+
+Implement a verifiable test plan and diagnostics, not a pretend completion.
+The existing nested Unity tests only cover basic race reset/steering/damage/
+world toggles. Expand them; do not delete existing tests.
+
+EDITOR TESTS AND FIXED-SEED CHECKS
+- Track math: all 20 raw point sets, 25% start offset, rounding formula,
+  quadratic sampling, arc-length lookup, seam, tangents, reference frame,
+  road center, curvature and road width; fixed seed schedule equality.
+- Levels: exact generated jump times and junction positions in 03; split
+  fractions/lengths/lanes/wrap/feature types; no surface overlaps; both world
+  paths reachable; Breaker markers 3/7/11/15/19 and Space 4/8/12/16/20.
+- Race simulation: 30/60/72/90/120Hz, cap .05 for simulation dt, wall timer
+  vs race progress, gear progression/impact, assists, turbo timing, score
+  accrual and final time bonus, retry/next/carry, pause and reset isolation.
+- Combat: all 3 enemy variants, health/paint/ammo, enemy cap/pressure, rear
+  spawns, cooldowns, straight bullet path and relative cap, missile tracking/
+  lifetime, stationary mines, shot vs enemy/projectile swept collision,
+  wrapped height isolation, player fire fan, afterburner kills and no points
+  for destroyed enemy projectiles; drop opportunity and pickup tracking.
+- Pickups: exact schedule/required upgrades before jumps, speed gear changes,
+  fire expiry/lock >=80%, encounter/miss counts and lock loss, shield, repair
+  counts/locations, ordinary turbo safe corridors and specialized mini pickups.
+- Hazards: snow spin probability with fixed seed, cyclones, road off-edge
+  damage, 100 damage explosion, jump failure/landing surfaces and grip,
+  ordinary barriers/tunnel walls/flyover falls and shields.
+- Breaker: each of 8 lane formulas, stage scaling 0..4, 10-car sequences,
+  perfect/partial/miss, score 10/100/1000, all 3-hit failures, timeout,
+  return state and origin restoration; demo auto target/entry.
+- Space: all 8 formations, per-sequence pace/jitter, armor waves 6-8, both
+  ascent pickups, 3-hit/collision failure, 10/100/1000 score, completion
+  damage repair despite escaped enemies, ramp miss and return positioning.
+- UI/data: progress unlock/explicit selection, leaderboard consent/validation/
+  top10/deduplication, settings versions/reset, all-level test option remains
+  session-only, demos never save progress/scores/settings. Preview vs idle
+  demo return behavior, random level/camera exclusion and 30s idle.
+
+DEVICE AND PERFORMANCE
+- Physical Quest 3: verify 120 requested/accepted and frame pacing at 8.33ms;
+  test 90/72 fallback and unsupported refresh. Quest 2/3S/unknown fallback if
+  supported, including Ultra disabled, not misidentified as Quest 3.
+- Measure CPU/GPU frame times, XR/compositor pacing, foveation status and
+  runtime extensions, resolution, memory, draw calls, shader prewarm and
+  thermal behavior. Profile levels 1/3/4/8/15/19/20; all mini-game phases;
+  all world transitions; dense Ultra scenery; night and sandstorm.
+- No shader stutter at start: prewarm both REAL/SCI-FI, all pickup/artwork
+  variants and mini-game effects; show preparation progress when necessary.
+  Repeated level entry must not leak pooled objects/materials/textures/audio.
+- Verify UI and world in both eyes; menus stay anchored until recenter;
+  no clipping in tunnels/cockpit/overlaps; motion comfort and haptics for
+  both handedness values; controller disconnect/reconnect, pause/resume.
+- Capture screenshots at least REAL and SCI-FI for all 20 plus each eligible
+  mini-game (5 Breaker/5 Space), and a short actual-demo montage if requested.
+  Keep captures outside Unity Assets unless explicitly imported as fixtures.
+
+BUILD AND RELEASE
+- Keep Unity editor and packages locked to the reviewed baseline from 01;
+  Android ARM64 IL2CPP Vulkan only; preserve app ID and scene bootstrap.
+- Provide a reproducible build command and headless test command, with
+  environment variables for installation paths rather than machine-specific
+  hardcoded paths. Document adb install/launch for Quest and log collection.
+- CI: build Editor tests, run EditMode tests, build Android, retain artifacts;
+  never commit signing keys or credentials. Quest device validation is a
+  separate manual gate when no physical device is connected to CI.
+- No dependency on Node/Three.js/web hosting at runtime. Keep imported art
+  and audio attribution/license inventory; only supplied/original assets.
+- Add a simple in-app developer diagnostics view (not on production home)
+  for seed, level, world, mini phase, target/actual refresh, foveation and
+  device capabilities. Do not display private device identifiers publicly.
+
+DEFINITION OF DONE
+- All 20 levels and all 10 optional mini-game occurrences are playable;
+  all required assets, options, previews/demos and settings work; no false
+  Quest 3-only API claim; fallback/refresh errors explicit; no runtime
+  allocation in pools; test/build commands pass; physical Quest 3 checks
+  documented separately from untested claims.

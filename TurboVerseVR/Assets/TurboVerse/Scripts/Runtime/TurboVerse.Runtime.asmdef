@@ -1,0 +1,11 @@
+{
+  "name": "TurboVerse.Runtime",
+  "rootNamespace": "TurboVerse",
+  "references": [
+    "Unity.InputSystem",
+    "UnityEngine.UI",
+    "Unity.XR.MetaOpenXR",
+    "Unity.XR.OpenXR"
+  ],
+  "autoReferenced": true
+}

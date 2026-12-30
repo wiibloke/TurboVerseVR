@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b4a66cf6b801647a6a2160ff35d21799, type: 3}
+  m_Name: RL_AssetLibrary
+  m_EditorClassIdentifier: TurboVerse.Runtime::TurboVerse.RLAssetLibrary
+  Asphalt: {fileID: 2800000, guid: 339873de358cb499c88ef855cc7afc66, type: 3}
+  Grass: {fileID: 2800000, guid: dc1521a6efb61483e9451a163709b75a, type: 3}
+  Gravel: {fileID: 2800000, guid: f1a1071f08f4249bd82c12d5bd5201d2, type: 3}
+  Rock: {fileID: 2800000, guid: 0c393912dcf434cb8a9118f8d142a424, type: 3}
+  Deck: {fileID: 2800000, guid: 462dbd73540db445ca9aed19074ba6ce, type: 3}
+  DeckEmission: {fileID: 2800000, guid: 96e375ced265949fba4d20a2adc2c026, type: 3}
+  Island: {fileID: 2800000, guid: 650c39b0da6d645789979005d104456d, type: 3}
+  AsphaltNormal: {fileID: 2800000, guid: 986b88a8e65c8409c8ab916fce9a0db4, type: 3}
+  GrassNormal: {fileID: 2800000, guid: b886acbaae2e3489e864eea5972d9bee, type: 3}
+  DeckNormal: {fileID: 2800000, guid: 1f51f51509fe34bf59ef8d39f9329bfc, type: 3}
+  RealAsphalt: {fileID: 2100000, guid: 1ef7d2a02dcbf4e4f8e0c2d2aa8d45ca, type: 2}
+  RealGrass: {fileID: 2100000, guid: 5a9d035a1bfa9433a84c3281dbb25651, type: 2}
+  RealGravel: {fileID: 2100000, guid: 3a10c68fe5a944a6e8ae0ddcc5380fa2, type: 2}
+  RealRock: {fileID: 2100000, guid: cc7ef3b4d37424f55926aa41b851c875, type: 2}
+  SciFiDeck: {fileID: 2100000, guid: 204a90f5a10644b668ac16e302462622, type: 2}
+  SciFiIsland: {fileID: 2100000, guid: cc393a41418f64d718217ab52d9c8404, type: 2}
+  Pine: {fileID: 1321323006486586578, guid: 6d15f690055124600882042a587d5135, type: 3}
+  RockCluster: {fileID: 3041361718345403285, guid: 3fb666a3defe04db69910858af89dea5, type: 3}
+  Pylon: {fileID: 7770725376857962932, guid: 81145e0b5a9ed4df3aca7e9837e4b676, type: 3}
+  Crystal: {fileID: 5347549194125878398, guid: 983d109cae2864f6d9176273057a892b, type: 3}
+  Tower: {fileID: 3440163645407200599, guid: 1780be65ae89b4e9ab3c77cbcbbb5567, type: 3}

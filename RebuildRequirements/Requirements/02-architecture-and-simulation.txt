@@ -1,0 +1,82 @@
+TURBO VERSE VR - IMPLEMENTATION PROMPTS
+02 - ARCHITECTURE AND DETERMINISTIC SIMULATION
+
+Implement this in the nested Unity project. Keep a pure simulation layer that
+can run in EditMode tests without a headset, rendering or audio. Preserve the
+existing project and extend RaceSimulation rather than replacing it with a
+MonoBehaviour-only implementation.
+
+ARCHITECTURE
+- Suggested assemblies/folders: Runtime/Core (state, clocks, events, pools),
+  Runtime/Tracks (definitions, samples, schedule, geometry), Runtime/Race
+  (vehicle, enemies, projectiles, pickups, damage, scoring), Runtime/MiniGames,
+  Runtime/Presentation (worlds, cameras, effects), Runtime/UI, Runtime/Input,
+  Runtime/Audio, Runtime/Quest, and Editor tests. ScriptableObjects hold level,
+  theme, difficulty, audio and graphics data; simulation logic is plain C#.
+- Use one fixed-step simulation (recommend 60 Hz; cap individual simulation
+  step at 0.05 seconds) independent of 72/90/120 rendering. Render via
+  interpolation where useful. Keep simulation world units separate from Unity
+  meters; preserve source values as data and add explicit conversion if needed.
+- Race state machine: Ready, Loading, Playing, Paused, Complete, Over. Race
+  modes: Campaign, ExplicitLevel, LevelPreviewDemo, AttractDemo. Child states:
+  Road, Jump, Landing, TunnelBreakerTravel, TunnelBreaker, SpaceLaunch,
+  SpaceFlight, SpaceBattle, SpaceReturn. Pause must freeze active substate.
+- Input is an axis and action flags: steering [-1,1], accelerate, brake, fire,
+  select, back, camera, recenter. Input adapters normalize keyboard and XR;
+  demo input is a separate deterministic adapter. Never let menu controls
+  accidentally fire, brake or switch the world in a race.
+- Use seedable RNG for pickup timing/lane, turbo placement, enemy type/lane,
+  random ramp side and optional scenery. Track layouts, hazards, themes, split
+  definitions and required jump upgrades are fixed. Expose seed in developer
+  diagnostics; same seed + same input produces the same core result.
+- Maintain separate `distance`, simulation `elapsed` (race progress), `realElapsed`
+  (wall-clock race time), mini-game timers, visual timers and UI/score timers.
+  Mini-games pause road progress; Tunnel Breaker snapshots/restores origin
+  distance, elapsed, real elapsed, distance points and lane. Space resumes after
+  the ramp, advancing distance/elapsed for the skipped ramp, not the battle.
+- Use pooled enemies (18), player projectiles (48), enemy projectiles (48),
+  pickups (16), Space enemies (10), Space player shots (96), Space enemy
+  shots (64), Breaker cars (10) and Breaker shots (16). Reserve pickup index 15
+  for the Breaker pickup. Never allocate per frame for these systems.
+- Use events (shoot, enemy-shoot, enemy, ammo-drop, pickup, collision, obstacle,
+  crash, landing, world, cyclone, space-start/miss/collision/hit/enemy-shoot/
+  repair/bonus/return, breaker-start/car/row/miss/release/hit/end/reward,
+  over, complete). Simulation emits events; UI/audio/VFX subscribe/consume.
+- World presentation follows simulation state; never use visual state as the
+  source of truth. Keep world switching and mini-game transitions event-driven.
+- Recenter only the XR origin, never mutate simulation coordinates. Keep
+  camera rig and car motion distinct so headset tracking never steers the car.
+- Preserve progress between completed campaign levels: banked score, damage,
+  speed multiplier, fire multiplier/boosts/lock/encounter tracking and shield.
+  A retry resets the current level and does not silently advance. Starting an
+  explicit unlocked level starts a fresh score/run and `levelsPlayed=1`.
+- Demo must not mutate unlocks, save scores or persist camera preference. It
+  can simulate damage prevention/assist and mini-game entry, but never a fake
+  completion: drive the real simulation and emit real state/events.
+
+BASELINE NUMBERS
+- 180-second target; base speed 25; maximum base speed 43; brake target 13;
+  acceleration 16/s, deceleration 26/s; road width 16 +/-1.5; player Z=8;
+  player footprint 1.75 x 3.5; lateral movement 11; steering response 10;
+  steering acceleration 75, release 85; SCI-FI reversal response 6.
+- RACE_PACE=25*0.65=16.25 units/second; RACE_DISTANCE=2925; physical road
+  travel scale=0.65*0.85=0.5525. Normal distance is base-speed-limited
+  (`min(speed,25) * speedMultiplier * 0.5525`) while turbo can reach 16x.
+  `elapsed` progresses by travel/RACE_PACE; `realElapsed` includes actual race
+  wall time outside mini-games. Do not substitute raw Unity seconds for course
+  progress; preserve the 15% road/traffic slowdown independently of mini-games.
+- Distance score=3 per world unit; acceleration rate=0.18/s, cap 1.2 extra,
+  braking score factor=0.35. Normal pickup=50; outer-lane bonus=150; enemy
+  destruction=10. At completion: round(180-realElapsed)*10; allow negative
+  values. The displayed final score is the accumulated base plus final time
+  bonus; animate seconds and score over 1.2-4.5 seconds without altering data.
+- Persist only explicitly consented leaderboard and user settings/progress.
+  Version save data and validate on read; never crash on corrupt/old saves.
+
+ACCEPTANCE
+- Tests at 30/60/72/90/120 Hz and long frame stalls preserve timing and score.
+- The same seed produces identical placement data; different seeds vary allowed
+  values without removing required speed pickups before jumps.
+- Pausing/resuming a mini-game or world transition preserves exact state.
+- A crash, completion and manual exit do not leak pooled state to the next race.
+- The Editor can run an entire level without creating meshes or sound nodes.

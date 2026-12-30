@@ -42,10 +42,6 @@ export function speedometer(multiplier: number): {
   return { speed, angle: -120 + (speed / 16) * 240 };
 }
 
-export function nativeSpeedDisplay(multiplier: number): number {
-  return Math.round(speedometer(multiplier).speed * 10);
-}
-
 export function dialAngle(value: number, max = 100): number {
   const progress = Math.min(1, Math.max(0, value / max));
   return -120 + progress * 240;

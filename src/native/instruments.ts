@@ -13,15 +13,7 @@ import {
   SRGBColorSpace,
   TorusGeometry,
 } from 'three';
-import {
-  dialAngle,
-  fireProgress,
-  nativeSpeedDisplay,
-  speedometer,
-} from '../ui/meters.ts';
-import type { Environment } from '../config/game.ts';
-import { arcadePalette } from '../core/arcade.ts';
-
+import { dialAngle, fireProgress, speedometer } from '../ui/meters.ts';
 import { nativeFont } from './typography.ts';
 
 class Dial {
@@ -52,12 +44,7 @@ class Dial {
     this.mesh.renderOrder = 95;
   }
 
-  update(
-    value: number,
-    boosts?: readonly number[],
-    locked = false,
-    environment: Environment = 'real',
-  ): void {
+  update(value: number, boosts?: readonly number[], locked = false): void {
     const displayed =
       this.kind === 'speed'
         ? speedometer(value).speed
@@ -70,111 +57,67 @@ class Dial {
         : this.kind === 'damage'
           ? dialAngle(value)
           : dialAngle(fireProgress(value, boosts, locked));
-    const key = `${environment}:${displayed}:${progress.toFixed(1)}:${locked}`;
+    const key = `${displayed}:${progress.toFixed(1)}`;
     if (key === this.key) return;
     this.key = key;
     const ctx = this.context;
-    const palette = arcadePalette(environment);
     ctx.clearRect(0, 0, 256, 256);
-    ctx.fillStyle = '#07152b';
-    ctx.strokeStyle = palette.primary;
-    ctx.shadowColor = palette.primary;
-    ctx.shadowBlur = 13;
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.arc(128, 128, 110, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = palette.secondary;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(128, 128, 99, Math.PI * 0.75, Math.PI * 2.25);
-    ctx.stroke();
-    ctx.strokeStyle = palette.primary;
+    ctx.fillStyle = '#071326';
+    ctx.strokeStyle = '#315675';
     ctx.lineWidth = 7;
     ctx.beginPath();
-    ctx.arc(
-      128,
-      128,
-      99,
-      Math.PI * 0.75,
-      Math.PI * (0.75 + 1.5 * Math.min(1, Math.max(0, (progress + 120) / 240))),
-    );
+    ctx.arc(128, 128, 108, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
+    ctx.strokeStyle =
+      this.kind === 'damage'
+        ? '#ff9b36'
+        : this.kind === 'fire'
+          ? '#b78bff'
+          : '#72eaff';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(128, 128, 96, Math.PI * 0.75, Math.PI * 2.25);
+    ctx.stroke();
+    ctx.fillStyle = '#dff9ff';
+    ctx.font = nativeFont(19);
     ctx.textAlign = 'center';
-    if (this.kind === 'damage') {
-      ctx.strokeStyle = palette.accent;
-      ctx.fillStyle = '#d8f8ff';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(128, 48);
-      ctx.lineTo(146, 55);
-      ctx.lineTo(143, 74);
-      ctx.quadraticCurveTo(138, 88, 128, 94);
-      ctx.quadraticCurveTo(118, 88, 113, 74);
-      ctx.lineTo(110, 55);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#08172b';
-      ctx.font = nativeFont(22);
-      ctx.fillText('!', 128, 77);
+    const max = this.kind === 'speed' ? 16 : this.kind === 'damage' ? 100 : 8;
+    for (let index = 0; index <= 4; index++) {
+      const angle = ((-120 + index * 60) * Math.PI) / 180;
+      const x = 128 + Math.sin(angle) * 76;
+      const y = 128 - Math.cos(angle) * 76;
+      ctx.fillText(String(Math.round((max * index) / 4)), x, y + 6);
     }
-    if (this.kind === 'speed') {
-      ctx.strokeStyle = palette.accent;
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(106, 72);
-      ctx.lineTo(144, 48);
-      ctx.lineTo(132, 68);
-      ctx.lineTo(154, 63);
-      ctx.stroke();
-    }
-    if (this.kind === 'fire') {
-      ctx.strokeStyle = palette.secondary;
-      ctx.fillStyle = palette.accent;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(130, 45);
-      ctx.lineTo(110, 75);
-      ctx.lineTo(125, 75);
-      ctx.lineTo(120, 94);
-      ctx.lineTo(146, 64);
-      ctx.lineTo(131, 64);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.fillStyle = '#ffffff';
-    ctx.font = nativeFont(this.kind === 'speed' ? 48 : 42);
+    ctx.save();
+    ctx.translate(128, 128);
+    ctx.rotate((progress * Math.PI) / 180);
+    ctx.strokeStyle = this.kind === 'damage' ? '#ff526d' : '#ffd27d';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, 12);
+    ctx.lineTo(0, -72);
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = '#ffd27d';
+    ctx.beginPath();
+    ctx.arc(128, 128, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff3a6';
+    ctx.font = nativeFont(34);
     ctx.fillText(
       this.kind === 'speed'
-        ? String(nativeSpeedDisplay(value))
+        ? `x${displayed.toFixed(1)}`
         : this.kind === 'damage'
           ? `${displayed}%`
           : `x${displayed}`,
       128,
-      this.kind === 'damage' ? 157 : 163,
+      174,
     );
-    ctx.fillStyle = palette.accent;
-    ctx.font = nativeFont(20);
-    ctx.fillText(
-      this.kind === 'speed'
-        ? 'MPH'
-        : this.kind === 'damage'
-          ? 'DAMAGE'
-          : locked
-            ? 'LOCKED'
-            : 'FIRE',
-      128,
-      198,
-    );
-    if (this.kind === 'speed') {
-      ctx.fillStyle = palette.primary;
-      ctx.font = nativeFont(14);
-      ctx.fillText(`x${displayed.toFixed(1)}`, 128, 218);
-    }
+    ctx.fillStyle = '#9cefff';
+    ctx.font = nativeFont(18);
+    ctx.fillText(this.kind.toUpperCase(), 128, 204);
     this.texture.needsUpdate = true;
   }
 
@@ -256,7 +199,6 @@ export class NativeInstruments {
     boosts: readonly number[],
     locked: boolean,
     steering: number,
-    environment: Environment = 'real',
   ): void {
     this.group.visible = visible;
     if (!visible) return;
@@ -272,9 +214,9 @@ export class NativeInstruments {
           [0.32, -0.39, -0.65],
         ]
       : [
-          [-0.68, 0.58, -1.5],
-          [0.38, 0.58, -1.5],
-          [0.68, 0.58, -1.5],
+          [-0.62, 0.58, -1.5],
+          [-0.34, 0.58, -1.5],
+          [0.62, 0.58, -1.5],
         ];
     for (const [index, dial] of [
       this.damage,
@@ -283,11 +225,11 @@ export class NativeInstruments {
     ].entries()) {
       const position = positions[index]!;
       dial.mesh.position.set(position[0]!, position[1]!, position[2]!);
-      dial.mesh.scale.setScalar(cockpit ? 0.65 : 1.15);
+      dial.mesh.scale.setScalar(cockpit ? 0.65 : 1);
     }
-    this.speed.update(speed, undefined, false, environment);
-    this.damage.update(damage, undefined, false, environment);
-    this.fire.update(fire, boosts, locked, environment);
+    this.speed.update(speed);
+    this.damage.update(damage);
+    this.fire.update(fire, boosts, locked);
   }
 
   dispose(): void {

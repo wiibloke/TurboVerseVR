@@ -1,0 +1,10 @@
+# ninja log v5
+0	591	1798540418687258352	GameActivity/CMakeFiles/game.dir/UGAEntry.cpp.o	e703c0eb5a5dd675
+0	597	1798540418692355507	GameActivity/CMakeFiles/game.dir/UGAConfiguration.cpp.o	a483424340881dd9
+1	628	1798540418722755273	GameActivity/CMakeFiles/game.dir/UGAInputKeyEvent.cpp.o	289b371f8bf1db46
+1	634	1798540418730077549	GameActivity/CMakeFiles/game.dir/UGAInputMotionEvent.cpp.o	3fd2cbed5c3fb131
+0	660	1798540418757411696	GameActivity/CMakeFiles/game.dir/UGADebug.cpp.o	94fa792aef2c7404
+1	674	1798540418769212879	GameActivity/CMakeFiles/game.dir/UGASoftKeyboard.cpp.o	e89c61e1c031cf9c
+1	768	1798540418865131083	GameActivity/CMakeFiles/game.dir/UGAInput.cpp.o	4735e253fa036480
+0	801	1798540418898976884	GameActivity/CMakeFiles/game.dir/UGAApplication.cpp.o	d3746ee271e7720c
+801	839	1798540418937788089	/Users/stevenlittlewood/Code Docs/TurboVerse Lite/TurboVerseVR/TurboVerseVR/Library/Bee/Android/Prj/IL2CPP/Gradle/unityLibrary/build/intermediates/cxx/RelWithDebInfo/233t5l6r/obj/arm64-v8a/libgame.so	a9ad63d6cd89c9c4

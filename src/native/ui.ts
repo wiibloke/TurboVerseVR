@@ -12,14 +12,12 @@ import {
   type NativeScore,
 } from './state.ts';
 import { nativeFont, nativeText } from './typography.ts';
-import { LEVELS, type Environment } from '../config/game.ts';
-import { arcadePalette } from '../core/arcade.ts';
+import { LEVELS } from '../config/game.ts';
 import { trackNote, trackSummary } from '../ui/tracks.ts';
 
 export interface NativeHud {
   screen: NativeScreen;
   mode: PlayMode;
-  environment?: Environment;
   level: number;
   score: number;
   time: string;
@@ -100,45 +98,18 @@ export class NativeUI {
     }
     ctx.textAlign = 'center';
     if (hud.screen === 'race') {
-      const palette = arcadePalette(hud.environment);
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(365, 18);
-      ctx.lineTo(659, 18);
-      ctx.lineTo(688, 43);
-      ctx.lineTo(676, 116);
-      ctx.lineTo(650, 136);
-      ctx.lineTo(374, 136);
-      ctx.lineTo(348, 116);
-      ctx.lineTo(336, 43);
-      ctx.closePath();
-      ctx.fillStyle = '#07152b';
-      ctx.fill();
-      ctx.shadowColor = palette.primary;
-      ctx.shadowBlur = 20;
-      ctx.strokeStyle = palette.primary;
-      ctx.lineWidth = 4;
-      ctx.stroke();
-      ctx.shadowBlur = 0;
-      ctx.strokeStyle = palette.secondary;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(378, 126);
-      ctx.lineTo(646, 126);
-      ctx.stroke();
-      ctx.restore();
-      nativeText(ctx, String(hud.score).padStart(6, '0'), 512, 83, {
-        size: 68,
-        color: '#ffffff',
-        outline: '#0b1830',
-        glow: palette.primary,
-        blur: 13,
+      nativeText(ctx, String(hud.score).padStart(6, '0'), 512, 75, {
+        size: 62,
+        color: '#0b1830',
+        outline: '#aaf6ff',
+        glow: '#2bd4ff',
+        blur: 18,
       });
-      nativeText(ctx, `LEVEL ${hud.level}   ${hud.time}`, 512, 119, {
-        size: 25,
-        color: palette.accent,
+      nativeText(ctx, `LEVEL ${hud.level}   ${hud.time}`, 512, 120, {
+        size: 24,
+        color: '#fff3a6',
         outline: '#071326',
-        glow: palette.secondary,
+        glow: '#247cff',
         blur: 8,
       });
       if (hud.warning) {

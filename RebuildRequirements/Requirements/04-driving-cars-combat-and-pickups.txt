@@ -1,0 +1,127 @@
+TURBO VERSE VR - IMPLEMENTATION PROMPTS
+04 - DRIVING, ALL CARS, ENEMY FIRE, COMBAT AND PICKUPS
+
+Implement car presentation, movement, enemies, weapon behavior, pickups and
+scoring. The source model is turboverselite/src/game/model.ts; use 02 for core
+state, 03 for geometry, 05 for world-specific artwork and 11 for feedback.
+
+PLAYER AND ENEMY VEHICLES
+- Player: sculpted dark-blue supercar (0x173d60), glass cabin, side mirrors,
+  skirts/diffuser, four detailed wheels, brakes/rims, headlight beams/halos,
+  contact shadow, underglow and rear afterburner. Preserve player proportions
+  1.75x3.5. Steering wheel must visibly turn with steering in cockpit mode.
+- Three opponent variants use the same sculpted supercar with different trim
+  and paint: variant 0 blue 0x577dff / 1 hit / straight bullet; variant 1
+  violet 0xba60f5 / 2 hits / guided missile; variant 2 yellow 0xffcf43 /
+  3 hits / stationary landmine. Cycle a shuffled 0,1,2 bag; do not assign
+  random variant independently in a way that starves a type indefinitely.
+- Enemy pool=18; active cap=min(18,3+max(1,level)); spawn=1.65/enemyFactor
+  with +/-0.6 seconds jitter and increased pressure. Speed 18-30 independent
+  of player; rear spawns at z=28 with base speed +10, ahead spawns z=-67..-75.
+  First two spawns are ahead; rear opportunities start at spawn 3, subject to
+  spacing and randomness. Choose one of four lanes, avoid immediately repeating
+  the previous lane, add +/-0.65 jitter, and stay on selected branch/road.
+- Enemy steering: lateral speed 2.8, response 5; clamp inside road boundary
+  minus 1.6. They can approach from behind or ahead, preserve speed, dodge
+  through steering and fire in either direction. Opponents on separate wrapped
+  heights cannot collide, burn or hit through an overlap.
+- In SCI-FI, keep the same bodies but hide wheels and add hover pods/glow;
+  enemy hover accents red, player cyan. Small steering reversal inertia=6,
+  quickly recovering. Headlights straight ahead, never curved with road.
+- Mini-games reuse opponent car models; in Space show spaceship additions
+  on player and enemies. Do not introduce unrelated car classes by default.
+
+DRIVING AND HAZARDS
+- Accelerate held: gears 1x,2x,3x,4x,6x,8x; 1.1 seconds each automatic
+  step while held. Brake shifts down each 0.65 seconds. Impact drops gears:
+  damage 1-3 =>1, 4-7=>2, 8-14=>3, 15-29=>4, 30+=>5. At 1x, reduce
+  base speed to at least 13, 20% slower on impact. Explicit speed pickups
+  advance exactly one gear, not 0.5; UI copy that says 0.5 is legacy.
+- Acceleration assist: Off coast=0/no auto gears; Low(default) coast=13/no
+  auto gears; Medium coast=25/no auto gears; High coast=43 and auto shifts
+  gears. Brake always overrides assist. Low crawls when released.
+- Steering assist: Off (drift 1.65, no recovery); Low(default) 1.43 drift,
+  recovery .9, edge .85; Medium 1.21,1.8,.8; High 1.0,2.8,.7. Recovery
+  yields to intentional outward steering and does not choose a junction.
+- Corner drift=road curvature*raceSpeed*6*assist drift*(1-split blend), capped
+  +/-7 while turbo. Off-road grip .42, outward drift 2.4 when neutral.
+  Gravel drifts 2.8*sin(elapsed*4); snow 4*sin(elapsed*5), and can trigger
+  a 1.1s 360-degree spin at 60% probability per entered snow patch. Sandstorm
+  cyclones can trigger 1.1s spin and lateral drift; do not apply in SCI-FI.
+- Road crash if x exceeds boundary+1, or bad jump/edge conditions: 20 damage,
+  .8s recovery at same road position, reset x to center, clear turbo, halve
+  unlocked firepower (minimum 1), lose gears and preserve score/time.
+- Ordinary split barriers clamp x and apply 8 damage on a 1.1s collision
+  cooldown; tunnel walls clamp x and apply 8 damage each .4s; flyovers have
+  no railings and fall outward 0.9s for 35 damage, then .2s recovery. Shields
+  block applicable damage but not physical clamping/falling. Demo prevents
+  crash failure and recenters.
+- Roadside hay=12 damage, traffic signal=18, overhead sign=16; lane x at road
+  edge +0.4/1, collision cooldown 1.1. Exclude overlaps with jumps/junctions.
+  At 100 damage, play a 1.2s explosion before Game Over; no reset mid-effect.
+- Jump: required gear listed in 03; 4x qualifies for 3x. Require acceleration
+  held (or High auto gears) and base speed >=34 unless turbo power >=.5;
+  releasing acceleration/braking in air fails the jump. A failed jump is not
+  fatal: land in water/sand/gravel, flatten gap, apply speed/grip/drift; road
+  remains traversable. Jump warning ~4s/320 world units, approach slows .65
+  for final 2s and air factor .75; ramps are curved, 4 units long.
+
+WEAPONS AND ENEMY FIRE
+- Player firing: hold to fire every .2s; 1x=[0]; 2x=[-.5,.5];
+  4x=[-1.2,-.4,.4,1.2]; 8x=[-1.8,-1.25,-.7,-.2,.2,.7,1.25,1.8].
+  Projectile forward 72*0.5525; lateral offsets spread at 1.8*offset*0.5525.
+  Use launch-frame positions; do not bend projectiles around later corners.
+- Enemy bullet: straight, damage 2, speed 34*0.5525 plus relative cap 45%;
+  lateral aim clamped +/-9. Guided missile: damage 4, base 12*0.5525, turn
+  rate 3.5, lateral cap 5, lifetime 12s, target player gradually; early enough
+  to dodge. Landmine: damage 8, stationary on road, no projectile motion,
+  explosion on impact; enemy mines are never beneficial ammo.
+- Fire ahead only when enemy z<playerZ-5 and >-80; behind when z>playerZ+3
+  and <22; suppress while airborne and across incompatible wrapped heights.
+  Fire cooldown=3/enemyFactor+random 0..0.8, divided by 1+pressure*.75.
+  Bullet/missile enemies may drop beneficial ammo after destruction: first
+  kill is eligible; thereafter about 70% of every third kill opportunity.
+  Dropped ammo grants a timed fire boost and 50 points; mine never drops.
+- Player shots can destroy enemy projectiles/mines with no points; use swept
+  collision on enemy/projectile movement and road-relative/launch-frame paths.
+  Enemy nonfatal hits flash .18s; do not show health bars. Fire and projectiles
+  remain visible in low/cockpit camera, with separate, smaller visual scales.
+- Afterburner: held acceleration grows with gear; base length 2.5+1.3 per
+  gear, width .65+.18 per gear; turbo special length 14/width 2.4. Destroy
+  trailing enemies for 10 points; clear flame when braking or returning.
+
+ALL ROAD PICKUPS
+- Speed: lightning artwork. Advance one gear to max 8; normal pickup 50 points.
+  Early levels 1/2 schedule 2 pickups around 16 and 48 seconds +/-4.
+  Else required=max jump gear; needed=ceil((required-1)/.5); count=needed+2;
+  place before first jump with minimum gaps and ±jitter; never remove jumps'
+  required upgrades. Preserve the timing algorithm in config/game.ts.
+- Fire: semicircle of bullet artwork; +1 temporary boost, 10s each; 1/2/4/8
+  power = 2^min(3,active boosts); collect 3, maintain >=80% of encountered
+  fire pickups (including dropped bullet/missile ammo) to lock 8x, only after
+  3 simultaneous boosts; lock loss requires rate drop. A loss with <2
+  remaining boosts retains 2 boosts. A missed fire pickup counts encountered.
+- Shield: cyan icon, 5s, warning flash during final 2s; blocks collision and
+  enemy fire damage. Place ahead of enemy pressure waves (targets 42,112 for
+  low levels; 42,94,142 for >=6), scheduled away from jumps/junctions.
+- Repair: magic-spanner icon; -50 damage down to zero. Counts 1 (levels 1-5),
+  2 (6-12), 3 (13-20). Target times 75; 65/130; 55/105/155, with +/-4 jitter
+  and safe scheduling away from jumps/junctions/other pickups.
+- Turbo: orange/green TURBO icon; once per level, on safe straights/gentle
+  corners, prefer first half. 16x peak for 3s, ramp .16 and release .24;
+  preserve normal speed upgrades. Clear hazards 60 before/20 after; margin 40;
+  safe curvature <=.035, brief <=.05 for <=24 units. Add large afterburner.
+- B bonus: outer lane only, 150 points, 1.5s notification; two active zones
+  listed in 03, left then right. `bonus` is not an enemy ammo type.
+- Beneficial ammo: dropped bullet/missile only; use cyan-white halo and ground
+  ring; 50 points plus temporary fire boost. Landmines remain hazards with
+  fixed red ring, never a pickup. Art must distinguish both worlds.
+- Tunnel Breaker pickup and Space launch pickup are specialized TURBO
+  interactions, not ordinary turbo boosts; see 06/07. They do not award the
+  ordinary 50-point pickup in addition to their mini-game result.
+
+ACCEPTANCE
+- Verify exact enemy health/paint/weapon mapping; fire fan shapes; pickup
+  lock/expiry/miss accounting; 100 damage explosion; no cross-branch hits;
+  all obstacle damages; jump failure recovers; turbo starts/ends smoothly.
+- Validate all artwork variants and that each pool never grows at runtime.

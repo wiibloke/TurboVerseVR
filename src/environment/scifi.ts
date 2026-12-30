@@ -3,7 +3,6 @@ import {
   BoxGeometry,
   CatmullRomCurve3,
   ConeGeometry,
-  Color,
   CylinderGeometry,
   DoubleSide,
   Group,
@@ -66,28 +65,6 @@ export class SciFiLandscape {
   private native = false;
   private readonly islands: Group[] = [];
   private readonly buildings: Group[] = [];
-  private readonly skyline = new InstancedMesh(
-    new BoxGeometry(1, 1, 1),
-    new MeshStandardMaterial({
-      color: 0x243a85,
-      roughness: 0.35,
-      metalness: 0.65,
-      emissive: 0x172b65,
-      emissiveIntensity: 0.4,
-    }),
-    24,
-  );
-  private readonly skylineLights = new InstancedMesh(
-    new BoxGeometry(1, 1, 1),
-    new MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
-    24,
-  );
-  private readonly skylineDummy = new Object3D();
-  private readonly floatingRings = new InstancedMesh(
-    new TorusGeometry(1, 0.025, 6, 32),
-    new MeshBasicMaterial({ color: 0xffffff, toneMapped: false }),
-    20,
-  );
   private readonly mesas: {
     group: Group;
     crystals: Group;
@@ -172,23 +149,6 @@ export class SciFiLandscape {
   constructor() {
     this.group.name = 'sci-fi-landscape';
     this.group.visible = false;
-    this.skyline.name = 'sci-fi-skyline';
-    this.skylineLights.name = 'sci-fi-skyline-lights';
-    this.floatingRings.name = 'sci-fi-floating-rings';
-    this.skyline.frustumCulled = false;
-    this.skylineLights.frustumCulled = false;
-    this.floatingRings.frustumCulled = false;
-    for (let index = 0; index < this.floatingRings.count; index++)
-      this.floatingRings.setColorAt(
-        index,
-        new Color(index % 3 === 0 ? 0xff45df : 0x65f5ff),
-      );
-    for (let index = 0; index < this.skylineLights.count; index++)
-      this.skylineLights.setColorAt(
-        index,
-        new Color(index % 3 === 0 ? 0xff45df : 0x65f5ff),
-      );
-    this.group.add(this.skyline, this.skylineLights, this.floatingRings);
     for (let index = 0; index < 20; index++) {
       const row = Math.floor(index / 2);
       const side = index % 2 === 0 ? -1 : 1;
@@ -335,9 +295,6 @@ export class SciFiLandscape {
   }
 
   setLowGraphics(low: boolean): void {
-    this.skyline.count = low ? 12 : 24;
-    this.skylineLights.count = low ? 12 : 24;
-    this.floatingRings.count = low ? 10 : 20;
     for (const [index, item] of this.mesas.entries()) {
       item.group.visible = !low || index % 4 < 2;
       item.crystals.visible = !low;
@@ -365,43 +322,8 @@ export class SciFiLandscape {
   ): void {
     if (!this.group.visible) return;
     const reference = distance - CONFIG.playerZ;
-    for (let index = 0; index < this.skyline.count; index++) {
-      const side = index % 2 === 0 ? -1 : 1;
-      const z = -115 - ((index * 29 + distance * 0.75) % 270);
-      const height = 15 + (index % 5) * 8;
-      const width = 4 + (index % 3) * 1.5;
-      const point = roadPoint(
-        reference - z,
-        reference,
-        bend,
-        level,
-        side * (65 + (index % 4) * 14),
-      );
-      this.skylineDummy.position.set(point.x, height / 2 + 4, point.z);
-      this.skylineDummy.rotation.set(0, point.heading, 0);
-      this.skylineDummy.scale.set(width, height, width * 0.75);
-      this.skylineDummy.updateMatrix();
-      this.skyline.setMatrixAt(index, this.skylineDummy.matrix);
-      this.skylineDummy.position.set(
-        point.x + Math.cos(point.heading) * side * width * 0.28,
-        height / 2 + 4,
-        point.z + width * 0.4,
-      );
-      this.skylineDummy.scale.set(0.16, height * 0.78, 0.16);
-      this.skylineDummy.updateMatrix();
-      this.skylineLights.setMatrixAt(index, this.skylineDummy.matrix);
-    }
-    this.skyline.instanceMatrix.needsUpdate = true;
-    this.skylineLights.instanceMatrix.needsUpdate = true;
-    for (const [index, item] of this.mesas.entries()) {
-      if (!item.group.visible) {
-        if (index < this.floatingRings.count) {
-          this.skylineDummy.scale.setScalar(0);
-          this.skylineDummy.updateMatrix();
-          this.floatingRings.setMatrixAt(index, this.skylineDummy.matrix);
-        }
-        continue;
-      }
+    for (const item of this.mesas) {
+      if (!item.group.visible) continue;
       const period = this.native ? 420 : 240;
       const at = this.native ? item.at * 1.75 : item.at;
       const relative =
@@ -423,21 +345,8 @@ export class SciFiLandscape {
         item.side * (roadWidth(world) / 2 + offset),
       );
       const track = splitProfile(world, level, branch, 'sci-fi');
-      const lift = this.native ? (item.width >= 17 ? 4 : 1.5) : 0;
-      item.group.position.set(point.x, track.height + item.y + lift, point.z);
+      item.group.position.set(point.x, track.height + item.y, point.z);
       item.group.rotation.y = point.heading;
-      if (index < this.floatingRings.count) {
-        this.skylineDummy.position.set(
-          point.x,
-          track.height + item.y + lift + 0.1,
-          point.z,
-        );
-        this.skylineDummy.rotation.set(Math.PI / 2, 0, point.heading);
-        this.skylineDummy.scale.set(item.width * 1.08, item.width * 0.7, 1);
-        this.skylineDummy.updateMatrix();
-        this.floatingRings.setMatrixAt(index, this.skylineDummy.matrix);
-      }
     }
-    this.floatingRings.instanceMatrix.needsUpdate = true;
   }
 }

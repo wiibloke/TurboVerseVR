@@ -1,0 +1,78 @@
+TURBO VERSE VR - IMPLEMENTATION PROMPTS
+06 - TUNNEL BREAKER MINI-GAME
+
+Implement the optional Tunnel Breaker in levels 3,7,11,15,19. It must be
+available from real driving, never a separate fake menu game. Reference
+turboverselite/src/game/{model,breaker}.ts and effects/breaker.ts.
+
+ENTRY AND WORLD
+- At split zone 1 (world 585), entry=zone.at-110=475; pickup at entry+85=560.
+  Signed lane: -5 in levels 3/11/19; +5 in 7/15. The pickup is the large
+  orange/green TURBO/funnel and car icon, not ordinary turbo. Roadside BONUS!
+  and TUNNEL BREAKER signs point to pickup lane without blocking ceiling.
+- Entry is optional: miss it and continue the race. Demo automatically targets
+  it; for player use lane and pickup collection window. The normal race and
+  timer pause; snapshot distance/elapsed/realElapsed/distancePoints/lane.
+- Entry hyperspeed=1.7s, return=.8s; smoothstep travel. Portal sweeps past
+  player (entry z=-70 to +12; return z=12 to -70); opacity fades smoothly.
+  Tunnel roof/lights/walls continue through entry/exit, then morph to cavern.
+  Car stays above road throughout; camera stays low until arena, rises there
+  and uses clear chase view even from wheel; hide cockpit during hyperspeed.
+  On exit stay above arena, then lower back to clear tunnel. Return failure
+  adds a 1.1s car spin and keeps race origin; normal win restores pickup lane.
+- Arena: straight six-lane underground road (160 length, center z=-50, dashes
+  6 units apart); wall=12; continuous base ground, textured stone walls and
+  ceiling, hanging stalactites, stalagmites, rocks, water pools, glowing
+  crystals and old underground relics. Scenery and road scroll at 7*base pace
+  (half the prior boost); no separate floating arena base.
+
+GAMEPLAY
+- 8 sequences x 10 cars, 40 seconds total. No firing: steer the glowing funnel
+  in front of car; use same car pool/art. Car dimensions 2.1x2.8. Pool 10 cars,
+  16 shots. Paddle/funnel half width 4 at level 3 (narrows .4/stage), speed 14,
+  clamp to +/- (12-half width). Funnel z=playerZ-3.5; paddle z=playerZ-1.8.
+- Each collected car=10 points, every complete 10-car sequence=100; perfect
+  all 80 collected=1000 extra. A miss does not end game; it only removes
+  perfect/sequence bonus. End after all 8 sequences, 40s timeout, 3 enemy hits,
+  or explicit exit; `won` means sequences completed, even with misses.
+- Completing clears damage; if damage already zero, award a temporary fire
+  boost instead. Preserve result reward; demo can be shown successfully
+  without failing. Failure return shows BONUS ENDED plus reason (hits/time/
+  exit); win shows TUNNEL BREAKER CLEAR plus score/perfect/reward.
+- Cars arrive at z=-34+stage*2, speed=34+stage*4, interval=.32-stage*.025,
+  intersequence gap=.4-stage*.05 (stage=clamp((level-3)/4,0,4)). Spread=
+  3.5+stage*1.5; weave=1.2+stage*.85; frequency=1.3+stage*.45. Stages:
+  0 level3, 1 level7, 2 level11, 3 level15, 4 level19.
+- Sequence formulas: sequence/index below, with index 0..9:
+  1 CENTER - WARM UP: sin(index*.8)*.35.
+  2 LEFT & RIGHT - SWITCHBACK: (index odd ? 1 : -1)*.6.
+  3 WAVE - SWEEP: sin(index*.75)*.8.
+  4 LEFT TO RIGHT - CROSSOVER: (index/9*2-1)*.8.
+  5 THREE LANES - ZIGZAG: ((index%3)-1)*.9.
+  6 OUTER LANES - ALTERNATE: index odd ? 1 : -1.
+  7 DOUBLE FLANK - RUSH: (index%4<2 ? -1 : 1)*(index odd ? .7 : 1).
+  8 HIGH SPEED - SCRAMBLE: sin(index*1.6).
+  Multiply lane by spread. Weave = `weave*min(1,age/.65)*(sin(age*frequency+
+  phase)-sin(phase))*.75 + weave*min(1,age/.65)*(sin(age*frequency*2.1+
+  phase*1.4)-sin(phase*1.4))*.25`; phase=index*1.7+sequence*.9.
+  Reflect x outside +/-10: x>10 =>20-x; x<-10 =>-20-x.
+- Funnel attraction: within 8 units of funnel crossing, proximity
+  clamp((8-(funnelZ-car.z))/8,0,1); reach=half+2.5; if abs(paddleX-car.x)
+  <reach, pull=proximity^2*(1-abs(delta)/(reach*1.2))*.85 (keep maximum);
+  move x toward paddle by delta*pull. Capture when crossing z=funnelZ and
+  abs(car.x-paddleX)<=half. Miss if no capture or z>funnelZ+3.
+- Approaching cars fire back: stage 0/1 starting sequence 3 (index 2), stage
+  2/3 from sequence 2 (index 1), stage 4 from sequence 1 (index 0). Initial
+  delay 1.8; interval=3.2-stage*.55; projectile speed=14+stage*3.5, target
+  paddle with proportional vx. A car can fire once. Three hits end bonus;
+  demo ignores damage but should still present danger and evade.
+- In demo, independently steer toward incoming target (nearest z), predicting
+  its weave up to .25s ahead; clamp inside wall. No firing; never fail.
+- Do not show sequence names or hit counts in normal HUD; earned bonuses
+  appear at top. Keep HUD/labels clear of incoming cars and tunnel roof.
+
+ACCEPTANCE
+- For all five levels: entry marker lane, actual pickup entry, arena state,
+  all eight patterns, complete sequence, perfect, imperfect, timeout, 3 hits,
+  return/restore origin and reward. Validate visuals in all phases and headset
+  comfort in both Classic and Immersive; include deterministic demo capture.

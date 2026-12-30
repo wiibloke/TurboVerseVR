@@ -94,7 +94,6 @@ import {
   sunPosition,
 } from './camera.ts';
 import { headlightStrength, levelLighting } from './lighting.ts';
-import { arcadePalette } from './arcade.ts';
 import {
   cloudTexture,
   glowTexture,
@@ -605,7 +604,7 @@ export class GameView {
           children: Object.fromEntries(
             Object.entries(children)
               .sort((a, b) => b[1] - a[1])
-              .slice(0, 30),
+              .slice(0, 10),
           ),
         };
     }
@@ -720,9 +719,7 @@ export class GameView {
       );
       this.worldBackdrop.rotation.y = sign.heading;
       this.worldBackdrop.material.color.setHex(
-        boundary.target === 'sci-fi'
-          ? arcadePalette('sci-fi').fog
-          : arcadePalette('real').sky,
+        boundary.target === 'sci-fi' ? 0x09172e : this.theme.sky,
       );
     } else if (this.previewRoad) {
       this.previewRoad.group.visible = false;
@@ -1623,7 +1620,7 @@ export class GameView {
   private applyTheme(): void {
     this.lighting = levelLighting(this.theme, this.environment, this.native);
     this.ambient.intensity = this.lighting.ambient * (this.native ? 0.82 : 1);
-    this.sun.intensity = this.lighting.sun * (this.native ? 1.2 : 1);
+    this.sun.intensity = this.lighting.sun * (this.native ? 1.05 : 1);
     this.fill.intensity = this.lighting.fill * (this.native ? 0.85 : 1);
     this.renderer.toneMappingExposure =
       this.lighting.exposure * (this.native ? 0.95 : 1);
@@ -1632,16 +1629,15 @@ export class GameView {
     this.setHeadlightStrength(this.lighting.headlights);
     if (this.environment === 'sci-fi') {
       this.scene.background = this.sciFi.nebula;
-      const palette = arcadePalette('sci-fi');
       this.scene.fog = new Fog(
-        palette.fog,
+        0x080f25,
         this.lighting.fogNear,
         this.lighting.fogFar,
       );
-      this.ambient.color.setHex(0x98a8ff);
-      this.ambient.groundColor.setHex(0x29144d);
-      this.sun.color.setHex(0x74eaff);
-      this.fill.color.setHex(0xff69e4);
+      this.ambient.color.setHex(0x7d9eff);
+      this.ambient.groundColor.setHex(0x11172e);
+      this.sun.color.setHex(0x72e5ff);
+      this.fill.color.setHex(0xb178ff);
       this.sunGlow.visible = false;
       this.sunCore.visible = false;
       this.sciFi.group.visible = true;
@@ -1660,16 +1656,10 @@ export class GameView {
         0,
         this.skyCanvas.height,
       );
-      const palette = arcadePalette('real');
-      const bright =
-        this.theme.lighting !== 'night' && this.theme.lighting !== 'dusk';
-      gradient.addColorStop(0, color(bright ? palette.sky : this.theme.sky));
-      gradient.addColorStop(0.48, color(bright ? palette.sky : this.theme.sky));
-      gradient.addColorStop(
-        0.74,
-        color(bright ? palette.horizon : this.theme.horizon),
-      );
-      gradient.addColorStop(1, color(bright ? palette.fog : this.theme.fog));
+      gradient.addColorStop(0, color(this.theme.sky));
+      gradient.addColorStop(0.48, color(this.theme.sky));
+      gradient.addColorStop(0.74, color(this.theme.horizon));
+      gradient.addColorStop(1, color(this.theme.fog));
       context.fillStyle = gradient;
       context.fillRect(0, 0, this.skyCanvas.width, this.skyCanvas.height);
       for (let i = 0; i < this.lighting.stars; i++) {
@@ -1721,9 +1711,7 @@ export class GameView {
           ? 0x302133
           : 0x42513f,
     );
-    this.sun.color.setHex(
-      this.theme.lighting === 'night' ? this.theme.light : 0xffe7ac,
-    );
+    this.sun.color.setHex(this.theme.light);
     this.fill.color.setHex(this.theme.horizon);
     const sunColor =
       this.theme.lighting === 'sunset' || this.theme.lighting === 'dusk'

@@ -60,7 +60,7 @@ the browser blocks audible autoplay, it starts silently and shows **ENABLE
 MUSIC**; the first tap, click or key press unmutes and restarts the theme from
 the beginning. This applies on mobile and desktop.
 
-Use **CONTROLS** in the HUD to switch layouts. Marked junctions switch between real and sci-fi according to
+Use **CONTROLS** in the HUD to switch layouts. Marked junctions switch between TERRA and NEON according to
 whether you drive straight or take the signed branch. Each fixed level has a
 180-second (three-minute) target; acceleration and speed pickups cover it faster.
 Track and race traffic move 15% slower overall without changing the speed gauges or mini-game pace.
@@ -113,9 +113,9 @@ the branch and add damage on contact. Single feature roads keep the full road
 width through their approach and exit before narrowing to their own lane count.
 Wrapped upper roads stay solid when the camera is below them; higher views fade
 the overlapping surface only when it would otherwise hide the car.
-From level 8, selected split roads become a single four-lane REAL tunnel or
-two-lane SCI-FI flyover; from level 15, all three split sections can feature them.
-Levels 3, 7, 11, 15 and 19 also have a REAL tunnel at the first split for the
+From level 8, selected split roads become a single four-lane TERRA tunnel or
+two-lane NEON flyover; from level 15, all three split sections can feature them.
+Levels 3, 7, 11, 15 and 19 also have a TERRA tunnel at the first split for the
 optional Tunnel Breaker bonus; all these tunnels are four lanes wide.
 Tunnels have textured stone walls, raised concrete panels and ribs, and a high
 stone ceiling, occasional ceiling lights, and spaced ventilation fans; the sun
@@ -172,7 +172,7 @@ Enemy bullets and missiles use small 3D projectiles with trails; their size and
 glow are reduced further in the steering-wheel camera. Landmines retain their
 distinct ground-level artwork.
 
-- Every fourth level (4, 8, 12, 16 and 20) has a SCI-FI flyover launch ramp.
+- Every fourth level (4, 8, 12, 16 and 20) has a NEON flyover launch ramp.
   The road drops quickly and bends upward into a TURBO pickup. Hit it to launch
   into a top-down space battle; miss it to jump back onto the road normally.
   The pickup sits left or right of center and can change each run. A hit sends
@@ -220,7 +220,7 @@ distinct ground-level artwork.
 - The TURBO pickup appears once per track on safe map corridors. It ramps
   into a 16× peak over 3 seconds, then eases back to your normal speed
   upgrades with a large rear afterburner. The pickup and its notification share
-  the supplied REAL/SCI-FI artwork.
+  the supplied TERRA/NEON artwork.
   Speed, fire, turbo and shield artwork floats above the road ahead of the car and
   faces the camera; the turbo road icon is only slightly larger than speed and
   fire. Beneficial pickups, including dropped bullet and missile ammo, have a bright cyan-white halo and
@@ -234,12 +234,12 @@ distinct ground-level artwork.
   Speed and fire timing, pickup lanes and turbo positions vary each run; enemy
   lanes, car types and approach patterns also vary without removing required
   speed upgrades before jumps.
-  Enemy fire has distinct REAL/SCI-FI hazard artwork without circular glow;
+  Enemy fire has distinct TERRA/NEON hazard artwork without circular glow;
   supplied road pickup graphics also switch to the matching world.
 - Road bends pull the car sideways. Going off-road reduces grip; a full crash
   adds 20% damage, briefly recovers at the same road position, halves speed and firepower
   (minimum ×1), and keeps the score and race time.
-- Junctions open onto short side roads labeled REAL or SCI-FI. Bridge jumps
+- Junctions open onto short side roads labeled TERRA or NEON. Bridge jumps
   now require 3×/4× speed thresholds and held acceleration through takeoff and
   landing; 4× also clears a 3× jump. Insufficient speed or released acceleration
   lands the car in the surface instead of ending the run.
@@ -248,16 +248,16 @@ distinct ground-level artwork.
   to react. Water, sand and gravel fill the gaps and continue flat into landing zones;
   insufficient speed lands in the surface instead of causing a fatal hole.
   Water slows and slides most, sand drags and drifts, and gravel gives firmer grip.
-- Every level includes SCI-FI access. Junctions move into safe road gaps when
+- Every level includes NEON access. Junctions move into safe road gaps when
   splits or jumps occupy their usual positions; HUD hints identify the changing
   lane without showing overhead posts on a route that does not change worlds.
-- World transitions use overhead signs that show only REAL or SCI-FI in
+- World transitions use overhead signs that show only TERRA or NEON in
   large earthy or neon lettering, positioned in front of the gantry over the
   lane that changes worlds. They appear only when the currently driven route
   changes worlds and disappear after the junction. Crossing between worlds
   sends a short glow outward from the car and a very light cyan or amber screen
   tint; reduced-motion settings use a smaller, static glow and fainter tint.
-  Sci-fi keeps the neon road and hard shoulder but
+  NEON keeps the neon road and hard shoulder but
   replaces the landscape with an original procedural nebula, floating buildings,
   and floating tree islands lit by vertical neon strips. Stepped alien mesas sit
   level with or slightly above the track on both sides, with cyan-lit cliff
@@ -274,7 +274,7 @@ distinct ground-level artwork.
 - The default road has four lanes. Enemies can fire from ahead or behind;
   their supplied bullet/missile artwork has amber glows and can be dodged or blocked by a shield.
   Shots travel straight from their launch point instead of bending with the road.
-  Enemy bullets, guided missiles and landmines use their supplied REAL/SCI-FI artwork.
+  Enemy bullets, guided missiles and landmines use their supplied TERRA/NEON artwork.
 - Levels progress from plain road (1), small ×1 jumps (2), ×2 jumps (3),
   ×4 jumps and gravel (4), longer jumps and sharper bends (5), snow and
   possible 360-degree spins (6), then increasingly difficult combinations
@@ -292,10 +292,10 @@ distinct ground-level artwork.
   desktop shadows and 30 Hz shadow updates outside Ultra. Ultra adds
   denser trees and shrubs without changing the road or gameplay.
   The player’s paint has a sharper clearcoat, and the road has more visible
-  tire wear and brighter markings. SCI-FI adds illuminated road circuits,
+  tire wear and brighter markings. NEON adds illuminated road circuits,
   localized cyan edge bloom and hover pods; its darker ambient lighting makes
   neon stand out without a full-screen blur.
-  SCI-FI keeps the same car body but hides the wheels; sharp left/right
+  NEON keeps the same car body but hides the wheels; sharp left/right
   reversals have a small, quickly recoverable steering inertia.
   The close-behind camera shows a longer road and a horizon about 15% down,
   with a fixed sun; shadows disable automatically on slow hardware.
@@ -338,10 +338,10 @@ distinct ground-level artwork.
   or overlap into a bright center stripe; the player has no thin projected
   headlight strips. Elevated bridges also activate them
   when the level lighting is otherwise dim.
-- REAL mode has intermittent left-side lakes and beaches rather than constant
+- TERRA mode has intermittent left-side lakes and beaches rather than constant
   water, plus bushes, waterside fences and grazing animals. Roadside scenery
   stays clear of the track and split branches.
-- REAL terrain uses grass, sand, gravel or snow textures to match each level.
+- TERRA terrain uses grass, sand, gravel or snow textures to match each level.
   The sun stays fixed in world space and moves into or out of view as the road
   turns. The ground surface follows the track and scrolls only with race
   distance, so the scenery edges do not drift independently.
@@ -385,9 +385,32 @@ Use `npm run format` to apply formatting. Vite produces production source
 maps. No environment variables are required; `.env.example` documents Vite's
 public `VITE_` convention.
 
-### Native Meta Quest 3 install
+### Unity: Bold Arcade (Quest 3)
 
-The Quest edition is a native Android/OpenXR APK, not a browser wrapper. It
+The Unity project is `TurboVerseVR/` (the nested folder, not the legacy
+`unity/` folder). Open it in Unity 6 `6000.3.31f1`. The runtime is built with
+Unity URP, OpenXR and the Meta Quest OpenXR feature; it does not depend on the
+Three.js build. The default scene bootstraps the game automatically.
+
+- TERRA: bright blue sky, mountain ridges, forest, waterfall, roadside
+  architecture, golden track edges and pickups.
+- NEON: purple sky, neon cyan/magenta city towers, floating structures,
+  illuminated gates and energy pickups.
+- Shared HUD: central score, damage shield gauge, digital speed and fire gauge.
+- Desktop: Enter/Space starts; arrows steer/accelerate/brake; B switches world;
+  P toggles autopilot preview; C cycles chase camera; Escape pauses.
+- Quest: left stick steers and selects levels; left trigger accelerates; right
+  trigger brakes; A/X selects or fires; B/Y switches world; menu pauses.
+- Run `TurboVerse.Editor.TurboVersePlatformSetup.Configure` from Unity's
+  batch-mode command line if XR settings need regenerating. The Android build
+  targets ARM64, Vulkan and Quest 3, and requests 120 Hz when supported.
+
+The native APK is built from Unity's Android Build Profiles; Android SDK/NDK
+and OpenJDK are bundled with the installed Unity Android Build Support.
+
+### Legacy Three.js Meta Quest prototype
+
+The legacy Quest edition is a native Android/OpenXR APK, not a browser wrapper. It
 uses Three.js and Meta's experimental `@iwer/native` runtime. The runtime is
 alpha, not production-ready; a physical Quest 3/3S is recommended for final
 testing. No Android Studio, Java, Unity, or native Android SDK is needed to
@@ -411,17 +434,9 @@ falls back to the highest supported lower rate. It requests 125% of the runtime'
 recommended XR framebuffer resolution, uses low dynamic foveation, and adapts
 foveation under sustained load. Immersive scenery and road geometry extend to
 roughly 500 world units, with a 650-unit camera far plane. Each level displays
-preparation progress while both REAL and SCI-FI shaders and pickup/enemy artwork
+preparation progress while both TERRA and NEON shaders and pickup/enemy artwork
 are compiled and cached before racing. Menus stay anchored in place until
 recentered.
-
-The bold arcade visual direction uses bright blue real-world skies, richer
-forests and mountains, roadside buildings and waterfalls; SCI-FI uses purple and
-electric blue skies, floating structures, a distant skyline and cyan/magenta
-track lighting. Both worlds share a neon score badge, circular damage shield,
-digital speed and illuminated fire indicator. Architecture, skyline and
-waterfalls use instancing and efficient materials; boost effects reuse the
-existing pooled geometry rather than adding particle systems.
 
 Controller controls: left stick steers and navigates menus; left trigger
 accelerates; right trigger brakes; A/X fires or selects; right/left B/Y cycles

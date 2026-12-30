@@ -1,0 +1,12 @@
+{
+  "name": "TurboVerse.Tests",
+  "references": [
+    "TurboVerse.Runtime"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ]
+}

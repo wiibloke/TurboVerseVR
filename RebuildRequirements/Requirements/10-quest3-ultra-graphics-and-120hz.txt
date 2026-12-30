@@ -1,0 +1,98 @@
+TURBO VERSE VR - IMPLEMENTATION PROMPTS
+10 - QUEST 3 ULTRA GRAPHICS, LATEST APIS AND REFRESH RATES
+
+Implement a real device-aware rendering configuration, not just a label.
+The explicit product requirement is: Ultra optimizes for Quest 3 and uses
+the latest Quest 3-only APIs that are supported by that device; no older
+device should silently masquerade as Ultra. Do not claim Quest 3 exclusivity
+for a shared API. If an API is not confirmed Quest 3-exclusive by current
+official vendor documentation, gate it by verified capability and report the
+limitation instead of inventing exclusivity. Do not add a claim that the
+whole Quest family is Quest 3-only.
+
+DEVICE AND REFRESH
+- Enumerate actual supported display rates with Meta OpenXR
+  `TryGetSupportedDisplayRefreshRates` and request with
+  `TryRequestDisplayRefreshRate`; use the Meta Display Utilities feature.
+  Keep a visible status: requested, actual, unavailable, retry/fallback.
+- Expose 72, 90 and 120 in UI when supported; 120 default on Quest 3 when
+  available, but never assume it is available from model name alone. On a
+  device that reports other rates, enumerate/report those as well; do not
+  promise higher than 120 for this product requirement. Never show 120 as
+  active if the request failed. Retry lower supported rates in descending
+  order; keep last confirmed rate, and retry once after display readiness.
+- `Application.targetFrameRate` and `vSyncCount=0` are not proof of XR refresh;
+  treat them as complementary settings only. At 120 Hz the frame budget is
+  8.33 ms; at 90 Hz 11.11 ms; at 72 Hz 13.89 ms. Aim below budget for CPU
+  and GPU; account for XR compositor overhead. Do not force 120 if sustained
+  frame time cannot meet it; surface a fallback or performance warning.
+- Use current official Meta/Unity documentation at implementation time for
+  exact extension availability, supported package versions and any new Quest
+  3-only feature. The checked project baseline is Unity 6000.3.31f1,
+  URP 17.3.0, OpenXR 1.19.1 and Meta OpenXR 2.7.1. Do not blindly update
+  packages; validate compatibility before a reviewed upgrade.
+
+GRAPHICS PRESETS
+- Performance/Low: no shadows, antialiasing or decorative effects; reduced
+  scenery; lower eye resolution; disable weather particles; preserve
+  gameplay hazards, collision geometry and readability. Keep road/cars/HUD.
+- Balanced/Medium: moderate scenery and resolution, mobile shadow 1024,
+  reflection .35, no dense Ultra extras. Auto chooses by measured device.
+- High: desktop baseline 1.75x cap / 2048 shadows / reflection .5; Quest
+  baseline existing 1.25 eye scale, lower dynamic foveation, full road and
+  core scenery, weather when affordable. Do not copy a desktop pixel ratio
+  blindly into XR: use measured eye texture / render scale and headset budget.
+- Ultra: Quest 3-only selectable; on Quest 2/3S/unknown display disabled with
+  a reason, or select High automatically and announce. This is a product gate,
+  separate from API capability. Keep gameplay identical. Add denser trees/
+  shrubs, sharper player clearcoat, stronger tire wear/markings, localized
+  SCI-FI circuits/cyan bloom and hover pods, without changing road/physics.
+  Desktop Ultra may remain separate; it must not bypass Quest hardware gating.
+- Quest3 Ultra must use a documented, currently supported latest Quest 3-only
+  API if available; enumerate required extensions and check runtime capability
+  before enabling. If no such exclusive API is confirmed by current vendor
+  docs for the selected Unity package, keep Ultra Quest 3-gated and record
+  the exact limitation (do not fabricate an API). Shared features below are
+  valid optimizations but must not be presented as Quest 3-exclusive.
+
+VERIFIED SHARED RENDER FEATURES (NOT EXCLUSIVE TO QUEST 3)
+- Vulkan; URP; OpenXR foveated rendering. Unity SRP foveation requires
+  Unity 6+, OpenXR 1.11+ and URP; do not use the legacy Meta Core SDK
+  foveation route by accident. Enable the OpenXR Foveated Rendering feature
+  and explicitly set XRDisplaySubsystem.foveatedRenderingLevel (default 0).
+- Dynamic foveation (Vulkan) is available with SRP foveation and the runtime
+  extensions XR_FB_foveation, XR_FB_foveation_configuration,
+  XR_FB_foveation_vulkan, XR_FB_swapchain_update_state. It is not supported
+  with quad views or legacy foveation; use the SRP path. Foveation level is
+  a maximum, not a fixed amount, when dynamic foveation is enabled. Check
+  capability; gracefully disable and expose status when unavailable.
+- Eye/gaze foveation is optional, separate and permission-sensitive. Do not
+  require it for gameplay or Ultra; it is not a proven Quest 3-exclusive API.
+  Do not assume Quest 3 has a Quest Pro-style eye-tracking path. Fixed and
+  dynamic foveation must work independently of gaze.
+- Enable XR occlusion mesh when supported. Reuse pooled geometry, GPU
+  instancing for scenery, cached shaders, stable material variants and
+  bounded draw distance. Avoid dynamic allocations/lighting per car/enemy.
+- Make adaptive scaling explicit: sample sustained slow frames; disable
+  expensive shadows first, then reduce scale in Auto (not silently in a
+  manually selected Ultra). Do not drop gameplay or hide failures. Quest
+  baseline: 1.25x eye scale, foveation low/medium depending measured GPU;
+  test actual device headroom before increasing resolution.
+- Classic native preview render targets: Performance 1280x720, Balanced
+  1600x900, High 1920x1080. Keep this separate from XR eye resolution.
+  Immersive road/scenery draw distance ~500 units; camera far ~650. Preserve
+  long road visibility and readable projectiles in all presets.
+
+OFFICIAL REFERENCES
+- Meta package/display: https://docs.unity3d.com/Packages/com.unity.xr.meta-openxr@2.7/manual/features/display-utilities.html
+- SRP/dynamic requirements: https://docs.unity3d.com/Packages/com.unity.xr.openxr@1.19/manual/features/foveated-rendering/foveated-rendering-requirements.html
+- Dynamic foveation: https://docs.unity3d.com/Packages/com.unity.xr.openxr@1.19/manual/features/foveated-rendering/foveated-rendering-dynamic.html
+- Meta current documentation index: https://developers.meta.com/horizon/llmstxt/documentation/unity/llms.txt
+
+ACCEPTANCE
+- Device tests for Quest 3 and fallback; 120 accepted/rejected, 90/72 fallback,
+  no false 120; Ultra hidden/disabled where unsupported; exact capability
+  status surfaced; dynamic foveation only when runtime extensions exist.
+- Profile 20 levels and both mini-games at 120; capture CPU/GPU/frame pacing,
+  memory, draw calls, shader stutter and thermal behavior. No feature should
+  silently change collision/scoring/track geometry when switching presets.

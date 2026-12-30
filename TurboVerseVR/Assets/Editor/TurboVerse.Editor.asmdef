@@ -1,0 +1,16 @@
+{
+  "name": "TurboVerse.Editor",
+  "references": [
+    "TurboVerse.Runtime",
+    "Unity.XR.Management",
+    "Unity.XR.Management.Editor",
+    "Unity.XR.OpenXR",
+    "Unity.XR.OpenXR.Editor",
+    "Unity.XR.OpenXR.Features.MetaQuestSupport",
+    "Unity.XR.MetaOpenXR"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "autoReferenced": true
+}

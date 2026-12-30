@@ -1,0 +1,388 @@
+
+
+I want you to upgrade the visual quality of the existing game substantially bear in mind I have only provide samples for the first 5 levels i do want all 20 levels upgrading, moving away from the current basic, low-poly, childlike appearance towards a professional, polished, premium arcade racing experience.
+
+This is an existing working game. Do not rebuild the gameplay, change its mechanics, remove functionality or unnecessarily restructure the project.
+
+Your task is to upgrade the environments, materials, lighting, scenery and visual presentation while retaining the existing gameplay and track geometry.
+
+2. IMPORTANT ASSET LOCATIONS
+
+I have supplied a new asset package:
+
+Race_Legends_URP_6000.3.31f1.zip
+
+After extracting it, the root folder is:
+
+Race_Legends_URP_6000.3.31f1/
+
+There are two particularly important folders.
+
+A. ORIGINAL GAMEPLAY REFERENCE SCREENSHOTS
+
+Race_Legends_URP_6000.3.31f1/Reference_Originals/
+
+This contains the 12 original gameplay screenshots.
+
+These are the authoritative references for:
+
+- Existing track layouts.
+- Road positioning and direction.
+- Camera perspectives.
+- Vehicle positioning and scale.
+- Existing environmental composition.
+- Obstacles and gameplay elements.
+- Distinction between Real World and Sci-Fi World.
+
+Use these images to understand the existing levels and preserve their compositions.
+
+Do not overwrite or modify these original reference images.
+
+B. NEW RACE LEGENDS ASSETS
+
+Race_Legends_URP_6000.3.31f1/Unity_Project/Assets/RaceLegends/
+
+This is the NEW asset package. It must be treated separately from the existing game assets.
+
+Its structure is:
+
+- Editor/
+  - RaceLegendsURPBuilder.cs
+- Textures/Real/
+  - Asphalt, grass, gravel and rock textures.
+- Textures/SciFi/
+  - Sci-Fi deck and island textures, including emission maps.
+- Materials/
+- Lighting/
+- Prefabs/
+
+The new assets should be imported into the existing Unity project, retaining their folder structure.
+
+The supplied Editor script should be inspected and used where appropriate to generate the new materials, lighting configurations and starter prefabs.
+
+Do not assume empty folders contain completed assets. Create and configure any missing materials, prefabs or lighting assets required.
+
+3. FIRST TASK – INSPECT THE EXISTING UNITY PROJECT
+
+Before making changes:
+
+1. Inspect the existing Unity project structure.
+2. Identify all current playable scenes and level configurations.
+3. Identify the existing road meshes, track geometry, terrain, cars, cameras, lighting and environmental objects.
+4. Identify which assets are shared across multiple levels.
+5. Map the 12 supplied screenshots to their corresponding existing scenes and levels.
+6. Identify existing gameplay scripts and dependencies.
+7. Determine how the current Real World and Sci-Fi World environments are selected.
+
+Create a clear inventory of existing and new assets.
+
+Do not start deleting or replacing assets until you understand their dependencies.
+
+4. OVERALL VISUAL ART DIRECTION
+
+The game should have two distinct visual identities.
+
+REAL WORLD – PREMIUM BALANCED
+
+The Real World should feel like a professionally produced, high-quality arcade racing game.
+
+Visual direction:
+
+- Vibrant natural colours.
+- Sophisticated materials and surface textures.
+- Detailed asphalt and realistic road markings.
+- Attractive mountain ranges and terrain.
+- Professionally designed trees and vegetation.
+- More interesting roadside environments.
+- Better environmental depth and atmospheric perspective.
+- Cinematic sunlight and shadows.
+- Premium road barriers and trackside details.
+- Natural reflections and carefully controlled highlights.
+
+Avoid the existing toy-like, simplistic appearance.
+
+The graphics should be stylised enough to retain an arcade identity but should look professionally finished.
+
+SCI-FI WORLD – FUTURISTIC BLOCKBUSTER
+
+The Sci-Fi World should be spectacular and visually distinctive.
+
+Visual direction:
+
+- Deep blue, cyan, purple and magenta palette.
+- Futuristic floating islands and platforms.
+- Impressive futuristic architecture.
+- Sophisticated metallic materials.
+- Illuminated track edges.
+- Glowing road details and emissive surfaces.
+- Futuristic towers, structures and landmarks.
+- Atmospheric depth and dramatic skies.
+- Controlled neon lighting.
+- Impressive but restrained environmental effects.
+
+The Sci-Fi world should feel much more spectacular than the Real World without becoming visually cluttered.
+
+5. DAY AND NIGHT ENVIRONMENTS
+
+Both worlds must support daytime and nighttime configurations.
+
+REAL WORLD DAY:
+
+- Warm golden-hour lighting.
+- Vibrant blue skies.
+- Natural landscape colours.
+- Strong but controlled sunlight.
+- Attractive shadows and environmental depth.
+
+REAL WORLD NIGHT:
+
+- Dark blue atmospheric skies.
+- Headlights and vehicle lighting.
+- Roadside illumination.
+- Trackside lights and visible landmarks.
+- Attractive road reflections.
+- Maintain sufficient visibility for racing.
+
+SCI-FI DAY:
+
+- Bright futuristic skies.
+- Vibrant architecture.
+- Cyan and blue illuminated structures.
+- Strong environmental depth.
+
+SCI-FI NIGHT:
+
+- Deep blue and purple atmosphere.
+- Glowing cyan and magenta structures.
+- Illuminated tracks.
+- Dramatic futuristic lighting.
+- Attractive reflections and emissive details.
+
+Do not simply darken the daytime scene to create nighttime. Build proper lighting configurations for each environment.
+
+6. INDIVIDUAL LEVEL UPGRADES
+
+Use each of the 12 original screenshots as the visual reference for its corresponding level.
+
+The supplied images include:
+
+- Level 01 – Open Road – Real World.
+- Level 01 – Open Road – Sci-Fi World.
+- Level 02 – First Flight – Real World.
+- Level 02 – First Flight – Sci-Fi World.
+- Level 03 – Lift Off – Real World.
+- Level 03 – Lift Off – Sci-Fi World.
+- Level 03 – Tunnel Breaker – Mini-game.
+- Level 04 – Gravel Run – Real World.
+- Level 04 – Gravel Run – Sci-Fi World.
+- Level 04 – Space Battle – Mini-game.
+- Level 05 – Long Haul – Real World.
+- Level 05 – Long Haul – Sci-Fi World.
+
+For each level:
+
+1. Locate the corresponding existing Unity scene or level configuration.
+2. Compare its geometry and composition against the original screenshot.
+3. Preserve the road layout and gameplay path.
+4. Upgrade road materials and surrounding terrain.
+5. Replace or improve basic environmental objects.
+6. Add more sophisticated scenery and environmental landmarks.
+7. Improve lighting and atmosphere.
+8. Improve visual depth and distance scenery.
+9. Retain all existing gameplay objects and interactive elements.
+10. Check that the resulting scene remains suitable for VR.
+
+The result should look like the same game and the same level, but with a significantly more professional graphical presentation.
+
+Do not invent entirely different tracks.
+
+7. VEHICLE APPEARANCE
+
+The vehicle styling has already been approved.
+
+Use the existing car models wherever possible.
+
+The approved direction is:
+
+- Stylised performance cars.
+- Aggressive aerodynamic proportions.
+- Detailed rear bodywork.
+- Premium paint finishes.
+- Distinctive rear lights.
+- Rear spoilers.
+- Detailed wheels and tyres.
+
+Rear and overhead views are particularly important because these are the most frequently visible angles during gameplay.
+
+Do not replace the approved vehicle designs with generic vehicles.
+
+If additional vehicle references are available elsewhere in the supplied project or concept folders, use them to guide the appearance. Otherwise retain the existing models and improve their materials and presentation.
+
+8. HUD AND CAMERA PRESENTATION
+
+The HUD should remain minimal and bold.
+
+For external camera views:
+
+- Clear speed indication.
+- Gear indication.
+- Race position.
+- Lap information where applicable.
+- Simple race timer where applicable.
+
+Avoid unnecessary telemetry, excessive graphics and decorative panels.
+
+For in-car cameras:
+
+- Retain dashboard-only instrumentation.
+- Do not duplicate the external HUD.
+- Preserve the existing camera and dashboard functionality.
+
+Use restrained white and charcoal styling in the Real World, with subtle cyan and blue accents in the Sci-Fi World.
+
+Do not compromise VR readability.
+
+9. UNITY URP AND META QUEST OPTIMISATION
+
+All new materials, shaders and lighting must be compatible with Unity 6.3 URP.
+
+Meta Quest performance is critical.
+
+Prioritise:
+
+- URP-compatible shaders.
+- GPU-efficient materials.
+- Baked lighting where practical.
+- Reflection probes where useful.
+- Controlled emissive lighting.
+- Efficient shadow settings.
+- GPU instancing for repeated scenery.
+- LOD groups for environmental objects.
+- Appropriate texture resolutions.
+- Minimal transparent overdraw.
+- Avoid unnecessary real-time lights.
+- Avoid expensive full-screen post-processing.
+
+Do not introduce HDRP dependencies.
+
+Do not assume desktop PC performance is acceptable for Quest.
+
+Preserve existing VR camera settings, stereo rendering and interaction systems.
+
+10. FOLDER ORGANISATION – SEPARATE NEW AND OLD ASSETS
+
+This is extremely important.
+
+Do not mix new assets into the existing original asset folders.
+
+Use the following structure for new work:
+
+Assets/RaceLegends/
+
+- Textures/Real/
+- Textures/SciFi/
+- Materials/Real/
+- Materials/SciFi/
+- Lighting/Real/
+- Lighting/SciFi/
+- Prefabs/Real/
+- Prefabs/SciFi/
+- Prefabs/Shared/
+- Environment/Real/
+- Environment/SciFi/
+- Scenes/Upgraded/
+- Documentation/
+
+Keep existing original assets where they currently reside.
+
+Use the prefix RL_ for new assets.
+
+Examples:
+
+- RL_Real_Asphalt_Premium
+- RL_Real_Grass_Premium
+- RL_SciFi_Track_Emissive
+- RL_SciFi_Neon_Cyan
+- RL_Real_Day_Lighting
+- RL_Real_Night_Lighting
+- RL_SciFi_Day_Lighting
+- RL_SciFi_Night_Lighting
+
+Keep original assets available so changes can be reversed.
+
+11. SAFE IMPLEMENTATION AND BACKUPS
+
+Before modifying any existing scene:
+
+1. Create a backup of the original scene.
+2. Keep the original scene name and create a clearly named upgraded version.
+3. Preserve existing scripts and references.
+4. Do not delete original materials or prefabs.
+5. Do not overwrite existing vehicle models.
+6. Check all scene references after making changes.
+
+Where possible, use shared materials and prefabs so improvements can be rolled out consistently across levels.
+
+12. VISUAL VALIDATION
+
+After completing each level, compare the upgraded scene against its original screenshot.
+
+Check:
+
+- Road width and direction.
+- Camera position and perspective.
+- Vehicle size and position.
+- Horizon height.
+- Environmental composition.
+- Gameplay obstacle positions.
+- Track visibility.
+- Overall visual identity.
+
+The upgraded version should clearly correspond to the original screenshot.
+
+If a scene cannot be matched confidently, document the limitation rather than guessing.
+
+13. DELIVERABLES
+
+I want you to complete the implementation, not just provide recommendations.
+
+Deliver:
+
+1. All upgraded level scenes.
+2. New and improved URP materials.
+3. Real World environmental prefabs.
+4. Sci-Fi environmental prefabs.
+5. Day and night lighting configurations.
+6. Improved terrain and scenery.
+7. Any required new shaders.
+8. Updated asset organisation.
+9. Documentation explaining the new assets.
+10. A list of modified and newly created scenes and assets.
+
+Provide a summary of:
+
+- What has been completed.
+- Which levels have been upgraded.
+- Which original assets were retained.
+- Any remaining work.
+- Any performance concerns for Meta Quest.
+
+14. EXECUTION APPROACH
+
+Work systematically, one level at a time.
+
+Start by inspecting the project and mapping all 12 original screenshots to existing scenes.
+
+Then import and inspect the new Race Legends assets.
+
+Next, create a polished upgraded version of Level 01 Real World and Level 01 Sci-Fi World.
+
+Use those as the visual benchmarks for the remaining levels.
+
+Do not change the core gameplay mechanics.
+
+Do not make destructive changes.
+
+Do not stop after creating a plan or a set of recommendations. Where the project and tools allow, implement the actual changes, validate them and report the results.
+
+The final objective is to make Race Legends look and feel like a professionally produced, premium VR arcade racing game while retaining its existing gameplay identity and level designs.

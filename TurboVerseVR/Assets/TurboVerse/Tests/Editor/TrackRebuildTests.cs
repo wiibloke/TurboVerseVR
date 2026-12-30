@@ -1,0 +1,167 @@
+using NUnit.Framework;
+using TurboVerse;
+using UnityEngine;
+
+public sealed class TrackRebuildTests
+{
+    [TestCase(1,0)] [TestCase(2,140)] [TestCase(3,115.76923077f)] [TestCase(4,124.76923077f)] [TestCase(7,60.47692308f)] [TestCase(19,56)] [TestCase(20,56)]
+    public void AuthoredJumpsMatchGeneratedTimes(int level,float time)
+    {
+        var jumps=TrackSchedule.Get(level).Jumps;
+        if(level==1)Assert.AreEqual(0,jumps.Length);else Assert.AreEqual(time,jumps[0].Time,.0001f);
+    }
+    [TestCase(1,4)] [TestCase(3,4)] [TestCase(8,4)] [TestCase(20,4)]
+    public void JunctionsMatchGeneratedPositions(int level,int count)
+    {
+        var junctions=TrackSchedule.Get(level).Junctions;
+        Assert.AreEqual(2600,junctions[0].At);Assert.AreEqual(count,junctions.Count);
+        for(var i=1;i<junctions.Count;i++)Assert.Greater(junctions[i].At-junctions[i-1].At,119);
+        Assert.Less(junctions[junctions.Count-1].At,TrackSchedule.Distance-80);
+    }
+    [Test]
+    public void AllRoutesHaveAClosedSeamAndAuthoredOffset()
+    {
+        for(var i=1;i<=20;i++){var track=TrackCache.Get(i);Assert.Greater(track.Total,100);Assert.Less((track.Position(0)-track.Position(TrackSchedule.Distance)).Length,.001f);var raw=TrackData.Route(i);var start=TrackPoint.Lerp(raw[0],raw[1],.25f);Assert.AreEqual(start.X,track.Points[0].X,.001f);Assert.AreEqual(start.Y,track.Points[0].Y,.001f);Assert.Greater(track.Frame(100,0).y,0);}
+    }
+    [Test]
+    public void PatchesUseAuthoredAssignmentOrder()
+    {
+        var p=TrackSchedule.Get(6).Patches;Assert.AreEqual(60.98076923f,p[0].Time,.0001f);
+        CollectionAssert.AreEqual(new[]{"gravel","gravel","gravel","snow","snow","snow","sand","gravel","water"},p.ConvertAll(x=>x.Kind).ToArray());
+        foreach(var patch in p)Assert.Less(patch.At+patch.Length,TrackSchedule.Distance);
+    }
+    [Test]
+    public void MiniMarkersAreFixed()
+    {
+        Assert.AreEqual(3407.625f,TrackSchedule.SpaceRamp(4));Assert.AreEqual(3246.75f,TrackSchedule.SpaceRamp(8));Assert.AreEqual(3327.1875f,TrackSchedule.SpaceRamp(12));
+        Assert.AreEqual(-5,TrackSchedule.BreakerLane(2));Assert.AreEqual(5,TrackSchedule.BreakerLane(6));Assert.AreEqual(5,TrackSchedule.MazeLane(3));Assert.AreEqual(-5,TrackSchedule.MazeLane(7));Assert.AreEqual(4,TrackSchedule.Get(15).Splits[0].Lanes);
+    }
+    [Test]
+    public void SimulationStepsAreIndependentOfRenderRate()
+    {
+        float Run(int hz){var race=new RaceSimulation();race.Start(1);for(var i=0;i<hz*10;i++)race.Tick(1f/hz,new RaceInput(0,true,false,false));return race.Elapsed;}
+        var reference=Run(60);foreach(var hz in new[]{30,60,72,90,120})Assert.AreEqual(reference,Run(hz),.001f);
+    }
+    [Test]
+    public void BothWorldsAndMiniStatesCanBeReached()
+    {
+        var race=new RaceSimulation();race.Start(3);race.SetWorld(WorldKind.SciFi);Assert.AreEqual(WorldKind.SciFi,race.World);race.Pause();race.Step(.05f,new RaceInput());Assert.AreEqual(0,race.Elapsed);race.Resume();race.Step(.05f,new RaceInput());Assert.Greater(race.Elapsed,0);
+    }
+    [Test]
+    public void ThemedTracksHaveDistinctWeatherCoastsAndProgressiveWeaving()
+    {
+        Assert.AreEqual(5850,TrackSchedule.Distance);
+        Assert.AreEqual(360,RaceSimulation.RaceDuration);
+        Assert.AreEqual("snow",TrackData.Get(2).Terrain);Assert.IsTrue(TrackData.Get(2).Snowfall);
+        Assert.AreEqual("night",TrackData.Get(3).Lighting);
+        Assert.AreEqual("outback",TrackData.Get(4).Terrain);Assert.IsTrue(TrackData.Get(5).Cyclones);Assert.IsTrue(TrackData.Get(6).Cyclones);
+        Assert.IsTrue(TrackData.Get(8).Rain);Assert.IsTrue(TrackData.Get(9).Clearing);
+        Assert.AreEqual("mixed pass",TrackData.Get(11).Surface);Assert.AreEqual("gravel",TrackData.Get(12).Surface);
+        for(var i=18;i<=20;i++)Assert.IsTrue(TrackData.Get(i).Coastal);
+        Assert.AreEqual("night",TrackData.Get(20).Lighting);Assert.AreEqual("day",TrackData.Get(18).Lighting);Assert.AreEqual("day",TrackData.Get(19).Lighting);
+        Assert.Greater(TrackData.Route(20).Length,TrackData.Route(2).Length);
+        Assert.AreEqual(TrackData.Get(1).Points,TrackData.Route(1));
+        Assert.Greater(TrackData.Get(20).Bend,TrackData.Get(2).Bend);
+    }
+    [Test]
+    public void CornersAreDrivableAndRoadsNeverOverlap()
+    {
+        for(var level=1;level<=20;level++)
+        {
+            var track=TrackCache.Get(level);var corner=0f;var largest=0f;var tightest=float.MaxValue;var near=0;
+            for(var d=0f;d<TrackSchedule.Distance;d+=4)
+            {
+                var k=track.Sweep(d,10);
+                tightest=Mathf.Min(tightest,1/Mathf.Max(.00001f,Mathf.Abs(k)));
+                if(Mathf.Abs(k)<1/600f||Mathf.Sign(k)!=Mathf.Sign(corner))corner=0;
+                if(Mathf.Abs(k)>=1/600f)corner+=k*4;
+                largest=Mathf.Max(largest,Mathf.Abs(corner)*Mathf.Rad2Deg);
+            }
+            for(var a=0f;a<TrackSchedule.Distance;a+=20)
+                for(var b=a+250;b<a+TrackSchedule.Distance-250;b+=20)
+                    if((track.Position(a)-track.Position(b)).Length*track.Scale<150)near++;
+            Assert.LessOrEqual(largest,92,$"Level {level} corner");
+            Assert.GreaterOrEqual(tightest,55,$"Level {level} radius");
+            Assert.AreEqual(0,near,$"Level {level} has road sections close enough for scenery to overlap");
+        }
+    }
+    [Test]
+    public void SurfaceGripMatchesTerraAndNeon()
+    {
+        Assert.AreEqual(1,TrackSchedule.Grip("tarmac"));Assert.AreEqual(1,TrackSchedule.Grip("deck"));
+        Assert.AreEqual(.72f,TrackSchedule.Grip("gravel"));Assert.AreEqual(.65f,TrackSchedule.Grip("sand"));
+        Assert.AreEqual(.62f,TrackSchedule.Grip("wet"));Assert.AreEqual(.45f,TrackSchedule.Grip("snow"));
+        Assert.AreEqual("tarmac",TrackSchedule.SurfaceAt(11,10));Assert.AreEqual("gravel",TrackSchedule.SurfaceAt(11,500));
+        Assert.AreEqual("wet",TrackSchedule.SurfaceAt(8,100));Assert.AreEqual("wet",TrackSchedule.SurfaceAt(8,100,WorldKind.Neon));
+        Assert.AreEqual("ice",TrackSchedule.SurfaceAt(14,100,WorldKind.Neon));
+    }
+    [Test]
+    public void HillsGrowWithProgressionAndEarlyCornersStayGentle()
+    {
+        Assert.Greater(Mathf.Abs(TrackSchedule.Elevation(1,400)),1);
+        Assert.Less(Mathf.Abs(TrackSchedule.Elevation(1,400)),4);
+        Assert.Greater(TrackSchedule.Elevation(11,5000)-TrackSchedule.Elevation(11,100),60);
+        Assert.Greater(TrackSchedule.Elevation(13,100)-TrackSchedule.Elevation(13,5000),60);
+        Assert.Greater(Mathf.Abs(TrackSchedule.Elevation(15,1000)-TrackSchedule.Elevation(15,3000)),30);
+        Assert.Less(Mathf.Abs(TrackSchedule.Elevation(18,500)),6);
+        Assert.Greater(TrackData.Radius(2),TrackData.Radius(20));Assert.Less(TrackData.MaxTurn(2),TrackData.MaxTurn(20));
+        var route=TrackData.Route(2);
+        for(var i=0;i<route.Length;i++)Assert.LessOrEqual(Mathf.Abs(TrackData.Turn(route[(i+route.Length-1)%route.Length],route[i],route[(i+1)%route.Length]))*Mathf.Rad2Deg,55.01f);
+    }
+    [Test]
+    public void SteeringAssistScalesCorneringAndOffNeverSteersForThePlayer()
+    {
+        Assert.AreEqual(0,RaceSimulation.SteeringHelp(Assist.Off));
+        Assert.AreEqual(.15f,RaceSimulation.SteeringHelp(Assist.Low));
+        Assert.AreEqual(.3f,RaceSimulation.SteeringHelp(Assist.Medium));
+        Assert.AreEqual(.5f,RaceSimulation.SteeringHelp(Assist.High));
+        float Drive(Assist assist)
+        {
+            var race=new RaceSimulation();race.Start(5);race.SteeringAssist=assist;var maximum=0f;var track=TrackCache.Get(5);
+            for(var i=0;i<3500;i++)
+            {
+                for(var j=0;j<race.Enemies.Length;j++)race.Enemies[j].Active=false;
+                race.Step(RaceSimulation.FixedStep,new RaceInput(Mathf.Clamp(-race.Lateral*.4f,-1,1),true,false,false));
+                if(Mathf.Abs(race.Lateral)<race.RoadWidthAt*.5f&&race.Recovery==0&&race.Phase==RacePhase.Road)
+                {
+                    var sweep=track.Sweep(race.Distance,30);
+                    if(assist==Assist.Off&&Mathf.Abs(sweep)>.002f)Assert.LessOrEqual(race.Cornering*sweep,0,"Off must never pull the car into a bend.");
+                    maximum=Mathf.Max(maximum,Mathf.Abs(race.Cornering));
+                }
+            }
+            return maximum;
+        }
+        var off=Drive(Assist.Off);var low=Drive(Assist.Low);var medium=Drive(Assist.Medium);var high=Drive(Assist.High);
+        Assert.Greater(off,low);Assert.Greater(low,medium);Assert.Greater(medium,high);Assert.Greater(high,0);
+    }
+    [Test]
+    public void CornersPushOutwardWithSpeedAndSurfaceAndCostSpeedWhenOverdriven()
+    {
+        var bend=.02f;
+        var full=RaceSimulation.CornerPush(bend,1,10,1,WorldKind.Terra);
+        Assert.Less(full,0,"A bend must push toward its outside.");
+        Assert.AreEqual(full*.125f,RaceSimulation.CornerPush(bend,.5f,10,1,WorldKind.Terra),.001f);
+        Assert.Greater(Mathf.Abs(RaceSimulation.CornerPush(bend,1,20,1,WorldKind.Terra)),Mathf.Abs(RaceSimulation.CornerPush(bend,1,1,1,WorldKind.Terra)));
+        Assert.Greater(Mathf.Abs(RaceSimulation.CornerPush(bend,1,10,.62f,WorldKind.Terra)),Mathf.Abs(full));
+        Assert.Less(Mathf.Abs(RaceSimulation.CornerPush(bend,1,10,1,WorldKind.Neon)),Mathf.Abs(full));
+        Assert.Less(RaceSimulation.SteerLimit(1),RaceSimulation.SteerLimit(0));
+
+        void Drive(int level,bool hold,out float widest,out float drag)
+        {
+            var race=new RaceSimulation();race.Start(level);race.SteeringAssist=Assist.Off;widest=drag=0;
+            for(var i=0;i<30000&&race.Recovery==0&&!race.Finished;i++)
+            {
+                for(var j=0;j<race.Enemies.Length;j++)race.Enemies[j].Active=false;
+                race.Step(RaceSimulation.FixedStep,new RaceInput(hold?Mathf.Clamp(-race.Lateral*.5f,-1,1):0,true,false,false));
+                if(race.Phase==RacePhase.Road)widest=Mathf.Max(widest,Mathf.Abs(race.Lateral)/(race.RoadWidthAt*.5f));
+                drag=Mathf.Max(drag,race.CornerDrag);
+            }
+        }
+        Drive(1,true,out var heldWidest,out _);
+        Assert.Less(heldWidest,.6f,"An attentive driver holds the opening course at full speed.");
+        Drive(15,false,out var looseWidest,out _);
+        Assert.Greater(looseWidest,1,"Ignoring a fast alpine bend runs the car off the road.");
+        Drive(15,true,out _,out var heldDrag);
+        Assert.Greater(heldDrag,.02f,"Fighting a fast bend scrubs speed.");
+    }
+}

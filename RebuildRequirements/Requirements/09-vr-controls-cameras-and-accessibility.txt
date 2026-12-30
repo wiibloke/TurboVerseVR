@@ -1,0 +1,85 @@
+TURBO VERSE VR - IMPLEMENTATION PROMPTS
+09 - VR CONTROLS, CAMERAS, COMFORT AND ACCESSIBILITY
+
+Implement these on the nested Unity project. Keep simulation independent from
+head tracking. Keep Classic and Immersive control mappings discoverable.
+
+QUEST CONTROLLERS
+- Default right-dominant: left stick steers and navigates menus; left trigger
+  accelerates; right trigger brakes; A/X fires or selects; B/Y cycles immersive
+  camera while racing and goes back in menus; menu button pauses/resumes.
+  Left-dominant swaps steering/gas to right controller and brake to left;
+  A/X still fires/selects. Support both controllers; no controller must
+  receive a second race action from the same menu click.
+- Thumbstick menu navigation uses edge-trigger/deadzone, not continuous
+  repeats from held stick; include repeat after a deliberate delay if wanted.
+  A/X selects. Use B/Y to go back, menu to pause. Disable motion pointing
+  in native prototype unless added as a separate optional input method.
+- Make controller disconnection/reconnection explicit; pause safely when a
+  race controller disappears, retain state, and resume without stuck inputs.
+  Debounce button edges and never let button-up unexpectedly fire.
+- Haptics: optional, default on; mild on pickup, stronger on collision,
+  strongest on crash, and feedback on mini-game events. Do not vibrate every
+  frame. Respect dominant hand and apply to available controller devices.
+- Editor/desktop: arrows steer/accelerate/brake, Space fires, C cycles camera,
+  Escape pauses, RACE/Enter starts/selects; QAOP alternative (O/P steering,
+  Q accelerate, A brake) in a supported layout. Preserve P as a developer
+  preview shortcut only if it does not conflict with player-facing menus.
+  B world toggle from current Unity prototype is debug-only, not a gameplay
+  replacement for signed junctions.
+
+CAMERA MODES
+- Classic Arcade: a virtual arcade screen, top-down race presentation by
+  default; do not lock a physical headset transform to the car's yaw.
+- Immersive: chase (default) and cockpit/steering wheel; optionally expose
+  top-down for a third view if comfortable and supported, but preserve native
+  chase/cockpit baseline. `Low` web quality restricts top-down; Quest quality
+  tiers should not silently remove an explicitly selected camera.
+- Chase: camera follows selected track/branch, not player lane; show horizon
+  roughly 15% from top and long draw distance. Normal y=1+15*zoom, z=8+20*zoom,
+  zoom=clamp(.95/aspect,1,2.4); look z=-8+4*featureBlend. Track side shift
+  only when upper wrapped road could hide the car; cap at 10 and return
+  smoothly. Top-down y=(normal y+10)*1.5; z=8+(normal z-8-8)*1.5, look z=-10.
+- Cockpit: y=1.3, look y=1.1, z=playerZ (8), FOV 72 in source; player car
+  body is hidden, steering wheel follows steering, live speed/damage/fire
+  dials are legible. Use actual stereoscopic world-space instruments, not
+  a flat billboard in one eye. Keep car and UI from clipping near plane.
+- Tunnel: height=3.5, distance=20, clearance=8; camera lead=200, exit hold=70
+  plus portal clearance. Smoothstep entry, smootherstep exit; stay low until
+  clear of portal. Steering-wheel normal framing is retained in tunnels.
+- Flyover: lower camera behind car before feature, restore afterward; do not
+  pan abruptly or show a camera clipping through a road. Upper wrapped road
+  fades only if it would obscure car; never let an upper road hide controls.
+- Camera switches ease over .55s. Feature camera windows share boundaries so
+  adjacent tunnels/flyovers cannot fight. Mini-games own camera: Breaker clear
+  chase during hyperspeed, arena then raised; Space transitions continuously
+  from launch to top-down and returns; no teleport/flash of a different scene.
+- Recenter: reset the user-facing origin/yaw while preserving simulation;
+  menus stay anchored until recentered. Provide visible recenter result, no
+  duplicate spatial HUD after recenter. Keep world geometry and UI in world
+  space; do not recenter by modifying player x/road coordinates.
+
+COMFORT AND ACCESSIBILITY
+- Default comfort vignette on, strength capped .42; increase at speed >3,
+  turbo and space travel; disable on setting. Apply only Immersive, not
+  Classic, and make fade smooth. It must not obscure car, projectiles or HUD.
+- Respect reduced motion: lower flash/tint, no continuous flag animation in
+  Low and a restrained transition. Do not shake camera on collision; animate
+  car/visual effects instead. Do not auto-rotate camera/yaw to track bends.
+- Keep HUD legible at 72/90/120 and in both eye views; avoid UI in the
+  periphery or over gameplay. Provide a clear world/mini-game label and
+  non-color cues (icons/text) for damage, enemy type and pickup kind.
+- Provide handedness, controller vibration, steering and acceleration assist,
+  music/effects controls, recenter, and clear pause/resume/exit. No required
+  head aiming, gaze or hand tracking. Do not add permission prompts for gaze
+  or eye tracking unless explicitly approved as an opt-in feature.
+- Avoid full-screen flashes/strobing; cap vignette/flash effects and preserve
+  a static mode for reduced motion. Mini-game transitions must not move the
+  headset independently of the physical player; preserve a visible horizon/
+  reference and smoothly interpolate camera, never snap rotation.
+
+ACCEPTANCE
+- Verify controller map on physical Quest 3 for both handedness values;
+  disconnection/reconnect; menus vs race; both modes; cockpit instruments and
+  car/road visibility; recenter while paused and while racing; all tunnel,
+  flyover and mini-game cameras. No stuck buttons or duplicated actions.

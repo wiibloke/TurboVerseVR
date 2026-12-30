@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 0}
+  m_Name: RL_Real_Night
+  m_EditorClassIdentifier: Assembly-CSharp-Editor:RaceLegends.URP:RaceLegendsLightingProfile
+  profileName: RL_Real_Night
+  ambient: {r: 0.035, g: 0.055, b: 0.1, a: 1}
+  sunColor: {r: 0.34, g: 0.46, b: 0.72, a: 1}
+  sunIntensity: 0.32
+  sunEuler: {x: 28, y: -25, z: 0}
+  ambientMode: 3
+  ambientIntensity: 0.42
+  fogColor: {r: 0.035, g: 0.055, b: 0.1, a: 1}
+  fogDensity: 0.0015
+  fog: 1

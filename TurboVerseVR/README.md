@@ -1,0 +1,287 @@
+# TurboVerse VR — native Unity rebuild
+
+The active project is this nested `TurboVerseVR/TurboVerseVR` folder. The outer
+web project and legacy `unity/` folder are not runtime dependencies. The
+requirements and visual reference are in `../RebuildRequirements/`.
+
+## Run and validate
+
+Use Unity 6000.3.31f1 (URP 17.3.0, OpenXR 1.19.1, Meta OpenXR 2.7.1).
+Set `UNITY_EDITOR` to the editor executable, then run from this folder:
+
+```sh
+export UNITY_EDITOR="/path/to/Unity"
+"$UNITY_EDITOR" -batchmode -nographics -projectPath "$PWD" \
+  -runTests -testPlatform EditMode -testResults "$PWD/Builds/editmode-results.xml" \
+  -logFile "$PWD/Builds/editmode.log"
+"$UNITY_EDITOR" -batchmode -quit -projectPath "$PWD" \
+  -executeMethod TurboVerse.Editor.TurboVersePlatformSetup.BuildAndroid \
+  -logFile "$PWD/Builds/android.log"
+```
+
+`TURBOVERSE_BUILD_OUTPUT` can override the APK output path. Android targets
+ARM64, IL2CPP, Vulkan only, API 29 minimum / 34 target and
+`com.wiibloke.turboversevr`. For a macOS standalone build use
+`-executeMethod TurboVerse.Editor.TurboVersePlatformSetup.BuildDesktop`.
+For a new Quest install use `adb install -r Builds/TurboVerseVR.apk`. For an
+in-place update use `adb install -r` with the APK signed by the same identity
+as the installed app. Launch with
+`adb shell am start -n com.wiibloke.turboversevr/com.unity3d.player.UnityPlayerGameActivity`;
+collect logs with `adb logcat -s Unity`.
+
+## Controls
+
+Enter selects, arrows navigate/steer, Up accelerates, Down brakes, Space fires,
+C changes camera, Escape pauses/returns, P previews a selected level, and
+Tab enables session-only All Levels in Editor. B is Editor-only world debug.
+Default Quest controls use left stick/trigger to steer/accelerate and right
+trigger to brake; A/X selects/fires, B/Y goes back or changes camera, and the
+menu button pauses. Left-handed settings swap the steering and gas controller.
+Quest 3 is the optimization target; Quest 2 is an explicit fallback and
+Ultra is not enabled for Quest 2/3S/unknown devices. Refresh requests are
+reported separately from actual display capability; no physical device results
+are implied by Editor tests.
+
+## Home, course selection and options
+
+The supplied logo is centered over the road; the checkered RACE flag opens
+the 20-course selector instead of launching a race. Settings and Leaderboard
+are at the upper corners. The selector shows all 20 illustrated course maps
+with terrain and weather in an eight-column grid. Select any card to open the
+large course map with its route, splits, surface changes and special events.
+PLAY starts an unlocked course; PREVIEW takes a no-progress demo drive even
+on a locked course. BACK TO LEVELS (or B/Escape) returns to the selected card;
+HOME returns to the main menu. Press **A + B together** on the right Quest
+controller or on a gamepad to unlock PLAY for all courses for the current
+session. This works from the home screen, selector and course map without
+changing saved campaign progress. Tab in the Editor remains a debug toggle.
+
+Options are focused on controls and quality: controller hand, acceleration
+assist, steering assist, camera mode, quality, comfort vignette, controller
+vibration, speed units (MPH or KPH, saved), recenter and reset settings. **Medium** uses the Quest 2
+fallback and requests 72 Hz; **High** uses Quest 3 APIs and requests 90 Hz;
+**Ultra** is Quest 3-only and requests 120 Hz. The current display response
+is reported separately from the request. The selected quality is saved.
+Classic defaults to top-down; Immersive defaults to chase. Reset settings
+keeps campaign progress and leaderboard scores.
+
+The supplied 29-second intro is separate from race music and effects. It
+plays on home, does not loop, and resets when returning home or starting a
+race/demo. Defaults are 45% intro, 45% race music and 70% effects. A demo
+starts after 30 seconds on home without activity; menus suppress it. Idle
+demos choose a different course and camera, and PREVIEW shows the chosen
+course in the top-down camera (or close-behind on Medium). A visible
+`DEMO • PRESS ANY KEY / TAP TO EXIT` hint stays on-screen. Demos never
+unlock courses and restore the previous camera when exiting.
+
+To render the native home, level grid, course preview and options screens,
+run `-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureMenus` with
+graphics enabled. The PNGs are saved under `Builds/Menus`.
+
+## End-of-level results
+
+The result dock keeps the course visible and shows `LEVEL COMPLETE`, the
+six-digit level score and total, and an animated time bonus/penalty panel.
+The target is 3:00; each rounded second faster/slower is worth 10 points.
+The final score is available immediately even while the countdown runs.
+Levels 1–19 include NEXT LEVEL, HOME and a clickable next-course preview.
+Level 20 shows `CAMPAIGN COMPLETE` and RESTART CAMPAIGN instead. Game Over
+shows RETRY LEVEL and HOME without a bonus panel. Retry keeps banked score
+and levels played; continuing carries damage, speed, shield and fire state.
+HOME starts a fresh run.
+
+Completion plays an ascending jingle and confetti; final completion adds
+staggered fireworks. Medium suppresses celebration particles. The local
+TOP 10 prompt appears immediately after qualifying Game Over, or after 4.5
+seconds at final completion; it can also be opened from the trophy. Only
+explicit consent saves initials, score, level reached, levels played and
+date/time to `turboverse-leaderboard.json` in the game's persistent data
+folder on this headset. No browser cookies or network are used; the
+previous native preference data is read if no game file exists.
+`-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureResults`
+writes native completion, countdown, penalty, target, final, Game Over and
+leaderboard screenshots to `Builds/Results`.
+
+## Premium race presentation (all 20 levels)
+
+Select **Race** on any level. With **Immersive VR** selected on the
+home screen, B/Y (C on desktop) switches between chase and cockpit during a
+race. In Classic Arcade it selects the lower exterior view instead. The
+The race HUD is one integrated dashboard bar: POS, LEVEL, TIME and hull on
+the left; an arched speedometer, units, gear and score in the centre; and the
+segmented BOOST bar, track map and fire power on the right. In both chase and
+cockpit views it hangs along the top of the view, about 25 degrees above eye
+level, with its straight edge uppermost and the speed pod and score tab hanging
+below. It is tipped and wrapped to face the player, so it can be read at a glance
+without covering the road. The cockpit shows only the round racing wheel; the
+old dash shell has been removed. In VR the menus are centred at eye level and
+fill the view. The comfort vignette is head-locked and darkens only the edges.
+`-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureHeadset` renders a
+simulated Quest eye to `Builds/Headset`.
+`-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureHud` writes chase,
+cockpit, NEON, KPH and settings views to `Builds/Hud`. At the first NEON gantry,
+move to the far left under the downward chevrons to take the orbital route.
+Staying in the centre takes the main route. The course and its world selection
+rules have not changed. Level 1 has no split roads or mini-game triggers.
+When a junction offers a world change, the destination is previewed beyond the
+gantry in cool, translucent mist. Taking the indicated lane clears the mist as
+you pass beneath the sign; a cyan arch sweeps out and recedes behind the car.
+The same treatment is used for TERRA to NEON and NEON to TERRA.
+
+For the existing sideload installation, use
+`adb install -r Builds/TurboVerseVR-Premium-signed.apk` after authorizing
+USB debugging. `-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureOpenRoad`
+with graphics enabled writes both camera views for each world, signs, a bend,
+a close-up and a Level 2 control to `Builds/OpenRoad`. The comparison views
+force the world at the same station; they are not headset captures.
+
+### TurboVerse GT (all road and mini-game cars)
+
+The player and rival cars on all 20 levels are the Blender-modelled TurboVerse GT.
+To regenerate it (tested with Blender 5.3), run this from this folder:
+
+```bash
+blender -b --factory-startup --python Tools/Blender/turboverse_gt.py -- \
+  --fbx Assets/RaceLegends/Resources/Cars/RL_TurboverseGT.fbx --preview Builds/CarPreview
+```
+
+`RLCarImport` merges each mesh into one submesh and keeps the material zones
+in vertex alpha for `RL_Car.shader`. `CarHandling` is presentation only and
+does not change `RaceSimulation`. It points the car along its direction of
+travel, rolls and pitches the body on planted, spinning, steering wheels,
+keeps the contact shadow on the road and trails the camera. In NEON, the
+hover pods bank with the body. `-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureGT`
+with graphics enabled writes chase, steer, orbit, top, parked, NEON and
+rival views to `Builds/GT`. `-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureGate`
+writes approach, under-gantry and after-crossing views for both world changes to `Builds/Gates`.
+
+## Road and weapons
+
+Hold A or X (Space on desktop) to fire every 0.2 seconds. Release the button
+used to select Race before firing. Cyan hexagons mark upgrades, not coins:
+lightning advances one gear, a bullet fan or dropped ammunition increases
+firepower (x2, x4, x8), a shield grants five seconds of immunity, and the
+spanner repairs up to 50 damage. A normal TURBO pickup boosts to x16 for
+three seconds without replacing the underlying gear. Red-ringed mines are
+hazards; shoot them or steer clear.
+
+Handling is grounded: bends push the car toward the outside edge in proportion
+to bend angle and speed (stronger on later levels and loose surfaces, 20%
+lighter in NEON, reduced by steering assist up to 50% on High). Steering is
+calmer at speed, and overdriving a corner scrubs up to 25% of speed. Gears
+build speed smoothly, reaching top speed in about ten seconds; braking for
+hairpins is optional but holds a tighter line.
+
+Courses are built from circular arcs. No corner exceeds 90 degrees: levels
+1-4 cap bends at 55 degrees and levels 5-10 at 75 degrees. From level 11,
+only the two or three sharpest corners on each lap reach 90 degrees. Corner
+radius tightens from 230 m on the early levels to 65 m on level 20, so long
+courses include long sweeping curves. Separate sections of road always stay
+at least 150 m apart, so roadside scenery never lands on another part of
+the track.
+
+Gravel and snow patches reduce steering grip and add drift; snow can cause
+a 1.1-second spin. Sandstorm cyclones are visible ahead and can spin the car
+once per hazard; demos steer away. The orange B markers on the outer lanes
+at 840 and 1900 award 150 points once each. The race HUD keeps up to five
+icon-only notifications stacked on the left, including a deduplicated
+current hazard warning.
+Pause provides clickable Resume, Exit to Home and, in mini-games, Exit Mini.
+`-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureGaps` renders
+the B bonus, cyclone, pause and expanded controls screens to `Builds/Gaps`.
+
+### Optional bonus lanes
+
+Steer into the signed outer lane **before the fork**. Staying in the centre
+or on the other side keeps you racing on the main road. Floor markings show
+your speed from the mouth of the single lane. You keep your approach speed
+and can steer, accelerate and brake until the cyan pad. At the pad the game
+takes over, accelerates and centres the car for hyperspeed or hyperspace.
+
+Tunnel Breaker runs on levels 2, 6, 10, 14 and 18, Island Maze on 3, 7, 11, 15
+and 19 and Space Battle on 4, 8, 12, 16 and 20, so no level has two mini-games.
+`TrackSchedule.ExitSide` alternates the exit left and right in bonus-level
+order across all three mini-games.
+
+| Bonus | Left exit | Right exit | Route |
+| --- | --- | --- | --- |
+| Tunnel Breaker | 2, 10, 18 | 6, 14 | Underground TERRA fork, flat 90-degree turn, then the open hyperspeed tunnel |
+| Island Maze | 7, 15 | 3, 11, 19 | Same hyperspeed entry, then the top-down island maze |
+| Space Battle | 4, 12, 20 | 8, 16 | NEON slip road, accelerating run-in and progressive climb to a 70% grade (about 35 degrees), then hyperspace |
+
+The video also shows overhead TERRA/NEON gantries, SPLIT AHEAD and JUMP
+AHEAD/HOLD GAS boards, roadside SLOW signs, red traffic signals and hay bales.
+Roadside impacts deal 12 (hay), 18 (signal) and 16 (sign) damage; shields
+prevent damage but not the physical slowdown. The finish gantry and tiled
+line are visible near the end of each race.
+The reference captures `level-01-junction.png`, `level-01-obstacle.png`,
+`level-01-slow.png` and `level-01-finish.png` show these additions.
+`level-01-corner.png` shows player and rival yaw while steering; all road
+vehicles follow their local course heading, with separate steering response.
+
+## Visual comparison captures
+
+`-executeMethod TurboVerse.Editor.TurboVerseEntryConcept.Capture` uses the
+live simulation, road, camera and HUD. With graphics enabled it writes
+30 fps sequences for levels 3 and 4, sampled views for the other bonus
+levels (cockpit on 15 and 16) and a main-road bypass view per fork to
+`Builds/EntryGameplay`.
+
+`-executeMethod TurboVerse.Editor.TurboVerseCapture.CapturePremium` writes both
+worlds for all 20 levels to `Builds/Premium`. `-executeMethod TurboVerse.Editor.TurboVerseCapture.Capture` (batchmode with
+graphics, i.e. without `-nographics`) writes PNGs of level 1, Tunnel Breaker,
+the Space launch/battle and the level 5 NEON world to `Builds/Captures` for
+comparison with `../RebuildRequirements/Media`. Run it twice after editing
+runtime scripts: the first batchmode run can use the previously compiled
+assembly. Compare `level-01-approach.png` and `level-01-pass.png` for road
+motion, `level-01-cars.png` for vehicle detail, `level-05-fire.png` for a
+four-shot volley and `level-05-split.png` for the neon fork. The close-up
+and volley use staged gameplay states, not headset recordings.
+
+## Game features
+
+Tunnel Breaker and Space Battle are C# ports of the original `breaker.ts` and
+`space.ts`, using the original overhead cameras on desktop (XR moves only the
+rig). The leaderboard is a local top 10 (3 initials, score, level, date)
+stored in the game's persistent JSON file only after explicit consent;
+revoking consent deletes it. Settings cover controller hand, acceleration and
+steering assists, music/effects volume and the persisted Quest 3 / Quest 2
+headset profile.
+
+### Island Maze (levels 3, 7, 11, 15, 19)
+
+The maze is a top-down island, tilted slightly and zoomed in on the current
+road. The car cruises at x4 automatically: steer left or right before each
+fork to pick a road, and brake to slow to x2. Any road that does not lead to
+the flag ends the bonus: wrong turns either hook round the coast road back to
+START or hit a dead-end barrier. Boost pads (x8 for 2.2 s) sit on some correct roads. The time
+limit, shown in the top HUD TIME slot, is the correct route at x4 plus a small
+margin. Reaching the checkered FINISH scores 10000 + 100 per whole second
+left and clears all car damage. Each return adds two junctions, tightens the clock and adds dead ends.
+Tunnel Breaker (levels 2, 6, ...) also gets harder on each return.
+`-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureMaze` writes desktop
+and simulated headset maze views for levels 3 and 19 to `Builds/Maze`.
+
+### Concrete tunnels
+
+The road tunnel at each fork and the Tunnel Breaker bore use cast concrete
+(`TunnelKit`): a procedural formwork texture with pour joints, tie holes and
+water staining, a dark plinth, vertical walls and an elliptical arched vault.
+Pairs of jet fans hang under the crown and spin while you drive. The desktop
+Tunnel Breaker camera looks straight down, so it shows only the walls; the
+headset also shows the vault and fans. `-executeMethod
+TurboVerse.Editor.TurboVerseCapture.CaptureTunnel` writes the approach, bore,
+branch and Tunnel Breaker views (desktop and headset) to `Builds/Tunnel`.
+
+## Assets and remaining device gate
+
+Music and icons are copied from the sibling `turboverselite/Music` and
+`turboverselite/icons`; no runtime network or paid asset is required. Do not
+claim a Quest 3-exclusive API without current vendor documentation. The
+included Meta OpenXR 2.7.1 API reports refresh requests as asynchronous;
+the diagnostics show the requested and last reported rates separately.
+
+Physical Quest 3 validation is still required: 120/90/72 refresh and frame
+pacing, both eye views, controller disconnection/reconnection, haptics, and
+comfort in all mini-game phases. No connected headset was available to this
+implementation; do not report these checks as passed.

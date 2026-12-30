@@ -1,0 +1,329 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using TurboVerse;
+using UnityEngine;
+
+public sealed class MiniGameTests
+{
+    private const float Dt = 1f / 60f;
+
+    [Test]
+    public void BreakerCarsStayInsideTheTunnelWalls()
+    {
+        foreach (var level in new[] { 3, 7, 11, 15, 19 })
+            for (var sequence = 0; sequence < TunnelBreaker.Rows; sequence++)
+                for (var index = 0; index < TunnelBreaker.Columns; index++)
+                    for (var age = 0f; age < 12; age += .37f)
+                        Assert.LessOrEqual(Mathf.Abs(TunnelBreaker.CarX(level, sequence, index, age)), TunnelBreaker.Wall, $"L{level} S{sequence} I{index}");
+    }
+
+    [Test]
+    public void BreakerDemoClearsEveryRowForThePerfectBonus()
+    {
+        var breaker = new TunnelBreaker();
+        breaker.Start(3);
+        for (var t = 0f; t < TunnelBreaker.Duration + 5 && breaker.Phase == BreakerPhase.Playing; t += Dt) breaker.Step(Dt, 0, true);
+        Assert.AreEqual(BreakerPhase.Won, breaker.Phase);
+        Assert.IsTrue(breaker.Perfect);
+        Assert.AreEqual(TunnelBreaker.Columns * TunnelBreaker.Rows, breaker.Collected);
+        Assert.AreEqual(80 * TunnelBreaker.CarScore + TunnelBreaker.Rows * TunnelBreaker.RowScore + TunnelBreaker.PerfectScore, breaker.Score);
+    }
+
+    [Test]
+    public void BreakerWithoutSteeringEndsAsALoss()
+    {
+        var breaker = new TunnelBreaker();
+        breaker.Start(19);
+        for (var t = 0f; t < TunnelBreaker.Duration + 5 && breaker.Phase == BreakerPhase.Playing; t += Dt) breaker.Step(Dt, 1);
+        Assert.AreEqual(BreakerPhase.Lost, breaker.Phase);
+        Assert.AreNotEqual(BreakerEnd.None, breaker.Reason);
+        Assert.IsFalse(breaker.Perfect);
+    }
+
+    [Test]
+    public void SimulationToUnityMappingPlacesOncomingObjectsAheadOfTheCar()
+    {
+        Assert.AreEqual(MiniGameViews.CarZ, MiniGameViews.ToUnityZ(TunnelBreaker.PlayerZ, TunnelBreaker.PlayerZ));
+        Assert.Greater(MiniGameViews.ToUnityZ(-100, TunnelBreaker.PlayerZ), MiniGameViews.CarZ);
+        Assert.Greater(MiniGameViews.ToUnityZ(-40, SpaceBattle.PlayerZ), MiniGameViews.CarZ);
+    }
+
+    [TestCase(2, RacePhase.TunnelBreaker)]
+    [TestCase(6, RacePhase.TunnelBreaker)]
+    [TestCase(10, RacePhase.TunnelBreaker)]
+    [TestCase(14, RacePhase.TunnelBreaker)]
+    [TestCase(18, RacePhase.TunnelBreaker)]
+    [TestCase(3, RacePhase.Maze)]
+    [TestCase(7, RacePhase.Maze)]
+    [TestCase(11, RacePhase.Maze)]
+    [TestCase(15, RacePhase.Maze)]
+    [TestCase(19, RacePhase.Maze)]
+    [TestCase(4, RacePhase.SpaceBattle)]
+    [TestCase(8, RacePhase.SpaceBattle)]
+    [TestCase(12, RacePhase.SpaceBattle)]
+    [TestCase(16, RacePhase.SpaceBattle)]
+    [TestCase(20, RacePhase.SpaceBattle)]
+    public void DemoRaceEntersAndReturnsFromTheMiniGame(int level, RacePhase expected)
+    {
+        var race = new RaceSimulation();
+        race.Start(level, RaceMode.LevelPreviewDemo, 7);
+        if (expected != RacePhase.SpaceBattle) typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Damage)).SetValue(race, 30);
+        var seen = new HashSet<RacePhase>();
+        var events = new List<GameEvent>();
+        race.Event += events.Add;
+        var resumedDistance = -1f;
+        for (var i = 0; i < 60 * 260 && !race.Finished; i++)
+        {
+            var was = race.InMiniGame;
+            race.Step(RaceSimulation.FixedStep, new RaceInput(0, true, false, false));
+            seen.Add(race.Phase);
+            if (was && !race.InMiniGame) { resumedDistance = race.Distance; break; }
+        }
+        Assert.Contains(expected, new List<RacePhase>(seen));
+        Assert.Greater(resumedDistance, 0, "race should resume on the road");
+        Assert.AreEqual(RacePhase.Road, race.Phase);
+        Assert.LessOrEqual(race.Elapsed, RaceSimulation.RaceDuration);
+        Assert.Contains(RacePhase.EntryLane, new List<RacePhase>(seen));
+        Assert.AreEqual(1,events.FindAll(e=>e==GameEvent.BreakerStart||e==GameEvent.SpaceStart).Count);
+        Assert.AreEqual(1,events.FindAll(e=>e==GameEvent.BreakerEnd||e==GameEvent.SpaceReturn).Count);
+        Assert.AreEqual(race.Entry.ReturnAt,resumedDistance,.01f);
+        if (expected == RacePhase.TunnelBreaker)
+        {
+            Assert.IsTrue(race.BreakerWon);
+            CollectionAssert.Contains(events, GameEvent.BreakerReward);
+            StringAssert.StartsWith("TUNNEL BREAKER CLEAR", ArcadeGame.EventMessage(race, GameEvent.BreakerEnd));
+            Assert.AreEqual(0, race.Damage);
+        }
+        else if (expected == RacePhase.Maze)
+        {
+            Assert.IsTrue(race.BreakerWon, "demo should drive the correct route to the flag");
+            CollectionAssert.Contains(events, GameEvent.MazeFinish);
+            Assert.GreaterOrEqual(race.Maze.Score, MazeRun.FinishBonus);
+            StringAssert.StartsWith("ISLAND MAZE CLEAR", ArcadeGame.EventMessage(race, GameEvent.BreakerEnd));
+            StringAssert.EndsWith("DAMAGE CLEARED", ArcadeGame.EventMessage(race, GameEvent.BreakerEnd));
+            CollectionAssert.Contains(events, GameEvent.BreakerReward);
+            Assert.AreEqual(0, race.Damage, "winning the maze repairs the car");
+        }
+        else
+        {
+            var ramp = TrackSchedule.SpaceRamp(level);
+            Assert.AreEqual(ramp + SpaceBattle.RampLength + SpaceBattle.RampAfter + TunnelBreaker.PlayerZ, race.Distance, .01f);
+            Assert.LessOrEqual(Mathf.Abs(race.Lateral), 2.4f);
+            Assert.IsTrue(race.SpaceAttempted);
+        }
+    }
+
+    [Test]
+    public void HudAnnouncesTheSpaceRampBeforeLaunch()
+    {
+        var race = new RaceSimulation();
+        race.Start(4, RaceMode.LevelPreviewDemo, 1);
+        Assert.AreEqual("", ArcadeHud.MiniStatus(race).title);
+        for (var i = 0; i < 60 * 200 && race.Distance < race.Entry.Start - 100; i++) race.Step(RaceSimulation.FixedStep, new RaceInput(0, true, false, false));
+        Assert.AreEqual(("SPACE BATTLE","LEFT SLIP ROAD"), ArcadeHud.MiniStatus(race));
+    }
+
+    [TestCase(2)]
+    [TestCase(3)]
+    [TestCase(4)]
+    public void EntranceCarriesSpeedAndOnlyHandsControlOverAtThePad(int level)
+    {
+        var race=new RaceSimulation();race.Start(level,RaceMode.ExplicitLevel,7);
+        var lane=race.Entry;
+        var approach=new RaceInput(0,true,false,true);
+        var priorDistance=0f;
+        for(var i=0;i<12000&&!race.Finished&&race.Phase!=RacePhase.EntryLane;i++)
+        {
+            priorDistance=race.Distance;
+            var steer=Mathf.Clamp((race.EntryAhead?lane.Centre:0)-race.Lateral,-1,1);
+            race.Step(Dt,new RaceInput(steer,true,false,true));
+        }
+        Assert.AreEqual(RacePhase.EntryLane,race.Phase);
+        var entrySpeed=race.EntrySpeed;
+        Assert.AreEqual((race.Distance-priorDistance)/Dt,entrySpeed,.02f,"Speed must carry through the fork");
+        var offset=race.EntryOffset;
+        for(var i=0;i<9;i++)race.Step(Dt,new RaceInput(offset>=0?-1:1,false,true,false));
+        Assert.IsFalse(race.EntryBoost);
+        Assert.Less(race.EntrySpeed,entrySpeed,"Brakes still work before the pad");
+        Assert.Greater(Mathf.Abs(race.EntryOffset-offset),.45f,"Steering still works before the pad");
+        Assert.LessOrEqual(Mathf.Abs(race.EntryOffset),BonusLane.Half-.9f+.001f);
+
+        for(var i=0;i<600&&!race.EntryBoost;i++)race.Step(Dt,approach);
+        Assert.IsTrue(race.EntryBoost);
+        var padSpeed=race.EntrySpeed;
+        var padOffset=race.EntryOffset;
+        for(var i=0;i<6;i++)race.Step(Dt,new RaceInput(padOffset>=0?1:-1,false,true,false));
+        Assert.Greater(race.EntrySpeed,padSpeed,"The pad now controls acceleration");
+        Assert.Less(Mathf.Abs(race.EntryOffset),Mathf.Abs(padOffset),"Held steering cannot pull the car away after the pad");
+    }
+
+    [TestCase(2)] [TestCase(6)] [TestCase(10)] [TestCase(14)] [TestCase(18)]
+    [TestCase(3)] [TestCase(7)] [TestCase(11)] [TestCase(15)] [TestCase(19)]
+    [TestCase(4)] [TestCase(8)] [TestCase(12)] [TestCase(16)] [TestCase(20)]
+    public void PlayerCanTakeOrBypassTheSignedLane(int level)
+    {
+        foreach(var direction in new[]{0,-1,1})
+        {
+            var race=new RaceSimulation();
+            race.Start(level,RaceMode.ExplicitLevel,7);
+            var lane=race.Entry;
+            var target=direction*lane.Centre;
+            var boosts=0;
+            race.Event+=e=>{if(e==GameEvent.Pickup&&race.Phase==RacePhase.EntryLane)boosts++;};
+            for(int i=0;i<60*200&&!race.Finished&&race.Distance<lane.Start;i++)
+            {
+                var steer=Mathf.Clamp(((race.EntryAhead?target:0)-race.Lateral)*3,-1,1);
+                race.Step(Dt,new RaceInput(steer,true,false,true));
+            }
+            Assert.GreaterOrEqual(race.Distance,lane.Start);
+            if(direction!=1)
+            {
+                for(int i=0;i<60*15&&race.Distance<lane.ReturnAt+10;i++)
+                {
+                    race.Step(Dt,new RaceInput(lane.Side,true,false,false));
+                    Assert.IsFalse(race.InMiniGame,"Steering across after the fork must not trigger a bonus");
+                }
+                Assert.AreEqual(0,boosts);
+                Assert.AreEqual(lane.Space,race.SpaceMissed);
+                continue;
+            }
+            Assert.AreEqual(RacePhase.EntryLane,race.Phase,$"L{level} lateral {race.Lateral} world {race.World}");
+            Assert.IsFalse(race.EntryBoost);
+            var beforePause=race.EntryDistance;
+            race.Pause();
+            race.Step(Dt,new RaceInput());
+            Assert.AreEqual(beforePause,race.EntryDistance);
+            race.Resume();
+            float initial=race.EntrySpeed;
+            for(int i=0;i<600&&race.Phase==RacePhase.EntryLane;i++)
+            {
+                race.Step(Dt,new RaceInput(lane.Side,true,false,false));
+                Assert.AreEqual(race.EntryDistance>=lane.BoostAt,race.EntryBoost);
+            }
+            Assert.AreEqual(1,boosts);
+            Assert.GreaterOrEqual(race.EntrySpeed,initial);
+            Assert.GreaterOrEqual(race.EntrySpeed,34);
+            Assert.AreEqual(lane.Gate,race.EntryDistance,.001f);
+            Assert.AreEqual(0,race.EntryOffset,.01f);
+            Assert.AreEqual(lane.Space?RacePhase.SpaceLaunch:RacePhase.TunnelBreakerTravel,race.Phase);
+            Assert.AreEqual(lane.Space?"HYPERSPACE":"HYPERSPEED",ArcadeHud.MiniStatus(race).title);
+        }
+    }
+
+    [Test]
+    public void MiniGamesRotateEveryFourLevelsFromLevelTwo()
+    {
+        for (var level = 1; level <= 20; level++)
+        {
+            Assert.AreEqual(level >= 2 && level % 4 == 2, TrackSchedule.Breaker(level), $"breaker {level}");
+            Assert.AreEqual(level >= 3 && level % 4 == 3, TrackSchedule.Maze(level), $"maze {level}");
+            Assert.AreEqual(level >= 4 && level % 4 == 0, TrackSchedule.Space(level), $"space {level}");
+            Assert.AreEqual(level >= 2 && level % 4 != 1, TrackSchedule.Bonus(level));
+        }
+        var bonusLevels = new List<int>();
+        for (var level = 1; level <= 20; level++)
+        {
+            Assert.IsFalse(TrackSchedule.Breaker(level) && TrackSchedule.Maze(level), $"level {level} has two mini-games");
+            if (TrackSchedule.Bonus(level)) bonusLevels.Add(level);
+        }
+        CollectionAssert.AreEqual(new[] { 3, 7, 11, 15, 19 }, bonusLevels.FindAll(TrackSchedule.Maze));
+        CollectionAssert.AreEqual(new[] { 2, 6, 10, 14, 18 }, bonusLevels.FindAll(TrackSchedule.Breaker));
+        for (var i = 0; i < bonusLevels.Count; i++)
+        {
+            var side = TrackSchedule.Get(bonusLevels[i]).Entry.Side;
+            Assert.AreEqual(i % 2 == 0 ? -1 : 1, side, $"level {bonusLevels[i]} exit side");
+        }
+        Assert.AreEqual("TUNNEL BREAKER", TrackSchedule.BonusName(2));
+        Assert.AreEqual("ISLAND MAZE", TrackSchedule.BonusName(3));
+        Assert.AreEqual("SPACE BATTLE", TrackSchedule.BonusName(4));
+    }
+
+    private static MazeRun PlayingMaze(int level)
+    {
+        var maze = new MazeRun();
+        maze.Start(level);
+        maze.Go();
+        return maze;
+    }
+
+    [TestCase(3)] [TestCase(7)] [TestCase(11)] [TestCase(15)] [TestCase(19)]
+    public void MazeDemoFollowsTheRouteToTheFlagForTheBonus(int level)
+    {
+        var maze = PlayingMaze(level);
+        var boosts = 0;
+        for (var t = 0f; t < maze.TimeLimit + 2 && maze.Phase == MazePhase.Playing; t += Dt)
+            if (maze.Step(Dt, 0, false, true).Boost) boosts++;
+        Assert.AreEqual(MazePhase.Won, maze.Phase);
+        Assert.GreaterOrEqual(boosts, 1, "the correct route carries at least one boost");
+        Assert.Greater(maze.Remaining, 0);
+        Assert.AreEqual(MazeRun.FinishBonus + MazeRun.SecondBonus * Mathf.Floor(maze.Remaining), maze.Score);
+    }
+
+    [Test]
+    public void MazeTimeLimitMatchesDrivingTheRouteAtFourTimesSpeed()
+    {
+        var maze = PlayingMaze(3);
+        Assert.AreEqual(4, MazeRun.Cruise);
+        var cruiseTime = maze.RouteLength / (MazeRun.Cruise * MazeRun.Unit);
+        Assert.Greater(maze.TimeLimit, cruiseTime);
+        Assert.Less(maze.TimeLimit, cruiseTime * 1.2f + 4);
+        for (var t = 0f; t < maze.TimeLimit + 2 && maze.Phase == MazePhase.Playing; t += Dt) maze.Step(Dt, 0, true, false);
+        Assert.AreEqual(MazePhase.Lost, maze.Phase, "crawling on the brakes cannot beat the clock");
+    }
+
+    [Test]
+    public void MazeWrongTurnsThatMissTheFlagEndTheBonus()
+    {
+        var sawLoop = false; var sawDead = false;
+        for (var level = 3; level <= 19; level += 4)
+        {
+            var maze = PlayingMaze(level);
+            for (var t = 0f; t < maze.TimeLimit + 2 && maze.Phase == MazePhase.Playing; t += Dt)
+            {
+                var steer = maze.Upcoming != null ? Mathf.Clamp(-maze.Upcoming.Correct * 2 - maze.Lateral, -1, 1) : 0;
+                var e = maze.Step(Dt, steer, false, false);
+                if (e.Loop)
+                {
+                    sawLoop = true;
+                    Assert.AreEqual(0, Vector2.Distance(maze.Position(out _), maze.Roads[0].Points[0]), 3f, "the loop circles back to START");
+                }
+            }
+            if (maze.Phase == MazePhase.Lost && maze.Reason == MazeEnd.DeadEnd) sawDead = true;
+            Assert.AreEqual(MazePhase.Lost, maze.Phase, "a road that misses the flag ends the bonus");
+            if (sawLoop && maze.Reason == MazeEnd.Loop) Assert.Greater(maze.Remaining, 0, "looping ends the bonus, not the clock");
+        }
+        Assert.IsTrue(sawLoop, "some wrong turns sweep round the island to START and end the bonus");
+        Assert.IsTrue(sawDead, "some wrong turns are dead ends");
+    }
+
+    [Test]
+    public void MazeGetsHarderEachTimeItReturns()
+    {
+        MazeRun previous = null;
+        for (var level = 3; level <= 19; level += 4)
+        {
+            var maze = PlayingMaze(level);
+            Assert.AreEqual(maze.Rows, maze.Junctions.Count);
+            if (previous != null)
+            {
+                Assert.Greater(maze.Rows, previous.Rows);
+                Assert.Greater(maze.RouteLength, previous.RouteLength);
+            }
+            previous = maze;
+        }
+    }
+
+    [Test]
+    public void MazeLevelRaceShowsCountdownInTheHudAndReturnsToTheRoad()
+    {
+        var race = new RaceSimulation();
+        race.Start(3, RaceMode.LevelPreviewDemo, 7);
+        for (var i = 0; i < 60 * 260 && race.Phase != RacePhase.Maze; i++) race.Step(RaceSimulation.FixedStep, new RaceInput(0, true, false, false));
+        Assert.AreEqual(RacePhase.Maze, race.Phase);
+        Assert.AreEqual("ISLAND MAZE", ArcadeHud.MiniStatus(race).title);
+        race.ExitMini();
+        for (var i = 0; i < 60 * 30 && race.InMiniGame; i++) race.Step(RaceSimulation.FixedStep, new RaceInput());
+        Assert.AreEqual(RacePhase.Road, race.Phase);
+        Assert.IsFalse(race.BreakerWon);
+    }
+}

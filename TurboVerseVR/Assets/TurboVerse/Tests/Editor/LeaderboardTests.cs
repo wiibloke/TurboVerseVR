@@ -1,0 +1,94 @@
+using System;
+using System.IO;
+using NUnit.Framework;
+using TurboVerse;
+using UnityEngine;
+
+public sealed class LeaderboardTests
+{
+    private const string ConsentKey = "turbo.leaderboard.consent", DataKey = "turbo.leaderboard.v1";
+    private string savedData,savedFile; private int savedConsent; private bool hadData, hadConsent,hadFile;
+
+    [SetUp]
+    public void Backup()
+    {
+        hadData = PlayerPrefs.HasKey(DataKey); savedData = PlayerPrefs.GetString(DataKey);
+        hadConsent = PlayerPrefs.HasKey(ConsentKey); savedConsent = PlayerPrefs.GetInt(ConsentKey);
+        PlayerPrefs.DeleteKey(DataKey); PlayerPrefs.DeleteKey(ConsentKey);
+        hadFile=File.Exists(Leaderboard.FilePath);savedFile=hadFile?File.ReadAllText(Leaderboard.FilePath):null;
+        if(hadFile)File.Delete(Leaderboard.FilePath);
+    }
+
+    [TearDown]
+    public void Restore()
+    {
+        if (hadData) PlayerPrefs.SetString(DataKey, savedData); else PlayerPrefs.DeleteKey(DataKey);
+        if (hadConsent) PlayerPrefs.SetInt(ConsentKey, savedConsent); else PlayerPrefs.DeleteKey(ConsentKey);
+        if(File.Exists(Leaderboard.FilePath))File.Delete(Leaderboard.FilePath);
+        if(hadFile)File.WriteAllText(Leaderboard.FilePath,savedFile);
+        PlayerPrefs.Save();
+    }
+
+    [Test]
+    public void NothingIsStoredWithoutConsent()
+    {
+        var board = new Leaderboard(); board.Load();
+        Assert.IsNull(board.Consent);
+        Assert.IsFalse(board.Add("ABC", 500, 1, 1, DateTime.Now));
+        Assert.IsFalse(PlayerPrefs.HasKey(DataKey));
+        Assert.IsFalse(File.Exists(Leaderboard.FilePath));
+    }
+
+    [Test]
+    public void KeepsTopTenSortedAndRejectsInvalidInitials()
+    {
+        var board = new Leaderboard(); board.Load(); board.SetConsent(true);
+        Assert.IsFalse(board.Add("AB", 100, 1, 1, DateTime.Now));
+        Assert.IsFalse(board.Add("A!C", 100, 1, 1, DateTime.Now));
+        for (var i = 1; i <= 12; i++) Assert.IsTrue(board.Add("P" + (i % 10) + "X", i * 100, 1, 1, DateTime.Now));
+        Assert.AreEqual(Leaderboard.Size, board.Entries.Count);
+        Assert.AreEqual(1200, board.Entries[0].Score);
+        Assert.AreEqual(300, board.Entries[9].Score);
+        Assert.IsFalse(board.Qualifies(200));
+        Assert.IsTrue(File.Exists(Leaderboard.FilePath));
+        StringAssert.Contains("\"Score\":1200",File.ReadAllText(Leaderboard.FilePath));
+        Assert.IsFalse(PlayerPrefs.HasKey(DataKey));
+
+        var reloaded = new Leaderboard(); reloaded.Load();
+        Assert.AreEqual(Leaderboard.Size, reloaded.Entries.Count);
+        Assert.AreEqual(1200, reloaded.Entries[0].Score);
+    }
+
+    [Test]
+    public void RevokingConsentDeletesScores()
+    {
+        var board = new Leaderboard(); board.Load(); board.SetConsent(true);
+        Assert.IsTrue(board.Add("TVR", 900, 3, 2, DateTime.Now));
+        board.SetConsent(false);
+        Assert.AreEqual(0, board.Entries.Count);
+        Assert.IsFalse(PlayerPrefs.HasKey(DataKey));
+        Assert.IsFalse(File.Exists(Leaderboard.FilePath));
+        var reloaded = new Leaderboard(); reloaded.Load();
+        Assert.AreEqual(false, reloaded.Consent);
+        Assert.AreEqual(0, reloaded.Entries.Count);
+    }
+
+    [Test]
+    public void CorruptDataIsIgnored()
+    {
+        PlayerPrefs.SetInt(ConsentKey, 1); PlayerPrefs.SetString(DataKey, "{not json");
+        var board = new Leaderboard(); board.Load();
+        Assert.AreEqual(0, board.Entries.Count);
+    }
+    [Test]
+    public void LegacyPreferencesAreReadWhenTheGameFileDoesNotExist()
+    {
+        PlayerPrefs.SetInt(ConsentKey,1);
+        PlayerPrefs.SetString(DataKey,"{\"Version\":1,\"Entries\":[{\"Initials\":\"OLD\",\"Score\":750,\"Level\":2,\"Played\":1,\"Date\":\"2026-01-01\"}]}");
+        var board=new Leaderboard();board.Load();
+        Assert.AreEqual(750,board.Entries[0].Score);
+        Assert.IsTrue(board.Add("NEW",900,3,2,DateTime.Now));
+        Assert.IsTrue(File.Exists(Leaderboard.FilePath));
+        Assert.IsFalse(PlayerPrefs.HasKey(DataKey));
+    }
+}

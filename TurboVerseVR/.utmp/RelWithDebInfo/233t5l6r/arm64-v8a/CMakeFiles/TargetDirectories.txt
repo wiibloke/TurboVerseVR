@@ -1,0 +1,5 @@
+/Users/stevenlittlewood/Code Docs/TurboVerse Lite/TurboVerseVR/TurboVerseVR/.utmp/RelWithDebInfo/233t5l6r/arm64-v8a/CMakeFiles/edit_cache.dir
+/Users/stevenlittlewood/Code Docs/TurboVerse Lite/TurboVerseVR/TurboVerseVR/.utmp/RelWithDebInfo/233t5l6r/arm64-v8a/CMakeFiles/rebuild_cache.dir
+/Users/stevenlittlewood/Code Docs/TurboVerse Lite/TurboVerseVR/TurboVerseVR/.utmp/RelWithDebInfo/233t5l6r/arm64-v8a/GameActivity/CMakeFiles/game.dir
+/Users/stevenlittlewood/Code Docs/TurboVerse Lite/TurboVerseVR/TurboVerseVR/.utmp/RelWithDebInfo/233t5l6r/arm64-v8a/GameActivity/CMakeFiles/edit_cache.dir
+/Users/stevenlittlewood/Code Docs/TurboVerse Lite/TurboVerseVR/TurboVerseVR/.utmp/RelWithDebInfo/233t5l6r/arm64-v8a/GameActivity/CMakeFiles/rebuild_cache.dir
