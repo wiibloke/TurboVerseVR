@@ -103,7 +103,7 @@ namespace TurboVerse
                 if(select){waitForFireRelease=input.Fire;if(pauseSelection==0)ResumePause();else if(pauseSelection==1)ExitRace();else if(pauseSelection==2)OpenPauseSettings();else ExitMini();return;}
             }
             if(back&&running&&!settingsFromPause){if(race.Paused) {ExitRace();return;}PauseRace();return;}
-            if(camera&&running&&!settingsFromPause){cameraMode=(cameraMode+1)%3;world.SetCamera(cameraMode,immersive);if(!race.IsDemo){menuState.SaveCamera(cameraMode);PlayerPrefs.SetInt("turbo.camera",cameraMode);PlayerPrefs.Save();}}
+            if(camera&&running&&!settingsFromPause){cameraMode=ArcadeMenuState.CycleCamera(cameraMode);world.SetCamera(cameraMode,immersive);if(!race.IsDemo){menuState.SaveCamera(cameraMode);PlayerPrefs.SetInt("turbo.camera",cameraMode);PlayerPrefs.Save();}}
             if(!running||settingsFromPause)
             {
                 Menu(input);
@@ -126,7 +126,7 @@ namespace TurboVerse
             world.Preview(selected,false);
             if(!running&&screen==Screen.Result){race.AdvanceTimeBonus(dt);result.Tick(dt,race,board);}
             if(Time.time>messageUntil)message=string.Empty;
-            hud.Cockpit=immersive&&cameraMode==1;
+            hud.Cockpit=immersive&&cameraMode==ArcadeMenuState.CockpitCamera;
             hud.Immersive=immersive;hud.Comfort=menuState.Comfort;hud.Kph=menuState.Kph;
             audio.Environment(race.Phase==RacePhase.TunnelBreaker||race.Phase==RacePhase.TunnelBreakerTravel&&!(race.Entry!=null&&race.Entry.Maze),race.SpaceGame.Active);
             hud.UpdateHud(race,running&&!settingsFromPause,race.Paused&&!settingsFromPause,preview,selected,message);

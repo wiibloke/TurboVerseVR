@@ -79,19 +79,52 @@ namespace TurboVerse
 
             shell=new GameObject("Open Road interior").transform;
             shell.SetParent(rig,false);
-            var black=ColorFrom("#101927");
+            wheel=BuildCockpit();
+            group.gameObject.SetActive(false);shell.gameObject.SetActive(false);
+        }
+
+        private Transform BuildCockpit()
+        {
+            var material=ArcadeArt.Material(White,true);
+            material.SetFloat("_Fog",0);material.SetFloat("_Cull",0);
+            var dark=ColorFrom("#101927");var edge=ColorFrom("#1C3048");var spoke=ColorFrom("#3B526D");var cyan=ColorFrom("#36DFFF");var amber=ColorFrom("#FFBE38");
+            var dash=new ArcadeMesh();
+            // The curved dashboard and side pillars frame the road; none of this geometry enters the forward sightline.
+            dash.Panel(new Vector3(-1.3f,-.48f,1.18f),new Vector3(1.3f,-.48f,1.18f),new Vector3(1.3f,-.65f,.7f),new Vector3(-1.3f,-.65f,.7f),edge);
+            dash.Panel(new Vector3(-1.3f,-.65f,.7f),new Vector3(1.3f,-.65f,.7f),new Vector3(1.3f,-.96f,.65f),new Vector3(-1.3f,-.96f,.65f),dark);
+            dash.Panel(new Vector3(-1.3f,-.48f,1.18f),new Vector3(1.3f,-.48f,1.18f),new Vector3(1.3f,-.53f,1.13f),new Vector3(-1.3f,-.53f,1.13f),dark);
+            dash.Panel(new Vector3(-1.3f,-.49f,1.13f),new Vector3(1.3f,-.49f,1.13f),new Vector3(1.3f,-.50f,1.10f),new Vector3(-1.3f,-.50f,1.10f),ColorFrom("#245D80"));
+            for(var side=-1;side<=1;side+=2)
+            {
+                var outer=side*1.34f;var inner=side*1.09f;
+                dash.Panel(new Vector3(inner,-.48f,1.18f),new Vector3(inner,.30f,1.18f),new Vector3(outer,.52f,.67f),new Vector3(outer,-.78f,.67f),dark);
+                dash.Panel(new Vector3(inner,-.48f,1.18f),new Vector3(inner,.30f,1.18f),new Vector3(inner+side*.065f,.34f,1.10f),new Vector3(inner+side*.065f,-.54f,1.10f),edge);
+                dash.Panel(new Vector3(inner+side*.015f,-.43f,1.16f),new Vector3(inner+side*.015f,.24f,1.16f),new Vector3(inner+side*.032f,.25f,1.14f),new Vector3(inner+side*.032f,-.45f,1.14f),cyan);
+                dash.Panel(new Vector3(side*.25f,-.51f,1.08f),new Vector3(side*.64f,-.51f,1.08f),new Vector3(side*.73f,-.57f,.91f),new Vector3(side*.35f,-.57f,.91f),dark);
+                dash.Panel(new Vector3(side*.28f,-.50f,1.065f),new Vector3(side*.62f,-.50f,1.065f),new Vector3(side*.70f,-.56f,.90f),new Vector3(side*.36f,-.56f,.90f),cyan);
+                dash.Panel(new Vector3(side*.72f,-.56f,.91f),new Vector3(side*.83f,-.56f,.91f),new Vector3(side*.91f,-.60f,.80f),new Vector3(side*.80f,-.60f,.80f),amber);
+            }
+            dash.Panel(new Vector3(-.30f,-.505f,1.10f),new Vector3(.30f,-.505f,1.10f),new Vector3(.30f,-.525f,1.05f),new Vector3(-.30f,-.525f,1.05f),dark);
+            dash.Panel(new Vector3(-.25f,-.505f,1.085f),new Vector3(.25f,-.505f,1.085f),new Vector3(.25f,-.515f,1.06f),new Vector3(-.25f,-.515f,1.06f),cyan);
+            dash.Panel(new Vector3(-.09f,-.49f,1.08f),new Vector3(.09f,-.49f,1.08f),new Vector3(.065f,-.52f,1.02f),new Vector3(-.065f,-.52f,1.02f),spoke);
+            ArcadeMesh.Attach(shell,"Fixed dashboard",dash.Bake("Fixed cockpit dashboard"),material);
+
             var column=new GameObject("Steering column").transform;
             column.SetParent(shell,false);
-            column.localPosition=new Vector3(0,-1.07f,.9f);column.localRotation=Quaternion.Euler(24,0,0);column.localScale=Vector3.one*.75f;
+            column.localPosition=new Vector3(0,-.52f,.82f);column.localRotation=Quaternion.Euler(24,0,0);column.localScale=Vector3.one*.9f;
+            var mount=new ArcadeMesh();
+            mount.Box(dark,new Vector3(0,-.20f,.13f),new Vector3(.12f,.38f,.15f),-12);
+            ArcadeMesh.Attach(column,"Wheel mount",mount.Bake("Cockpit wheel mount"),material);
             var rim=new ArcadeMesh();
-            rim.Torus(black,Vector3.zero,.27f,.026f);
-            rim.Torus(Gold,Vector3.zero,.271f,.029f,-.1f,.1f);
-            rim.Box(black,new Vector3(-.15f,-.01f,.0f),new Vector3(.25f,.05f,.025f));
-            rim.Box(black,new Vector3(.15f,-.01f,.0f),new Vector3(.25f,.05f,.025f));
-            rim.Box(black,new Vector3(0,-.15f,0),new Vector3(.05f,.22f,.025f));
-            rim.Oval(ColorFrom("#1A2536"),new Vector3(0,-.02f,-.01f),new Vector3(.085f,.07f,.04f));
-            wheel=ArcadeMesh.Attach(column,"Steering wheel",rim.Bake("Racing wheel"),OpenRoad.Surface("PAINT")).transform;
-            group.gameObject.SetActive(false);shell.gameObject.SetActive(false);
+            rim.Torus(dark,Vector3.zero,.29f,.035f);
+            rim.Torus(edge,Vector3.zero,.288f,.040f,-.095f,.095f);
+            rim.Torus(amber,Vector3.zero,.291f,.043f,-.045f,.045f);
+            rim.Box(spoke,new Vector3(-.15f,-.01f,0),new Vector3(.25f,.05f,.025f));
+            rim.Box(spoke,new Vector3(.15f,-.01f,0),new Vector3(.25f,.05f,.025f));
+            rim.Box(spoke,new Vector3(0,-.15f,0),new Vector3(.055f,.23f,.025f));
+            rim.Oval(dark,new Vector3(0,-.02f,-.025f),new Vector3(.095f,.08f,.055f));
+            rim.Oval(spoke,new Vector3(0,-.02f,-.055f),new Vector3(.072f,.06f,.035f));
+            return ArcadeMesh.Attach(column,"Steering wheel",rim.Bake("Racing wheel"),material).transform;
         }
 
         public static float Readout(RaceSimulation race,float multiplier,bool kph)

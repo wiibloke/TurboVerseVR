@@ -111,7 +111,7 @@ namespace TurboVerse
 
         private void ApplyHeadsetAlignment(Quaternion alignment)
         {
-            // Only the tracked camera is offset; menus and instruments stay on the course rig.
+            // Only the tracked camera is offset; menus, instruments and cockpit stay on the course rig.
             headsetOrigin.localRotation=alignment;
             headsetAligned=true;
             HeadsetAligned?.Invoke();
@@ -642,12 +642,12 @@ namespace TurboVerse
 
         public void SetCamera(int mode,bool immersive)
         {
-            cockpit=immersive && mode==1;
-            roadRig=cockpit ? new Vector3(0,1.3f,8) : mode==0 ? new Vector3(0,5.3f,-8) : mode==2?new Vector3(0,14,-1):new Vector3(0,2.4f,-6);
+            cockpit=immersive && mode==ArcadeMenuState.CockpitCamera;
+            roadRig=cockpit ? new Vector3(0,1.3f,8) : mode==ArcadeMenuState.ChaseCamera ? new Vector3(0,5.3f,-8) : mode==ArcadeMenuState.OverheadCamera?new Vector3(0,14,-1):new Vector3(0,2.4f,-6);
             Rig.position=roadRig;
-            roadFov=cockpit ? 72 : mode==2?65:62;
+            roadFov=cockpit ? 72 : mode==ArcadeMenuState.OverheadCamera?65:62;
             if (!UnityEngine.XR.XRSettings.enabled) View.fieldOfView=roadFov;
-            if(!UnityEngine.XR.XRSettings.enabled){View.transform.localRotation=Quaternion.Euler(mode==2?40:10,0,0);roadLook=View.transform.localRotation;}
+            if(!UnityEngine.XR.XRSettings.enabled){View.transform.localRotation=Quaternion.Euler(mode==ArcadeMenuState.OverheadCamera?40:10,0,0);roadLook=View.transform.localRotation;}
         }
 
         private void UpdateSpaceCamera(RaceSimulation race)

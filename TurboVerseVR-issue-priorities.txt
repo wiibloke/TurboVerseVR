@@ -1,0 +1,141 @@
+TurboVerseVR - GitHub issue priorities
+======================================
+
+Scope: 32 issues originally listed in TurboVerseVR; 0 open in TurboVerseLite
+when exported. Check GitHub for current open/closed status.
+Priority: stability and player comfort first, then gameplay improvements.
+Ordering: highest player value soonest; new content comes later.
+Issue list: https://github.com/wiibloke/TurboVerseVR/issues
+Status: Append " [SOLVED]" to an issue heading only after implementation and
+required validation succeed. Do not mark other issues in the same group.
+
+1. #38 - VR legs [SOLVED]
+   https://github.com/wiibloke/TurboVerseVR/issues/38
+   Restore the in-car view and fixed dashboard reference. If playing causes
+   discomfort, players may stop before seeing any other improvement.
+
+2. #30 - Car keeps veering after corners
+   https://github.com/wiibloke/TurboVerseVR/issues/30
+   Stop residual drift without breaking corner crashes or adding steering
+   assist. This is the clearest driving bug and affects every corner.
+
+3. #33 - Inconsistent road between worlds
+   https://github.com/wiibloke/TurboVerseVR/issues/33
+   Fix the apparent random road transition when returning from Neon.
+
+4. #34 - Existing Space and Funnel mini-games
+   https://github.com/wiibloke/TurboVerseVR/issues/34
+   Make harder versions completable with skill. Fix existing content before
+   adding new mini-games.
+
+5. #35 - Incoming damage too weak
+   https://github.com/wiibloke/TurboVerseVR/issues/35
+   #13 - Repairs and persistent damage
+   https://github.com/wiibloke/TurboVerseVR/issues/13
+   Make enemy fire, vehicles and walls matter, then tune repair scarcity and
+   handling penalties. Players report reaching level 14 without much practice.
+
+6. #36 - Overall game too easy
+   https://github.com/wiibloke/TurboVerseVR/issues/36
+   #21 - Smarter, faster, denser enemies
+   https://github.com/wiibloke/TurboVerseVR/issues/21
+   #11 - Aggressive traffic AI
+   https://github.com/wiibloke/TurboVerseVR/issues/11
+   Treat #36 as the umbrella; tune traffic and add telegraphed blocking and
+   weaving. This is the clearest gameplay gain after stability.
+
+7. #27 - Keep shooting or remove it?
+   https://github.com/wiibloke/TurboVerseVR/issues/27
+   #22 - Rebalance player power
+   https://github.com/wiibloke/TurboVerseVR/issues/22
+   Decide combat's role before building bosses or progression around it. If
+   combat stays, fix power stacking alongside enemy challenge. Do not let
+   the decision block driving fixes.
+
+8. #31 - Driving feel
+   https://github.com/wiibloke/TurboVerseVR/issues/31
+   After the veering fix, add grip-limit and car/road feedback first. Lift-off
+   turn-in and hills affecting grip can wait. Keep camera effects subtle in VR.
+
+9. #18 - Difficulty modes
+   https://github.com/wiibloke/TurboVerseVR/issues/18
+   Once baseline balance is fixed, expose difficulty settings. Defer adaptive
+   difficulty until there is evidence it is needed.
+
+10. #10 - Par-time checkpoints
+    https://github.com/wiibloke/TurboVerseVR/issues/10
+    Gives players a clear reason to push their pace and a consequence for
+    poor driving.
+
+11. #8 - Near-miss combo
+    https://github.com/wiibloke/TurboVerseVR/issues/8
+    #7 - Drift-to-boost
+    https://github.com/wiibloke/TurboVerseVR/issues/7
+    Reward skilful risk. Near-miss combos first; drift-to-boost after the
+    handling work.
+
+12. #14 - Objectives and medals
+    https://github.com/wiibloke/TurboVerseVR/issues/14
+    Gives players reasons to replay existing levels without building new tracks.
+
+13. #9 - Rival/personal-best ghost
+    https://github.com/wiibloke/TurboVerseVR/issues/9
+    #26 - Ghost car
+    https://github.com/wiibloke/TurboVerseVR/issues/26
+    Implement the personal-best ghost once, then consider a scripted rival
+    separately. Strong replay value.
+
+14. #20 - Quest haptics and audio
+    https://github.com/wiibloke/TurboVerseVR/issues/20
+    Prioritize impact and grip feedback; dynamic music can wait.
+
+15. #37 - Level graphics/screenshots
+    https://github.com/wiibloke/TurboVerseVR/issues/37
+    #32 - Scenery overhaul
+    https://github.com/wiibloke/TurboVerseVR/issues/32
+    Capture screenshots of every level in Terra and Neon early, in parallel.
+    Do the art overhaul after core fixes, starting with the weakest later
+    levels and giving Neon distinct identities.
+
+16. #17 - Dynamic hazards
+    https://github.com/wiibloke/TurboVerseVR/issues/17
+    Add variety after handling and traffic are sound. Keep hazards clearly
+    telegraphed and check Quest performance.
+
+17. #12 - Nitro
+    https://github.com/wiibloke/TurboVerseVR/issues/12
+    Do after drift and combo rewards so it has a clear role rather than
+    becoming another easy win button.
+
+18. #28 - Boost/bus-jump mini-game
+    https://github.com/wiibloke/TurboVerseVR/issues/28
+    #29 - Broken-track jumps
+    https://github.com/wiibloke/TurboVerseVR/issues/29
+    New content is lower priority than fixing existing mini-games. Build the
+    shared framework once, then add these in this order.
+
+19. #19 - Daily challenge and endless mode
+    https://github.com/wiibloke/TurboVerseVR/issues/19
+    Useful for long-term replay after difficulty, objectives and ghost racing.
+    Daily challenge first; endless mode later.
+
+20. #15 - Credits and upgrade shop
+    https://github.com/wiibloke/TurboVerseVR/issues/15
+    Higher implementation cost and a risk of recreating the overpowered-player
+    problem. Do after power balance is proven.
+
+21. #16 - Bosses every fifth level
+    https://github.com/wiibloke/TurboVerseVR/issues/16
+    #24 - Bosses at every level end
+    https://github.com/wiibloke/TurboVerseVR/issues/24
+    #25 - Boss armour progression
+    https://github.com/wiibloke/TurboVerseVR/issues/25
+    #23 - Explosions
+    https://github.com/wiibloke/TurboVerseVR/issues/23
+    Resolve #27 and reconcile boss cadence first. If combat stays, prototype
+    bosses every fifth level before committing to every level. Explosions
+    are polish, not a substitute for challenge or feedback.
+
+First release target: #38, #30, #33, #34, #35 and #36.
+This addresses comfort, control, world transitions, mini-game completion,
+damage and overall challenge before investing in new features.

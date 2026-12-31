@@ -7,6 +7,7 @@ namespace TurboVerse
     public sealed class ArcadeMenuState
     {
         public const int HomeCount=3,ControlCount=13,BackOption=ControlCount,IdleSeconds=30,LevelColumns=8;
+        public const int ChaseCamera=0,CockpitCamera=1,OverheadCamera=2;
         public int Home=2,Option,Preview,Level=1,Page,Camera,DemoCamera,LastDemo,LastCamera=-1;
         public float Idle;
         public bool Immersive,LeftHand,Comfort=true,Haptics=true,Kph;
@@ -86,16 +87,18 @@ namespace TurboVerse
         {
             var choices=Quality==QualityPreset.Medium?2:3;
             var choice=Mathf.Clamp(random,0,choices-1);
-            if(choice==LastCamera)choice=(choice+1)%choices;
+            if(choices==3)choice=choice==0?OverheadCamera:choice==1?ChaseCamera:CockpitCamera;
+            if(choice==LastCamera)choice=choices==2?(choice==ChaseCamera?CockpitCamera:ChaseCamera):CycleCamera(choice);
             return choice;
         }
+        public static int CycleCamera(int current)=>current==OverheadCamera?ChaseCamera:current==ChaseCamera?CockpitCamera:OverheadCamera;
         public void SaveCamera(int mode)=>Camera=mode;
         public void BeginDemo(int level,int camera){LastDemo=level;LastCamera=camera;DemoCamera=camera;Idle=0;}
         public static string QualityLabel(QualityPreset preset)=>preset==QualityPreset.Ultra?"ULTRA":preset==QualityPreset.High?"HIGH":"MEDIUM";
         public static string QualityHint(QualityPreset preset)=>preset==QualityPreset.Ultra?"QUEST 3  /  120 HZ":preset==QualityPreset.High?"QUEST 3  /  90 HZ":"QUEST 2  /  72 HZ";
         public static bool QualityAvailable(QualityPreset preset,QuestTier tier)=>preset==QualityPreset.Medium||preset==QualityPreset.Ultra?tier==QuestTier.Quest3||preset==QualityPreset.Medium:tier!=QuestTier.Quest2;
         public static QualityPreset DefaultQuality(QuestTier tier)=>tier==QuestTier.Quest2?QualityPreset.Medium:QualityPreset.High;
-        public static int DefaultCamera(bool immersive,QualityPreset quality)=>!immersive&&quality!=QualityPreset.Medium?2:0;
+        public static int DefaultCamera(bool immersive,QualityPreset quality)=>immersive||quality!=QualityPreset.Medium?OverheadCamera:ChaseCamera;
         public static QualityPreset ChangeQuality(QualityPreset current,int direction,QuestTier tier)
         {
             var value=(int)current;

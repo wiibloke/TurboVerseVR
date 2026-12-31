@@ -78,6 +78,19 @@ public sealed class MenuTests
         Assert.AreEqual(0,race.Damage);Assert.AreEqual(RaceState.Playing,race.State);
     }
     [Test]
+    public void CameraCycleRunsFromOverheadToChaseToCockpit()
+    {
+        Assert.AreEqual(ArcadeMenuState.ChaseCamera,ArcadeMenuState.CycleCamera(ArcadeMenuState.OverheadCamera));
+        Assert.AreEqual(ArcadeMenuState.CockpitCamera,ArcadeMenuState.CycleCamera(ArcadeMenuState.ChaseCamera));
+        Assert.AreEqual(ArcadeMenuState.OverheadCamera,ArcadeMenuState.CycleCamera(ArcadeMenuState.CockpitCamera));
+        var state=new ArcadeMenuState{LastCamera=ArcadeMenuState.OverheadCamera};
+        Assert.AreEqual(ArcadeMenuState.ChaseCamera,state.NextCamera(0));
+        state.LastCamera=ArcadeMenuState.ChaseCamera;
+        Assert.AreEqual(ArcadeMenuState.CockpitCamera,state.NextCamera(1));
+        state.LastCamera=ArcadeMenuState.CockpitCamera;
+        Assert.AreEqual(ArcadeMenuState.OverheadCamera,state.NextCamera(2));
+    }
+    [Test]
     public void QualityUsesTheCorrectHeadsetAndRefreshAndCannotSelectUltraOnQuest2()
     {
         Assert.AreEqual(QualityPreset.Medium,ArcadeMenuState.DefaultQuality(QuestTier.Quest2));
@@ -360,7 +373,7 @@ public sealed class MenuTests
             UnityEngine.InputSystem.InputSystem.Update();
             typeof(ArcadeGame).GetMethod("Update",flags).Invoke(game,null);
             Assert.IsFalse(race.Paused);
-            Assert.AreEqual((cameraMode+1)%3,typeof(ArcadeGame).GetField("cameraMode",flags).GetValue(game));
+            Assert.AreEqual(ArcadeMenuState.CycleCamera(cameraMode),typeof(ArcadeGame).GetField("cameraMode",flags).GetValue(game));
         }
         finally
         {
@@ -412,7 +425,8 @@ public sealed class MenuTests
         var state=new ArcadeMenuState();
         Assert.IsTrue(state.Comfort);Assert.IsTrue(state.Haptics);
         Assert.AreEqual(2,ArcadeMenuState.DefaultCamera(false,QualityPreset.High));
-        Assert.AreEqual(0,ArcadeMenuState.DefaultCamera(true,QualityPreset.High));
+        Assert.AreEqual(2,ArcadeMenuState.DefaultCamera(true,QualityPreset.High));
+        Assert.AreEqual(2,ArcadeMenuState.DefaultCamera(true,QualityPreset.Medium));
         Assert.AreEqual(0,ArcadeMenuState.DefaultCamera(false,QualityPreset.Medium));
     }
     [Test]

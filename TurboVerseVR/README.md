@@ -63,8 +63,8 @@ vibration, speed units (MPH or KPH, saved), recenter and reset settings. **Mediu
 fallback and requests 72 Hz; **High** uses Quest 3 APIs and requests 90 Hz;
 **Ultra** is Quest 3-only and requests 120 Hz. The current display response
 is reported separately from the request. The selected quality is saved.
-Classic defaults to top-down; Immersive defaults to chase. Reset settings
-keeps campaign progress and leaderboard scores.
+Classic defaults to top-down (chase on Medium); Immersive defaults to the
+overhead view. Reset settings keeps campaign progress and leaderboard scores.
 On Quest, startup and **Recenter View** align your current horizontal gaze
 with the course ahead. Menus stay aligned to the course when you look around.
 
@@ -114,12 +114,18 @@ leaderboard screenshots to `Builds/Results`.
 ## Premium race presentation (all 20 levels)
 
 Select **Race** on any level. With **Immersive VR** selected on the
-home screen, Y/left controller, gamepad X or C (desktop) switches between chase and cockpit during a
-race. In Classic Arcade it selects the lower exterior view instead.
+home screen, Y/left controller, gamepad X or C (desktop) cycles from farthest
+to closest: overhead, chase, then in-car cockpit. In Classic Arcade the
+closest view is the lower exterior camera instead. The cycle wraps back to
+overhead; an explicitly saved camera remains selected until changed.
 The race HUD has the glowing score, LEVEL and TIME (top left), speed and gear progress (top right), damage
 (bottom left) and fire power (bottom right). The score and speed panels have matching heights; the segmented BOOST bar sits in the speed panel and drains with remaining turbo. Track position is not displayed.
-The corner layout stays clear of the road in both chase and cockpit views; the cockpit adds only the round racing wheel and the
-old dash shell has been removed. In VR the menus are centred at eye level and
+The corner layout stays clear of the road in both chase and cockpit views.
+The cockpit adds a low, fixed charcoal dashboard, side pillars and a round
+racing wheel that responds to steering. The dashboard stays with the car
+while the player looks around; it provides a stable reference without
+blocking the forward road. The corner instruments remain separate from the
+dashboard and the exterior cameras are unchanged. In VR the menus are centred at eye level and
 fill the view. The race HUD stays fixed to the course rather than following head movement, with dark neon-edged panels spread to the outer edges and the lower readouts below the car. The comfort vignette is head-locked and darkens only the edges.
 The HUD is raised with the score at the top left.
 Both drag races use a clear blue airfield sky and a large sun. Hangars have
