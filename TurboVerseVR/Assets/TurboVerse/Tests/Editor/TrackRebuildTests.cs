@@ -200,6 +200,50 @@ public sealed class TrackRebuildTests
         Assert.IsTrue(heldOnStraight,"Drift must persist on the straight after a bend. d="+race.Distance+" drift="+race.Drift+" lat="+race.Lateral);
         Assert.Less(race.Distance,limit,"Without steering the car must reach the barrier.");
     }
+    [TestCase(1)]
+    [TestCase(17)]
+    public void CorrectedCornerDriftSettlesOnReleaseWithoutSteeringAssist(int level)
+    {
+        var race=new RaceSimulation();race.Start(level);race.SteeringAssist=Assist.Off;
+        var track=TrackCache.Get(level);
+        var input=new RaceInput(0,true,false,false);
+        var found=false;
+        for(var i=0;i<30000&&!race.Finished;i++)
+        {
+            for(var j=0;j<race.Enemies.Length;j++)race.Enemies[j].Active=false;
+            foreach(var obstacle in race.Schedule.Obstacles)race.HitObstacles.Add(obstacle.Id);
+            var at=race.Distance;
+            var sweep=track.Sweep(at,30);
+            if(Mathf.Abs(sweep)>.0008f&&Mathf.Abs(race.Drift)>1.5f)
+            {
+                found=true;
+                var direction=Mathf.Sign(race.Drift);
+                for(var j=0;j<45;j++)
+                {
+                    race.Step(RaceSimulation.FixedStep,new RaceInput(-direction*.3f,true,false,false));
+                    if(race.Finished)break;
+                }
+                var after=at+65f;
+                for(var j=0;j<180&&!race.Finished&&race.Distance<after;j++)
+                {
+                    if(Mathf.Abs(race.BendPush)<.2f)break;
+                    race.Step(RaceSimulation.FixedStep,input);
+                }
+                if(Mathf.Abs(race.BendPush)<.2f)
+                {
+                    var before=race.Drift;
+                    for(var j=0;j<80&&!race.Finished;j++)race.Step(RaceSimulation.FixedStep,input);
+                    Assert.Less(Mathf.Abs(race.Drift),.01f,"Residual lateral drift should settle after straightening and releasing.");
+                    Assert.AreEqual(0,race.SteeringVelocity,.01f);
+                    Assert.Less(Mathf.Abs(race.Drift),Mathf.Abs(before)+.01f);
+                    return;
+                }
+            }
+            race.Step(RaceSimulation.FixedStep,input);
+        }
+        Assert.IsTrue(found,"A corner should generate measurable drift for this regression.");
+        Assert.Fail("No post-corner straight was reached.");
+    }
     [Test]
     public void CornersPushOutwardWithSpeedAndSurfaceAndCostSpeedWhenOverdriven()
     {

@@ -68,6 +68,7 @@ namespace TurboVerse
         public int LastEnemyWeapon {get;private set;}
         public bool Afterburner { get; private set; }
         private bool queuedFire;
+        private bool cornerSteered;
         private static readonly float[][] Fans = {
             new[]{0f},new[]{-.5f,.5f},new[]{-1.2f,-.4f,.4f,1.2f},
             new[]{-1.8f,-1.25f,-.7f,-.2f,.2f,.7f,1.25f,1.8f}
@@ -95,6 +96,7 @@ namespace TurboVerse
         {
             Level=Progression.IsDrag(level)?level:Mathf.Clamp(level,1,LevelCount);Mode=mode;Seed=seed;rng=new SeedRandom(seed);Distance=Elapsed=RealElapsed=VisualTime=MiniTime=PhaseTime=0;Speed=25;Lateral=0;Score=DistancePoints=Damage=0;scoreProgress=0;FireMultiplier=1;FireLocked=false;FireBoosts=FireEncountered=FireCollected=0;Shield=Turbo=TurboPower=0;turboEnding=false;SteeringVelocity=Cornering=Drift=BendPush=CornerLoad=CornerDrag=Recovery=CrashAge=0;State=RaceState.Playing;Phase=RacePhase.Road;World=WorldKind.Real;accumulator=gearTime=fireCooldown=boostTimer=collisionCooldown=spin=enemyTimer=lastSpawn=0;junctionIndex=bagIndex=spawnCount=killCount=0;bagIndex=3;lastLane=-99;branchChosen=false;lastSplit=0;Result=null;finishTime=0;BankedScore=0;LevelsPlayed=1;for(var i=0;i<boosts.Length;i++)boosts[i]=0;
             wallCooldown=0;
+            cornerSteered=false;
             for(var i=0;i<Enemies.Length;i++)Enemies[i]=default;for(var i=0;i<Shots.Length;i++)Shots[i]=default;for(var i=0;i<EnemyShots.Length;i++)EnemyShots[i]=default;for(var i=0;i<Pickups.Length;i++)Pickups[i]=default;Breaker.Reset();Maze.Reset();BreakerReturning=false;BreakerResult=BreakerEnd.None;BreakerWon=false;BreakerReward=string.Empty;ReturnSpin=SpaceRoadReturn=0;SpaceAttempted=SpaceMissed=SpaceFailed=false;miniScore=0;
             SpeedGear=0;Drive=1;Branch=1;featureZone=0;featureOrigin=WorldKind.Real;LastPickup=null;Afterburner=queuedFire=false;
             LastEnemyWeapon=0;
@@ -193,11 +195,16 @@ namespace TurboVerse
                 SteeringVelocity=Mathf.MoveTowards(SteeringVelocity,-Mathf.Sign(Lateral)*4,85*dt);
             if(guiding)corner=0;
             BendPush=corner;
-            // The car holds its heading: each bend builds a sideways drift that persists, even on the following
-            // straight, until the player steers against it. Nothing realigns the car with the road on its own.
-            // Growth stays below DriftBleed so full opposite lock can always hold the sharpest bend.
+            // A driver can still carry an uncorrected corner into the rail; returning to neutral after
+            // steering out of it settles the old drift instead of indefinitely carrying it down the straight.
+            if(Mathf.Abs(steering)>.15f&&(Mathf.Abs(corner)>.2f||steering*Drift<-.2f))cornerSteered=true;
             Drift=Mathf.Clamp(Drift+Mathf.Clamp(corner*DriftGain,-DriftGrowth,DriftGrowth)*dt,-14,14);
             if(steering*Drift<0)Drift=Mathf.MoveTowards(Drift,0,Mathf.Abs(steering)*DriftBleed*Mathf.Lerp(1,patchGrip,.75f)*dt);
+            if(Mathf.Abs(steering)<=.15f&&Mathf.Abs(corner)<.2f&&cornerSteered)
+            {
+                Drift=Mathf.MoveTowards(Drift,0,DriftSettle*Mathf.Lerp(1,patchGrip,.75f)*dt);
+                if(Drift==0)cornerSteered=false;
+            }
             if(IsDemo||guiding)Drift=0;
             Cornering=Drift;
             // Loose surfaces dull steering, but not so far that lane changes become sluggish at speed.
@@ -233,6 +240,7 @@ namespace TurboVerse
                     Phase=RacePhase.EntryLane;PhaseTime=MiniTime=0;
                     Spin=CycloneHit=0;
                     Cornering=Drift=BendPush=0;
+                    cornerSteered=false;
                     ClearPools();
                     Event?.Invoke(GameEvent.BonusEntry);
                     return;
@@ -328,7 +336,7 @@ namespace TurboVerse
         private void WallHit(float boundary)
         {
             var side=Mathf.Sign(Lateral);
-            if(Drift*side>0)Drift=0;
+            if(Drift*side>0){Drift=0;cornerSteered=false;}
             if(IsDemo){Lateral=side*(boundary-.8f);SteeringVelocity=0;return;}
             if(wallCooldown>0){Lateral=side*boundary;return;}
             wallCooldown=.7f;Lateral=side*(boundary-.45f);
@@ -609,7 +617,7 @@ namespace TurboVerse
         // The road bends away under a car that holds its heading: the outward drift is the bend times the
         // travel speed over a short heading-hold distance, so an unsteered car meets the outside rail in every
         // real bend. Full lock still holds the line at all but the fastest speeds in the tightest bends.
-        public const float HeadingHold=11f,DriftGain=1.6f,DriftBleed=30f,DriftGrowth=18f;
+        public const float HeadingHold=11f,DriftGain=1.6f,DriftBleed=30f,DriftGrowth=18f,DriftSettle=14f;
         public static float CornerPush(float sweep,float speedFraction,int level,float grip,WorldKind world)
         {
             var progression=Mathf.Lerp(.9f,1.1f,(Mathf.Clamp(level,1,LevelCount)-1)/(float)(LevelCount-1));

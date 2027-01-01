@@ -208,7 +208,9 @@ to bend angle and speed (stronger on later levels and loose surfaces, 20%
 lighter in NEON, reduced by steering assist up to 20% on High). Steering is
 calmer at speed, and overdriving a corner scrubs up to 25% of speed. Gears
 build speed smoothly, reaching top speed in about ten seconds; braking for
-hairpins is optional but holds a tighter line.
+hairpins is optional but holds a tighter line. Releasing steering after
+correcting a corner settles residual drift on the following straight; leaving
+a corner uncorrected can still carry the car into the outside rail.
 
 Courses are built from circular arcs. No corner exceeds 90 degrees: levels
 1-4 cap bends at 55 degrees and levels 5-10 at 75 degrees. From level 11,

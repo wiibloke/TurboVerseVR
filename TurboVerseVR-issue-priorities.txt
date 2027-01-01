@@ -14,7 +14,7 @@ required validation succeed. Do not mark other issues in the same group.
    Restore the in-car view and fixed dashboard reference. If playing causes
    discomfort, players may stop before seeing any other improvement.
 
-2. #30 - Car keeps veering after corners
+2. #30 - Car keeps veering after corners [SOLVED]
    https://github.com/wiibloke/TurboVerseVR/issues/30
    Stop residual drift without breaking corner crashes or adding steering
    assist. This is the clearest driving bug and affects every corner.
