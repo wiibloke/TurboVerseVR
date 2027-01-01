@@ -19,6 +19,51 @@ namespace TurboVerse
     }
     public struct PickupSchedule { public float Time; public string Kind; }
     public enum LandingSurface { Water,Sand,Gravel }
+    public enum TrafficStyle { Cruiser,Weaver,Blocker,BrakeChecker,Rammer }
+
+    /// <summary>Every traffic difficulty setting for one level. Adjust the numbers here; the behaviour is in RaceSimulation.</summary>
+    public readonly struct TrafficTuning
+    {
+        public const int WeaverLevel=1,BlockerLevel=3,BrakeCheckerLevel=5,RammerLevel=7,PairLevel=12;
+        /// <summary>Average seconds between cars, how many rivals may shadow the player, and the seconds between their attacks.</summary>
+        public readonly float SpawnInterval,AttackGap;
+        public readonly int Attackers;
+        /// <summary>Seconds of warning, sideways attack speed, how fast an attacker closes in, and how far it follows a dodge (0-1).</summary>
+        public readonly float Signal,Swerve,Closing,Tracking;
+        /// <summary>Width of a weave in metres, and the extra hits an attacking rival takes.</summary>
+        public readonly float Weave;
+        public readonly int Armour;
+        /// <summary>A committed attacker shrugs off shots, so holding fire in one lane is no longer a defence.</summary>
+        public readonly bool Committed;
+        private readonly float weaver,blocker,brakeChecker,rammer;
+        public TrafficTuning(int level)
+        {
+            var t=Mathf.Clamp01((level-1)/19f);
+            SpawnInterval=Mathf.Lerp(1.9f,.85f,t);
+            AttackGap=Mathf.Lerp(4.5f,1.9f,t);
+            Attackers=level>=PairLevel?3:level>=BrakeCheckerLevel?2:1;
+            Signal=Mathf.Lerp(1.1f,.6f,t);
+            Swerve=Mathf.Lerp(6,10,t);
+            Closing=Mathf.Lerp(16,26,t);
+            Tracking=Mathf.Lerp(0,.35f,t);
+            Weave=Mathf.Lerp(1.5f,3.6f,t);
+            Armour=level>=16?2:level>=8?1:0;
+            Committed=level>=BrakeCheckerLevel;
+            weaver=level<WeaverLevel?0:Mathf.Lerp(.15f,.25f,t);
+            blocker=level<BlockerLevel?0:Mathf.Lerp(.15f,.2f,t);
+            brakeChecker=level<BrakeCheckerLevel?0:Mathf.Lerp(.08f,.14f,t);
+            rammer=level<RammerLevel?0:Mathf.Lerp(.1f,.24f,t);
+        }
+        /// <summary>Picks a style from this level's spawn table; roll is 0-1. The remainder are ordinary cruisers.</summary>
+        public TrafficStyle Pick(float roll)
+        {
+            if((roll-=rammer)<0)return TrafficStyle.Rammer;
+            if((roll-=brakeChecker)<0)return TrafficStyle.BrakeChecker;
+            if((roll-=blocker)<0)return TrafficStyle.Blocker;
+            return roll<weaver?TrafficStyle.Weaver:TrafficStyle.Cruiser;
+        }
+    }
+
     public static class TrackSchedule
     {
         public const float Pace=16.25f, Distance=2925f, Transition=110f, LengthScale=1f;
@@ -133,10 +178,14 @@ namespace TurboVerse
             }
             return new SplitProfile{Lanes=4,Height=Elevation(level,at),Level=level};
         }
+        private static readonly float[] EarlyWaves={42,112},LateWaves={42,94,142};
+        private const float WaveLength=14;
+        /// <summary>0-1 strength of the traffic wave at this point of the course. A shield is placed just before each wave.</summary>
         public static float Pressure(int level,float elapsed)
         {
-            var targets=level>=6?new[]{42,94,142}:new[]{42,112};var result=0f;
-            foreach(var target in targets) result=Mathf.Max(result,Mathf.Max(0,1-Mathf.Abs(elapsed-target)/8f));return result;
+            elapsed/=Stretch(level);var result=0f;
+            foreach(var wave in level>=6?LateWaves:EarlyWaves)result=Mathf.Max(result,1-Mathf.Abs(elapsed-wave)/WaveLength);
+            return result;
         }
         public static float Heading(float at,int level,int side)
         {

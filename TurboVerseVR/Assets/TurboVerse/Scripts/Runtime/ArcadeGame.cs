@@ -342,7 +342,7 @@ namespace TurboVerse
         private void Haptic(GameEvent e)
         {
             if(!menuState.Haptics||!XRSettings.enabled)return;
-            var amplitude=e==GameEvent.Crash?.75f:e==GameEvent.Collision||e==GameEvent.Obstacle?.4f:e==GameEvent.Pickup||e==GameEvent.RoadBonus?.18f:e==GameEvent.BreakerHit||e==GameEvent.SpaceHit||e==GameEvent.MazeWall||e==GameEvent.Cyclone?.3f:e==GameEvent.BreakerCar||e==GameEvent.SpaceBonus?.2f:0;
+            var amplitude=e==GameEvent.Crash?.75f:e==GameEvent.Collision||e==GameEvent.Obstacle?.4f:e==GameEvent.Pickup||e==GameEvent.RoadBonus||e==GameEvent.TrafficWarning?.18f:e==GameEvent.BreakerHit||e==GameEvent.SpaceHit||e==GameEvent.MazeWall||e==GameEvent.Cyclone?.3f:e==GameEvent.BreakerCar||e==GameEvent.SpaceBonus?.2f:0;
             if(amplitude<=0||e!=GameEvent.Crash&&Time.unscaledTime-lastHaptic<.08f)return;
             lastHaptic=Time.unscaledTime;
             for(var i=0;i<2;i++)
@@ -376,7 +376,7 @@ namespace TurboVerse
                 case GameEvent.BreakerEnd:if(race.Entry!=null&&race.Entry.Maze)return race.BreakerWon?"ISLAND MAZE CLEAR • +"+race.Maze.Score+" • "+RaceSimulation.BonusRepair+"% REPAIR":"ISLAND MAZE • BONUS ENDED";var b=race.Breaker;return race.BreakerWon?"TUNNEL BREAKER CLEAR • +"+b.Score+(b.Perfect?" • PERFECT":"")+" • "+(race.BreakerReward=="repair"?RaceSimulation.BonusRepair+"% REPAIR":"FIRE BOOST"):"BONUS ENDED • "+(race.BreakerResult==BreakerEnd.Hits?"3 SHOTS HIT":race.BreakerResult==BreakerEnd.Exit?"TUNNEL EXIT":"TIME UP");
                 case GameEvent.SpaceCollision:return "SPACE BATTLE INCOMPLETE • BACK TO THE ROAD";
                 case GameEvent.SpaceMiss:return null;
-                case GameEvent.SpaceRepair:return "SPACE BATTLE COMPLETE • DAMAGE CLEARED";
+                case GameEvent.SpaceRepair:return "SPACE BATTLE COMPLETE • "+RaceSimulation.BonusRepair+"% REPAIR";
                 default:return null;
             }
         }

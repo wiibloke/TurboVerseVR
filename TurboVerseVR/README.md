@@ -266,6 +266,28 @@ Pause provides clickable Resume, Exit to Home and, in mini-games, Exit Mini.
 `-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureGaps` renders
 the B bonus, cyclone, pause and expanded controls screens to `Builds/Gaps`.
 
+### Traffic and rivals
+
+Ordinary cars and weavers are passed as you drive. Attacking rivals match your
+speed, line up, signal, then commit:
+
+| Rival | From level | Signal | Attack |
+| --- | --- | --- | --- |
+| Weaver | 1 | None | Swings from side to side |
+| Blocker | 3 | Amber lights on the side it will move to | Cuts into your lane and slows |
+| Brake-checker | 5 | Red brake lights | Brakes hard directly ahead |
+| Rammer | 7 | Amber lights, coming up beside you | Swipes across into you |
+
+Each signal lasts about a second on early levels, falling to 0.6 on level 20, with a
+tone, a light controller tap and a HUD warning. Steer away, brake or accelerate
+to escape. You can shoot a rival while it lines up or signals; from level 5,
+shots no longer stop it once it has committed. Attacks never start at forks,
+near bonus lanes, in hard corners, on narrow road or straight after a hit.
+Traffic comes in waves, each just after a shield pickup, with quieter road between.
+
+All the settings are in `TrafficTuning` in `TrackSchedule.cs`, by level; the
+behaviour is in `RaceSimulation`. The same seed and driving always give the same traffic.
+
 ### Optional bonus lanes
 
 Steer into the signed outer lane **before the fork**. Staying in the centre

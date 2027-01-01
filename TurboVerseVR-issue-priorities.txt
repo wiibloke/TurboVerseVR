@@ -69,7 +69,7 @@ These are recommendations, not measured per-issue performance or exact quotes.
    Make enemy fire, vehicles and walls matter, then tune repair scarcity and
    handling penalties. Players report reaching level 14 without much practice.
 
-6. #36 - Overall game too easy
+6. #36 - Overall game too easy [SOLVED]
    https://github.com/wiibloke/TurboVerseVR/issues/36
    Agent: Claude Opus 5.6 | 2.0x FS reference | balance across several systems.
    #21 - Smarter, faster, denser enemies

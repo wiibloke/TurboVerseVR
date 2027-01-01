@@ -620,6 +620,9 @@ namespace TurboVerse
                 rival.Pose(sci?-enemy.Steering*8:enemy.Steering*2.6f,0,sci?.12f+.025f*Mathf.Sin(race.VisualTime*3.1f+i):0);
                 rival.Spin(at,enemy.Steering*18);
                 rival.Lift(0);
+                // Flash three times a second as a warning, then stay lit during the attack.
+                var warning=enemy.Move==TrafficMove.Signal&&Mathf.Repeat(enemy.Clock*3,1)<.6f||enemy.Move==TrafficMove.Strike;
+                rival.Signal(warning,enemy.Style==TrafficStyle.BrakeChecker?0:-enemy.Side);
             }
             for (var i=0;i<shots.Length;i++)
             {

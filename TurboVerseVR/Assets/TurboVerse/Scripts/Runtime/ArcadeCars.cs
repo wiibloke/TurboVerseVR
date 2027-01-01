@@ -168,6 +168,45 @@ namespace TurboVerse
             blur=ArcadeArt.Material(new Color(1,1,1,.7f),true,true);
             blur.mainTexture=BlurTexture();
             blurDisc=Disc(.166f,.262f,40);
+            turnLeft=Signals(-1);turnRight=Signals(1);brakeLights=Signals(0);
+            amber=ArcadeArt.Material(new Color(1,.6f,.04f,1),true,true);
+            red=ArcadeArt.Material(new Color(1,.06f,.04f,1),true,true);
+            amber.mainTexture=red.mainTexture=shadow.mainTexture;
+        }
+
+        private Mesh turnLeft,turnRight,brakeLights;
+        private Material amber,red;
+
+        // Warning lights for a rival about to attack: lamps visible from behind and beside it, and a pool of
+        // light on the road showing which way it will go, which also reads from the overhead camera.
+        private static Mesh Signals(int side)
+        {
+            var vertices=new System.Collections.Generic.List<Vector3>();
+            var uv=new System.Collections.Generic.List<Vector2>();
+            var triangles=new System.Collections.Generic.List<int>();
+            void Glow(Vector3 centre,Vector3 across,Vector3 up)
+            {
+                var v=vertices.Count;
+                vertices.AddRange(new[]{centre-across-up,centre+across-up,centre+across+up,centre-across+up});
+                uv.AddRange(new[]{Vector2.zero,Vector2.right,Vector2.one,Vector2.up});
+                triangles.AddRange(new[]{v,v+2,v+1,v,v+3,v+2});
+            }
+            if(side==0)
+            {
+                for(var x=-1;x<=1;x+=2)Glow(new Vector3(x*.72f,.82f,-2.4f),Vector3.right*.85f,Vector3.up*.6f);
+                Glow(new Vector3(0,.07f,-3.9f),Vector3.right*1.7f,Vector3.forward*1.9f);
+            }
+            else
+            {
+                foreach(var z in new[]{-2.4f,2.3f})Glow(new Vector3(side*.95f,.85f,z),Vector3.right*.8f,Vector3.up*.65f);
+                Glow(new Vector3(side*1.2f,.85f,0),Vector3.forward*1.5f,Vector3.up*.5f);
+                Glow(new Vector3(side*2.5f,.07f,0),Vector3.right*1.5f,Vector3.forward*3);
+            }
+            var mesh=new Mesh{name=side==0?"Brake warning":"Turn signal"};
+            mesh.SetVertices(vertices);mesh.SetUVs(0,uv);mesh.SetTriangles(triangles,0);
+            var colors=new Color[vertices.Count];for(var i=0;i<colors.Length;i++)colors[i]=Color.white;
+            mesh.colors=colors;mesh.RecalculateBounds();mesh.RecalculateNormals();
+            return mesh;
         }
 
         private Material Paint(int variant,bool sciFi,bool hit)=>(hit?gtFlash:gtPaint)[(sciFi?4:0)+variant];
@@ -265,6 +304,8 @@ namespace TurboVerse
             private readonly MeshRenderer gear;
             private readonly MeshRenderer contact;
             private readonly Transform coachwork,shade,rig;
+            private readonly MeshRenderer signal;
+            private readonly MeshFilter signalShape;
             private readonly Transform[] headlights=new Transform[2];
             private readonly Transform[] knuckles=new Transform[4],rims=new Transform[4];
             private readonly MeshFilter[] tyres=new MeshFilter[4];
@@ -319,6 +360,18 @@ namespace TurboVerse
                     parts[8+i]=ArcadeMesh.Attach(hub,"Pod",cars.gtPod,cars.gtPaint[0]);
                 }
                 rig.gameObject.SetActive(false);
+                signal=ArcadeMesh.Attach(Root,"Attack signal",cars.turnLeft,cars.amber);
+                signalShape=signal.GetComponent<MeshFilter>();
+                signal.gameObject.SetActive(false);
+            }
+
+            /// <summary>Shows the turn signal on one side (-1 or 1), or brake lights (0), while lit.</summary>
+            public void Signal(bool lit,int side)
+            {
+                signal.gameObject.SetActive(lit);
+                if(!lit)return;
+                signalShape.sharedMesh=side==0?cars.brakeLights:side<0?cars.turnLeft:cars.turnRight;
+                signal.sharedMaterial=side==0?cars.red:cars.amber;
             }
 
             public void Show(int variant,bool sciFi,bool hit,bool open=false)

@@ -335,6 +335,8 @@ public sealed class MiniGameTests
             {
                 var steer=Mathf.Clamp(((race.EntryAhead?target:0)-race.Lateral)*3,-1,1);
                 race.Step(Dt,new RaceInput(steer,true,false,true));
+                // This driver ignores traffic, which would wreck it on the hardest levels.
+                race.Repair(100);
             }
             Assert.GreaterOrEqual(race.Distance,lane.Start);
             if(direction!=1)
