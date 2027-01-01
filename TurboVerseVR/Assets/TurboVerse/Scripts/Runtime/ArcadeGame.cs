@@ -120,6 +120,7 @@ namespace TurboVerse
                 if(race.Distance==0)world.SetCamera(cameraMode,immersive);
                 if(race.IsDemo)input=DemoInput();
                 race.Tick(dt,input);
+                UpdateTransitionHaptics();
                 world.RenderRace(race);
                 if(race.Finished){if(race.IsDemo){ExitDemo();return;}running=false;screen=Screen.Result;audio.Stop();if(race.State==RaceState.Complete)SaveProgress();BeginResult();}
             }
@@ -239,15 +240,15 @@ namespace TurboVerse
             var action=loadingAction;loadingAction=null;action?.Invoke();
         }
         private bool CanPlaySelected()=>menuState.CanPlay(selected,Unlocked(),allLevels);
-        private void OptionAction(int value){menuState.Option=value;if(value<10)ChangeSetting(1,true);}
-        private void OpenPauseSettings(){settingsFromPause=true;screen=Screen.Settings;menuState.Option=2;menuState.Status=string.Empty;}
+        private void OptionAction(int value){menuState.Option=value;if(value<ArcadeMenuState.MusicVolumeOption||value==ArcadeMenuState.CombatOption)ChangeSetting(1,true);}
+        private void OpenPauseSettings(){settingsFromPause=true;screen=Screen.Settings;menuState.Option=1;menuState.Status=string.Empty;}
         private void BackSettings()
         {
             if(settingsFromPause){settingsFromPause=false;screen=Screen.Home;pauseSelection=2;return;}
             if(settingsFromResult){settingsFromResult=false;screen=Screen.Result;return;}
             ReturnHome();
         }
-        private void StartRace(){if(!CanPlaySelected())return;BeginLoading(selected,()=>{race.Start(selected,RaceMode.ExplicitLevel,1);running=true;preview=false;world.SetWorld(WorldKind.Real);world.Car.gameObject.SetActive(true);audio.PlayRace(selected);demoGuard=Time.unscaledTime+.3f;});}
+        private void StartRace(){if(!CanPlaySelected())return;BeginLoading(selected,()=>{race.Start(selected,RaceMode.ExplicitLevel,1);lastHapticDamage=race.Damage;running=true;preview=false;world.SetWorld(WorldKind.Real);world.Car.gameObject.SetActive(true);audio.PlayRace(selected);demoGuard=Time.unscaledTime+.3f;});}
         private void StartResultRace()
         {
             selected=race.Level;BeginLoading(selected,()=>{running=true;preview=false;screen=Screen.Home;world.SetWorld(WorldKind.Real);world.Car.gameObject.SetActive(true);audio.PlayRace(selected);demoGuard=Time.unscaledTime+.3f;waitForFireRelease=true;});
@@ -257,6 +258,7 @@ namespace TurboVerse
             if(race.State==RaceState.Over)race.Retry();
             else if(Progression.IsLast(race.Level))race.RestartCampaign();
             else race.Next();
+            lastHapticDamage=race.Damage;
             StartResultRace();
         }
         private void HomeResult()
@@ -271,22 +273,21 @@ namespace TurboVerse
         {
             var option=menuState.Option;
             if(option==0){leftHand=!leftHand;menuState.LeftHand=leftHand;PlayerPrefs.SetInt("turbo.left",leftHand?1:0);}
-            if(option==1){race.AccelerationAssist=(Assist)menuState.Move((int)race.AccelerationAssist,direction,4);PlayerPrefs.SetInt("turbo.accel",(int)race.AccelerationAssist);}
-            if(option==2){race.SteeringAssist=(Assist)menuState.Move((int)race.SteeringAssist,direction,4);PlayerPrefs.SetInt("turbo.steer",(int)race.SteeringAssist);}
-            if(option==3){immersive=!immersive;menuState.Immersive=immersive;cameraMode=ArcadeMenuState.DefaultCamera(immersive,menuState.Quality);SaveCamera();world.SetCamera(cameraMode,immersive);PlayerPrefs.SetInt("turbo.immersive",immersive?1:0);}
-            if(option==4){menuState.Quality=ArcadeMenuState.ChangeQuality(menuState.Quality,direction,tier);QuestPerformance.Apply(menuState.Quality,tier);world.SetQuality(menuState.Quality);PlayerPrefs.SetInt("turbo.quality",(int)menuState.Quality);refreshAttempts=0;}
-            if(option==5){menuState.Comfort=!menuState.Comfort;PlayerPrefs.SetInt("turbo.comfort",menuState.Comfort?1:0);}
-            if(option==6){menuState.Haptics=!menuState.Haptics;PlayerPrefs.SetInt("turbo.haptics",menuState.Haptics?1:0);}
-            if(option==7){menuState.Kph=!menuState.Kph;PlayerPrefs.SetInt("turbo.kph",menuState.Kph?1:0);}
-            if(option==8&&activate)Recenter();
-            if(option==9&&activate)ResetSettings();
+            if(option==1){race.SteeringAssist=(Assist)menuState.Move((int)race.SteeringAssist,direction,4);PlayerPrefs.SetInt("turbo.steer",(int)race.SteeringAssist);}
+            if(option==2){immersive=!immersive;menuState.Immersive=immersive;cameraMode=ArcadeMenuState.DefaultCamera(immersive,menuState.Quality);SaveCamera();world.SetCamera(cameraMode,immersive);PlayerPrefs.SetInt("turbo.immersive",immersive?1:0);}
+            if(option==3){menuState.Quality=ArcadeMenuState.ChangeQuality(menuState.Quality,direction,tier);QuestPerformance.Apply(menuState.Quality,tier);world.SetQuality(menuState.Quality);PlayerPrefs.SetInt("turbo.quality",(int)menuState.Quality);refreshAttempts=0;}
+            if(option==4){menuState.Comfort=!menuState.Comfort;PlayerPrefs.SetInt("turbo.comfort",menuState.Comfort?1:0);}
+            if(option==5){menuState.Haptics=!menuState.Haptics;PlayerPrefs.SetInt("turbo.haptics",menuState.Haptics?1:0);}
+            if(option==6){menuState.Kph=!menuState.Kph;PlayerPrefs.SetInt("turbo.kph",menuState.Kph?1:0);}
+            if(option==7&&activate)Recenter();
+            if(option==8&&activate)ResetSettings();
             if(option==ArcadeMenuState.CombatOption){menuState.Combat=!menuState.Combat;race.CombatEnabled=menuState.Combat;PlayerPrefs.SetInt("turbo.combat",menuState.Combat?1:0);}
-            if(option>=10&&option<=12)
+            if(option>=ArcadeMenuState.MusicVolumeOption&&option<=ArcadeMenuState.EffectsVolumeOption)
             {
                 float Step(float value)=>Mathf.Clamp01(Mathf.Round(value*4+direction)/4f);
-                if(option==10){audio.MusicVolume=menuState.MusicVolume=Step(audio.MusicVolume);PlayerPrefs.SetFloat("turbo.music",audio.MusicVolume);}
-                if(option==11){audio.IntroVolume=menuState.IntroVolume=Step(audio.IntroVolume);PlayerPrefs.SetFloat("turbo.intro",audio.IntroVolume);}
-                if(option==12){audio.EffectsVolume=menuState.EffectsVolume=Step(audio.EffectsVolume);PlayerPrefs.SetFloat("turbo.effects",audio.EffectsVolume);}
+                if(option==ArcadeMenuState.MusicVolumeOption){audio.MusicVolume=menuState.MusicVolume=Step(audio.MusicVolume);PlayerPrefs.SetFloat("turbo.music",audio.MusicVolume);}
+                if(option==ArcadeMenuState.IntroVolumeOption){audio.IntroVolume=menuState.IntroVolume=Step(audio.IntroVolume);PlayerPrefs.SetFloat("turbo.intro",audio.IntroVolume);}
+                if(option==ArcadeMenuState.EffectsVolumeOption){audio.EffectsVolume=menuState.EffectsVolume=Step(audio.EffectsVolume);PlayerPrefs.SetFloat("turbo.effects",audio.EffectsVolume);}
                 audio.ApplyVolumes();
             }
             PlayerPrefs.Save();
@@ -294,13 +295,13 @@ namespace TurboVerse
         private void Recenter(){menuState.Status=world.Recenter()?"VIEW RECENTERED":"RECENTER UNAVAILABLE / NO XR HEADSET";message=menuState.Status;messageUntil=Time.time+3;}
         private void ResetSettings()
         {
-            leftHand=menuState.LeftHand=false;immersive=menuState.Immersive=false;race.AccelerationAssist=Assist.Low;race.SteeringAssist=Assist.Off;
+            leftHand=menuState.LeftHand=false;immersive=menuState.Immersive=false;race.AccelerationAssist=Assist.Off;race.SteeringAssist=Assist.Off;
             menuState.Comfort=menuState.Haptics=true;menuState.Kph=false;menuState.Combat=race.CombatEnabled=true;PlayerPrefs.SetInt("turbo.combat",1);menuState.Quality=ArcadeMenuState.DefaultQuality(tier);
             cameraMode=ArcadeMenuState.DefaultCamera(immersive,menuState.Quality);
             audio.MusicVolume=audio.IntroVolume=.45f;audio.EffectsVolume=.7f;audio.ApplyVolumes();
             menuState.MusicVolume=audio.MusicVolume;menuState.IntroVolume=audio.IntroVolume;menuState.EffectsVolume=audio.EffectsVolume;
             hud.HudVisible=true;PlayerPrefs.SetInt("turbo.hud",1);PlayerPrefs.SetInt("turbo.left",0);PlayerPrefs.SetInt("turbo.immersive",0);PlayerPrefs.SetInt("turbo.camera",cameraMode);PlayerPrefs.SetInt("turbo.cameraV2",1);
-            PlayerPrefs.SetInt("turbo.accel",(int)Assist.Low);PlayerPrefs.SetInt("turbo.steer",(int)Assist.Off);
+            PlayerPrefs.DeleteKey("turbo.accel");PlayerPrefs.SetInt("turbo.steer",(int)Assist.Off);
             PlayerPrefs.SetInt("turbo.comfort",1);PlayerPrefs.SetInt("turbo.haptics",1);PlayerPrefs.SetInt("turbo.kph",0);PlayerPrefs.SetInt("turbo.quality",(int)menuState.Quality);
             PlayerPrefs.SetFloat("turbo.music",audio.MusicVolume);PlayerPrefs.SetFloat("turbo.intro",audio.IntroVolume);PlayerPrefs.SetFloat("turbo.effects",audio.EffectsVolume);
             QuestPerformance.Apply(menuState.Quality,tier);world.SetQuality(menuState.Quality);world.SetCamera(cameraMode,immersive);refreshAttempts=0;
@@ -314,7 +315,7 @@ namespace TurboVerse
             if(previousCamera<0)previousCamera=cameraMode;
             var mode=idleDemo?menuState.NextCamera(Random.Range(0,ArcadeMenuState.CameraCount(menuState.Quality))):menuState.Quality==QualityPreset.Medium?ArcadeMenuState.CloseCamera:ArcadeMenuState.OverheadCamera;
             menuState.BeginDemo(selected,mode);cameraMode=mode;world.SetCamera(cameraMode,immersive);
-            race.Start(selected,demoReturn,1);BeginLoading(selected,()=>{running=true;preview=true;world.Car.gameObject.SetActive(true);audio.PlayRace(selected);demoGuard=Time.unscaledTime+.3f;});
+            race.Start(selected,demoReturn,1);lastHapticDamage=race.Damage;BeginLoading(selected,()=>{running=true;preview=true;world.Car.gameObject.SetActive(true);audio.PlayRace(selected);demoGuard=Time.unscaledTime+.3f;});
         }
         private void ExitDemo(){running=false;preview=false;race.Exit();world.Car.gameObject.SetActive(false);audio.PlayIntro();screen=demoReturn==RaceMode.LevelPreviewDemo?Screen.Preview:Screen.Home;if(demoReturn==RaceMode.AttractDemo){selected=previousHome;world.SetLevel(selected);}if(previousCamera>=0){cameraMode=previousCamera;world.SetCamera(cameraMode,immersive);previousCamera=-1;}menuState.ResetIdle();}
         private void ExitRace(){running=false;settingsFromPause=false;race.Exit();selected=1;world.SetLevel(1);world.Car.gameObject.SetActive(false);screen=Screen.Home;audio.PlayIntro();menuState.ResetIdle();}
@@ -324,7 +325,7 @@ namespace TurboVerse
         private void LoadSettings()
         {
             leftHand=PlayerPrefs.GetInt("turbo.left",0)==1;immersive=PlayerPrefs.GetInt("turbo.immersive",0)==1;
-            race.AccelerationAssist=(Assist)Mathf.Clamp(PlayerPrefs.GetInt("turbo.accel",1),0,3);race.SteeringAssist=(Assist)Mathf.Clamp(PlayerPrefs.GetInt("turbo.steer",0),0,3);
+            race.AccelerationAssist=Assist.Off;PlayerPrefs.DeleteKey("turbo.accel");race.SteeringAssist=(Assist)Mathf.Clamp(PlayerPrefs.GetInt("turbo.steer",0),0,3);
             audio.MusicVolume=Mathf.Clamp01(PlayerPrefs.GetFloat("turbo.music",.45f));audio.IntroVolume=Mathf.Clamp01(PlayerPrefs.GetFloat("turbo.intro",.45f));audio.EffectsVolume=Mathf.Clamp01(PlayerPrefs.GetFloat("turbo.effects",.7f));audio.ApplyVolumes();board.Load();
             menuState.MusicVolume=audio.MusicVolume;menuState.IntroVolume=audio.IntroVolume;menuState.EffectsVolume=audio.EffectsVolume;
             menuState.LeftHand=leftHand;menuState.Immersive=immersive;menuState.Comfort=PlayerPrefs.GetInt("turbo.comfort",1)==1;menuState.Haptics=PlayerPrefs.GetInt("turbo.haptics",1)==1;hud.HudVisible=PlayerPrefs.GetInt("turbo.hud",1)==1;menuState.Kph=PlayerPrefs.GetInt("turbo.kph",0)==1;
@@ -336,23 +337,52 @@ namespace TurboVerse
             menuState.Combat=race.CombatEnabled=PlayerPrefs.GetInt("turbo.combat",1)==1;
             world.SetCamera(cameraMode,immersive);QuestPerformance.Apply(menuState.Quality,tier);world.SetQuality(menuState.Quality);
         }
-        private void OnEvent(GameEvent e){if(e==GameEvent.BonusEntry)audio.EnterBonus(race.Entry);else if(e==GameEvent.BreakerEnd||e==GameEvent.SpaceReturn)audio.ExitBonus();var text=EventMessage(race,e);if(text!=null){message=text;messageUntil=Time.time+(e==GameEvent.BreakerEnd||e==GameEvent.SpaceCollision||e==GameEvent.SpaceMiss?3f:1.5f);}if(e==GameEvent.Crash&&race.Damage>=100){audio.Explosion();hud.Explosion();}audio.Event(e,race.LastEnemyWeapon,race.LastPickup);hud.Notify(race,e);Haptic(e);}
+        private int lastHapticDamage;
+        private void OnEvent(GameEvent e)
+        {
+            if(e==GameEvent.BonusEntry)audio.EnterBonus(race.Entry);else if(e==GameEvent.BreakerEnd||e==GameEvent.SpaceReturn)audio.ExitBonus();
+            var text=EventMessage(race,e);if(text!=null){message=text;messageUntil=Time.time+(e==GameEvent.BreakerEnd||e==GameEvent.SpaceCollision||e==GameEvent.SpaceMiss?3f:1.5f);}
+            if(e==GameEvent.Crash&&race.Damage>=100){audio.Explosion();hud.Explosion();}
+            audio.Event(e,race.LastEnemyWeapon,race.LastPickup);hud.Notify(race,e);
+            var damage=e==GameEvent.Collision?Mathf.Max(0,race.Damage-lastHapticDamage):0;
+            Haptic(e,damage);
+            lastHapticDamage=race.Damage;
+        }
         private void PauseRace(){race.Pause();pauseSelection=0;audio.Pause(true);}
         private void ResumePause(){race.Resume();audio.Pause(false);}
         private void ExitMini(){race.ExitMini();ResumePause();}
-        private float lastHaptic;
-        private void Haptic(GameEvent e)
+        private float lastHaptic,transitionHapticStart=-1;
+        public static float HapticAmplitude(GameEvent e,int damage)
         {
-            if(!menuState.Haptics||!XRSettings.enabled)return;
-            var amplitude=e==GameEvent.Crash?.75f:e==GameEvent.Collision||e==GameEvent.Obstacle?.4f:e==GameEvent.Pickup||e==GameEvent.RoadBonus||e==GameEvent.TrafficWarning?.18f:e==GameEvent.BreakerHit||e==GameEvent.SpaceHit||e==GameEvent.MazeWall||e==GameEvent.Cyclone?.3f:e==GameEvent.BreakerCar||e==GameEvent.SpaceBonus?.2f:0;
-            if(amplitude<=0||e!=GameEvent.Crash&&Time.unscaledTime-lastHaptic<.08f)return;
+            if(e==GameEvent.Shoot)return .15f;
+            return e==GameEvent.Collision&&damage>0?Mathf.Lerp(.22f,.75f,Mathf.Clamp01(damage/20f)):0;
+        }
+        public static bool IsHapticTransition(RacePhase phase,bool returning)
+            =>phase==RacePhase.EntryLane||phase==RacePhase.SpaceLaunch||phase==RacePhase.TunnelBreakerTravel&&!returning;
+        public static float TransitionHapticAmplitude(float elapsed)
+            =>Mathf.Lerp(.05f,.35f,Mathf.Clamp01(elapsed/1.2f));
+        private void Haptic(GameEvent e,int damage)
+        {
+            if(!menuState.Haptics||!XRSettings.enabled||race.InMiniGame)return;
+            SendHaptic(HapticAmplitude(e,damage),e==GameEvent.Collision?.12f:.08f);
+        }
+        private void UpdateTransitionHaptics()
+        {
+            if(!IsHapticTransition(race.Phase,race.BreakerReturning)||!menuState.Haptics||!XRSettings.enabled||race.IsDemo){transitionHapticStart=-1;return;}
+            if(transitionHapticStart<0)transitionHapticStart=Time.unscaledTime;
+            if(Time.unscaledTime-lastHaptic<.12f)return;
+            SendHaptic(TransitionHapticAmplitude(Time.unscaledTime-transitionHapticStart),.06f);
+        }
+        private void SendHaptic(float amplitude,float duration)
+        {
+            if(amplitude<=0||Time.unscaledTime-lastHaptic<.08f)return;
             lastHaptic=Time.unscaledTime;
             for(var i=0;i<2;i++)
             {
                 var dominant=leftHand?XRNode.LeftHand:XRNode.RightHand;
                 var hand=i==0?dominant:dominant==XRNode.LeftHand?XRNode.RightHand:XRNode.LeftHand;
                 InputDevices.GetDevicesAtXRNode(hand,controllers);
-                foreach(var device in controllers)if(device.SendHapticImpulse(0,amplitude,e==GameEvent.Crash?.22f:.09f))return;
+                foreach(var device in controllers)if(device.SendHapticImpulse(0,amplitude,duration))return;
             }
         }
         public static string EventMessage(RaceSimulation race,GameEvent e)

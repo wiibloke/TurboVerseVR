@@ -1,7 +1,7 @@
 TurboVerseVR - GitHub issue priorities
 ======================================
 
-Scope: 32 issues originally listed in TurboVerseVR; 0 open in TurboVerseLite
+Scope: 33 issues listed (32 original issues plus #39); 0 open in TurboVerseLite
 when exported. Check GitHub for current open/closed status.
 Priority: stability and player comfort first, then gameplay improvements.
 Ordering: highest player value soonest; new content comes later.
@@ -97,19 +97,25 @@ These are recommendations, not measured per-issue performance or exact quotes.
    After the veering fix, add grip-limit and car/road feedback first. Lift-off
    turn-in and hills affecting grip can wait. Keep camera effects subtle in VR.
 
-9. #18 - Difficulty modes
+9. #39 - Settings menu [SOLVED]
+   https://github.com/wiibloke/TurboVerseVR/issues/39
+   Agent: Claude Sonnet 5.6 | 1.0x FS reference | settings, camera mode and haptics.
+   Remove unwanted controls and make Classic Arcade, volume and controller
+   feedback settings visibly and functionally clear.
+
+10. #18 - Difficulty modes
    https://github.com/wiibloke/TurboVerseVR/issues/18
    Agent: Claude Sonnet 5.6 | 1.0x FS reference | settings and balance wiring.
    Once baseline balance is fixed, expose difficulty settings. Defer adaptive
    difficulty until there is evidence it is needed.
 
-10. #10 - Par-time checkpoints
+11. #10 - Par-time checkpoints
     https://github.com/wiibloke/TurboVerseVR/issues/10
     Agent: Claude Sonnet 5.6 | 1.0x FS reference | checkpoint timing and scoring.
     Gives players a clear reason to push their pace and a consequence for
     poor driving.
 
-11. #8 - Near-miss combo
+12. #8 - Near-miss combo
     https://github.com/wiibloke/TurboVerseVR/issues/8
     Agent: Claude Sonnet 5.6 | 1.0x FS reference | event detection and combo state.
     #7 - Drift-to-boost
@@ -118,12 +124,12 @@ These are recommendations, not measured per-issue performance or exact quotes.
     Reward skilful risk. Near-miss combos first; drift-to-boost after the
     handling work.
 
-12. #14 - Objectives and medals
+13. #14 - Objectives and medals
     https://github.com/wiibloke/TurboVerseVR/issues/14
     Agent: Claude Sonnet 5.6 | 1.0x FS reference | objectives and progression.
     Gives players reasons to replay existing levels without building new tracks.
 
-13. #9 - Rival/personal-best ghost
+14. #9 - Rival/personal-best ghost
     https://github.com/wiibloke/TurboVerseVR/issues/9
     Agent: GPT-5.3-Codex | 0.875x/1.4x FS reference | replay data and timing.
     #26 - Ghost car
@@ -132,12 +138,12 @@ These are recommendations, not measured per-issue performance or exact quotes.
     Implement the personal-best ghost once, then consider a scripted rival
     separately. Strong replay value.
 
-14. #20 - Quest haptics and audio
+15. #20 - Quest haptics and audio
     https://github.com/wiibloke/TurboVerseVR/issues/20
     Agent: Claude Sonnet 5.6 | 1.0x FS reference | audio/haptic feedback and tuning.
     Prioritize impact and grip feedback; dynamic music can wait.
 
-15. #37 - Level graphics/screenshots
+16. #37 - Level graphics/screenshots
     https://github.com/wiibloke/TurboVerseVR/issues/37
     Agent: MAI Code 2 | 0.25x FS reference | screenshot tooling/automation.
     #32 - Scenery overhaul
@@ -147,19 +153,19 @@ These are recommendations, not measured per-issue performance or exact quotes.
     Do the art overhaul after core fixes, starting with the weakest later
     levels and giving Neon distinct identities.
 
-16. #17 - Dynamic hazards
+17. #17 - Dynamic hazards
     https://github.com/wiibloke/TurboVerseVR/issues/17
     Agent: Claude Sonnet 5.6 | 1.0x FS reference | hazards and readable telegraphs.
     Add variety after handling and traffic are sound. Keep hazards clearly
     telegraphed and check Quest performance.
 
-17. #12 - Nitro
+18. #12 - Nitro
     https://github.com/wiibloke/TurboVerseVR/issues/12
     Agent: Claude Sonnet 5.6 | 1.0x FS reference | boost rules and HUD integration.
     Do after drift and combo rewards so it has a clear role rather than
     becoming another easy win button.
 
-18. #28 - Boost/bus-jump mini-game
+19. #28 - Boost/bus-jump mini-game
     https://github.com/wiibloke/TurboVerseVR/issues/28
     Agent: Claude Sonnet 5.6 | 1.0x FS reference | shared jump/minigame design.
     #29 - Broken-track jumps
@@ -168,19 +174,19 @@ These are recommendations, not measured per-issue performance or exact quotes.
     New content is lower priority than fixing existing mini-games. Build the
     shared framework once, then add these in this order.
 
-19. #19 - Daily challenge and endless mode
+20. #19 - Daily challenge and endless mode
     https://github.com/wiibloke/TurboVerseVR/issues/19
     Agent: GPT-5.3-Codex | 0.875x/1.4x FS reference | seeded runs and persistence.
     Useful for long-term replay after difficulty, objectives and ghost racing.
     Daily challenge first; endless mode later.
 
-20. #15 - Credits and upgrade shop
+21. #15 - Credits and upgrade shop
     https://github.com/wiibloke/TurboVerseVR/issues/15
     Agent: Claude Sonnet 5.6 | 1.0x FS reference | economy and persistence.
     Higher implementation cost and a risk of recreating the overpowered-player
     problem. Do after power balance is proven.
 
-21. #16 - Bosses every fifth level
+22. #16 - Bosses every fifth level
     https://github.com/wiibloke/TurboVerseVR/issues/16
     Agent: Claude Opus 5.6 | 2.0x FS reference | boss architecture; prototype first.
     #24 - Bosses at every level end

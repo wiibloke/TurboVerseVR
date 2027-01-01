@@ -47,7 +47,7 @@ namespace TurboVerse
         private Quaternion roadLook=Quaternion.identity;
         private float roadFov=62;
         private bool overhead;
-        public const float OverheadCameraHeight=14,OverheadCameraZ=-7.8f,OverheadPitch=36.5f,CloseCameraZ=1.2f,FrontCameraHeight=1.5f,FrontCameraAhead=2.6f;
+        public const float OverheadCameraHeight=14,OverheadCameraZ=-7.8f,OverheadPitch=36.5f,CloseCameraZ=1.2f,FrontCameraHeight=1.5f,FrontCameraAhead=2.6f,ClassicCameraOrthographicSize=14;
         private float lastGate=-1;
         private int gateLevel;
         private WorldKind gateFrom,gateTo;
@@ -684,6 +684,8 @@ namespace TurboVerse
             Rig.position=roadRig;
             roadFov=cockpit||front ? 72 : overhead?65:62;
             var xr=UnityEngine.XR.XRSettings.enabled||ArcadeHud.SimulateXr;
+            View.orthographic=!immersive;
+            if(View.orthographic)View.orthographicSize=ClassicCameraOrthographicSize;
             if(!UnityEngine.XR.XRSettings.enabled)View.fieldOfView=roadFov;
             if(!xr){View.transform.localRotation=Quaternion.Euler(overhead?OverheadPitch:10,0,0);roadLook=View.transform.localRotation;}
             else if(!UnityEngine.XR.XRSettings.enabled)View.transform.localRotation=Quaternion.identity;

@@ -6,7 +6,7 @@ namespace TurboVerse
 
     public sealed class ArcadeMenuState
     {
-        public const int HomeCount=3,ControlCount=14,CombatOption=13,BackOption=ControlCount,IdleSeconds=30,LevelColumns=8;
+        public const int HomeCount=3,ControlCount=13,MusicVolumeOption=9,IntroVolumeOption=10,EffectsVolumeOption=11,CombatOption=12,BackOption=ControlCount,IdleSeconds=30,LevelColumns=8;
         public const int ChaseCamera=0,CockpitCamera=1,OverheadCamera=2,CloseCamera=3,FrontCamera=4;
         /// <summary>Selection order, furthest from the driver to closest to the road ahead.</summary>
         public static readonly int[] CameraOrder={OverheadCamera,ChaseCamera,CloseCamera,CockpitCamera,FrontCamera};

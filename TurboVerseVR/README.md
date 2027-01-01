@@ -59,17 +59,24 @@ controller or on a gamepad to unlock PLAY for all courses for the current
 session. This works from the home screen, selector and course map without
 changing saved campaign progress. Tab in the Editor remains a debug toggle.
 
-Options are focused on controls and quality: controller hand, acceleration
-assist, steering assist, camera mode, quality, comfort vignette, controller
-vibration, speed units (MPH or KPH, saved), recenter, reset settings, volumes
-and **Combat**. Combat is on by default; off gives pure racing and dodging,
+Options are focused on controls and quality: controller hand, steering assist,
+camera mode, quality, comfort vignette, controller vibration, speed units (MPH
+or KPH, saved), recenter, reset settings, volumes and **Combat**. Acceleration
+assist is removed and remains off for existing saves. Combat is on by default;
+off gives pure racing and dodging,
 with no firing, enemy fire, burning traffic or fire pickups. Space Battle and
 the other bonus games are unchanged. **Medium** uses the Quest 2
 fallback and requests 72 Hz; **High** uses Quest 3 APIs and requests 90 Hz;
 **Ultra** is Quest 3-only and requests 120 Hz. The current display response
 is reported separately from the request. The selected quality is saved.
-Classic defaults to top-down (chase on Medium); Immersive defaults to the
-overhead view. Reset settings keeps campaign progress and leaderboard scores.
+Classic Arcade uses a flat orthographic 2D projection; Immersive VR uses
+perspective. Both modes retain all five race cameras, cycled with Y. Classic
+defaults to top-down (chase on Medium); Immersive defaults to the overhead
+view. The comfort vignette darkens the outer edge at speed, under turbo and
+during bonus entry; it applies only in Immersive VR. Controller vibration
+gives a light pulse on firing, scales impact strength with damage, and builds
+during the transition into a mini-game; it stays off during mini-game play.
+Reset settings keeps campaign progress and leaderboard scores.
 On Quest, startup and **Recenter View** align your current horizontal gaze
 with the course ahead. Menus stay aligned to the course when you look around.
 
@@ -118,7 +125,7 @@ leaderboard screenshots to `Builds/Results`.
 
 ## Premium race presentation (all 20 levels)
 
-Select **Race** on any level. With **Immersive VR** selected on the
+Select **Race** on any level. With either camera mode selected on the
 home screen, Y/left controller, gamepad X or C (desktop) cycles from farthest
 to closest: overhead, chase, close, in-car, then front, and wraps back to
 overhead. The front camera sits 1.5 m above the road just ahead of the nose.

@@ -176,16 +176,16 @@ public sealed class MenuTests
             hud.Options(state,QuestTier.Quest3,race);
             var back=false;hud.BindOptionsBack(()=>back=true);
             front.Find("Options/Options back button").GetComponent<Button>().onClick.Invoke();Assert.IsTrue(back);
-            Assert.AreEqual("QUALITY",front.Find("Options/Option 4/Option label 4").GetComponent<Text>().text);
-            Assert.IsNotNull(front.Find("Options/Option 5"));
-            Assert.AreEqual("SPEED UNITS",front.Find("Options/Option 7/Option label 7").GetComponent<Text>().text);
-            Assert.AreEqual("MPH",front.Find("Options/Option 7/Option value 7").GetComponent<Text>().text);
+            Assert.AreEqual("QUALITY",front.Find("Options/Option 3/Option label 3").GetComponent<Text>().text);
+            Assert.IsNotNull(front.Find("Options/Option 4"));
+            Assert.AreEqual("SPEED UNITS",front.Find("Options/Option 6/Option label 6").GetComponent<Text>().text);
+            Assert.AreEqual("MPH",front.Find("Options/Option 6/Option value 6").GetComponent<Text>().text);
             state.Kph=true;hud.Options(state,QuestTier.Quest3,race);
-            Assert.AreEqual("KPH",front.Find("Options/Option 7/Option value 7").GetComponent<Text>().text);
+            Assert.AreEqual("KPH",front.Find("Options/Option 6/Option value 6").GetComponent<Text>().text);
             Assert.IsNotNull(front.Find("Options/Option 9"));
-            Assert.AreEqual("MUSIC VOLUME",front.Find("Options/Option 10/Option label 10").GetComponent<Text>().text);
-            Assert.AreEqual("INTRO VOLUME",front.Find("Options/Option 11/Option label 11").GetComponent<Text>().text);
-            Assert.AreEqual("EFFECTS VOLUME",front.Find("Options/Option 12/Option label 12").GetComponent<Text>().text);
+            Assert.AreEqual("MUSIC VOLUME",front.Find("Options/Option 9/Option label 9").GetComponent<Text>().text);
+            Assert.AreEqual("INTRO VOLUME",front.Find("Options/Option 10/Option label 10").GetComponent<Text>().text);
+            Assert.AreEqual("EFFECTS VOLUME",front.Find("Options/Option 11/Option label 11").GetComponent<Text>().text);
             hud.PreviewLevel(3);
             Assert.IsTrue(front.Find("Preview").gameObject.activeSelf);
             Assert.AreEqual("3 • LIFT OFF",front.Find("Preview/Preview title").GetComponent<Text>().text);
@@ -399,22 +399,24 @@ public sealed class MenuTests
             var audio=(ArcadeAudio)typeof(ArcadeGame).GetField("audio",flags).GetValue(game);
             var hud=(ArcadeHud)typeof(ArcadeGame).GetField("hud",flags).GetValue(game);
             audio.MusicVolume=.5f;audio.IntroVolume=.25f;audio.EffectsVolume=.75f;
-            state.Option=10;typeof(ArcadeGame).GetMethod("ChangeSetting",flags).Invoke(game,new object[]{-1,false});
+            state.Option=ArcadeMenuState.MusicVolumeOption;typeof(ArcadeGame).GetMethod("ChangeSetting",flags).Invoke(game,new object[]{-1,false});
             Assert.AreEqual(.25f,audio.MusicVolume);Assert.AreEqual(.25f,state.MusicVolume);Assert.AreEqual(.25f,PlayerPrefs.GetFloat("turbo.music"));
             Assert.AreEqual(.25f,audio.IntroVolume);Assert.AreEqual(.75f,audio.EffectsVolume);
-            state.Option=11;typeof(ArcadeGame).GetMethod("ChangeSetting",flags).Invoke(game,new object[]{1,false});
+            state.Option=ArcadeMenuState.IntroVolumeOption;typeof(ArcadeGame).GetMethod("ChangeSetting",flags).Invoke(game,new object[]{1,false});
             Assert.AreEqual(.5f,audio.IntroVolume);Assert.AreEqual(.5f,state.IntroVolume);Assert.AreEqual(.75f,audio.EffectsVolume);
-            state.Option=12;typeof(ArcadeGame).GetMethod("ChangeSetting",flags).Invoke(game,new object[]{-1,false});
+            state.Option=ArcadeMenuState.EffectsVolumeOption;typeof(ArcadeGame).GetMethod("ChangeSetting",flags).Invoke(game,new object[]{-1,false});
             Assert.AreEqual(.5f,audio.EffectsVolume);Assert.AreEqual(.5f,state.EffectsVolume);Assert.AreEqual(.5f,PlayerPrefs.GetFloat("turbo.effects"));
             Assert.AreEqual(.25f,audio.MusicVolume);Assert.AreEqual(.5f,audio.IntroVolume);
             var front=System.Array.Find(go.GetComponentsInChildren<Canvas>(true),c=>c.name=="Arcade HUD").transform.Find("Front menu/Options");
-            front.Find("Option 12/Volume down 12").GetComponent<Button>().onClick.Invoke();
+            front.Find("Option 11/Volume down 11").GetComponent<Button>().onClick.Invoke();
             Assert.AreEqual(.25f,audio.EffectsVolume);
-            front.Find("Option 12/Volume up 12").GetComponent<Button>().onClick.Invoke();
+            front.Find("Option 11/Volume up 11").GetComponent<Button>().onClick.Invoke();
             Assert.AreEqual(.5f,audio.EffectsVolume);
-            Assert.AreEqual(12,state.Option);
+            Assert.AreEqual(ArcadeMenuState.EffectsVolumeOption,state.Option);
+            Assert.IsNotNull(front.Find("Option 11/Volume up 11/Volume up 11 icon horizontal"));
+            Assert.IsNotNull(front.Find("Option 11/Volume up 11/Volume up 11 icon vertical"));
             hud.Options(state,QuestTier.Quest3,(RaceSimulation)typeof(ArcadeGame).GetField("race",flags).GetValue(game));
-            Assert.AreEqual("50%",front.Find("Option 12/Option value 12").GetComponent<Text>().text);
+            Assert.AreEqual("50%",front.Find("Option 11/Option value 11").GetComponent<Text>().text);
         }
         finally
         {
@@ -427,7 +429,9 @@ public sealed class MenuTests
     public void CombatCanBeSwitchedOffAndResetTurnsItBackOn()
     {
         var had=PlayerPrefs.HasKey("turbo.combat");var old=PlayerPrefs.GetInt("turbo.combat");
+        var hadAcceleration=PlayerPrefs.HasKey("turbo.accel");var oldAcceleration=PlayerPrefs.GetInt("turbo.accel");
         PlayerPrefs.DeleteKey("turbo.combat");
+        PlayerPrefs.SetInt("turbo.accel",(int)Assist.High);
         var go=new GameObject("Combat setting test");
         try
         {
@@ -436,15 +440,19 @@ public sealed class MenuTests
             var state=(ArcadeMenuState)typeof(ArcadeGame).GetField("menuState",flags).GetValue(game);
             var race=(RaceSimulation)typeof(ArcadeGame).GetField("race",flags).GetValue(game);
             var hud=(ArcadeHud)typeof(ArcadeGame).GetField("hud",flags).GetValue(game);
+            Assert.AreEqual(Assist.Off,race.AccelerationAssist);
+            Assert.IsFalse(PlayerPrefs.HasKey("turbo.accel"));
             Assert.IsTrue(race.CombatEnabled,"On unless the player turns it off");
             state.Option=ArcadeMenuState.CombatOption;
             typeof(ArcadeGame).GetMethod("ChangeSetting",flags).Invoke(game,new object[]{1,false});
             Assert.IsFalse(race.CombatEnabled);Assert.AreEqual(0,PlayerPrefs.GetInt("turbo.combat",1));
             hud.Options(state,QuestTier.Quest3,race);
             var front=System.Array.Find(go.GetComponentsInChildren<Canvas>(true),c=>c.name=="Arcade HUD").transform.Find("Front menu/Options");
-            Assert.AreEqual("COMBAT",front.Find("Option 13/Option label 13").GetComponent<Text>().text);
-            Assert.AreEqual("OFF",front.Find("Option 13/Option value 13").GetComponent<Text>().text);
-            var last=front.Find("Option 13").GetComponent<RectTransform>();var summary=front.Find("Options value").GetComponent<RectTransform>();
+            Assert.AreEqual("COMBAT",front.Find("Option 12/Option label 12").GetComponent<Text>().text);
+            Assert.AreEqual("OFF",front.Find("Option 12/Option value 12").GetComponent<Text>().text);
+            Assert.IsNull(front.Find("Option 13"));
+            Assert.AreEqual("STEERING ASSIST",front.Find("Option 1/Option label 1").GetComponent<Text>().text);
+            var last=front.Find("Option 12").GetComponent<RectTransform>();var summary=front.Find("Options value").GetComponent<RectTransform>();
             Assert.Greater(last.anchoredPosition.y-last.sizeDelta.y*.5f,summary.anchoredPosition.y+summary.sizeDelta.y*.5f-.5f,"The new row fits above the summary");
             typeof(ArcadeGame).GetMethod("ResetSettings",flags).Invoke(game,null);
             Assert.IsTrue(race.CombatEnabled);Assert.AreEqual(1,PlayerPrefs.GetInt("turbo.combat",0));
@@ -453,6 +461,7 @@ public sealed class MenuTests
         {
             Object.DestroyImmediate(go);
             if(had)PlayerPrefs.SetInt("turbo.combat",old);else PlayerPrefs.DeleteKey("turbo.combat");
+            if(hadAcceleration)PlayerPrefs.SetInt("turbo.accel",oldAcceleration);else PlayerPrefs.DeleteKey("turbo.accel");
             PlayerPrefs.Save();
         }
     }
@@ -465,6 +474,19 @@ public sealed class MenuTests
         Assert.AreEqual(2,ArcadeMenuState.DefaultCamera(true,QualityPreset.High));
         Assert.AreEqual(2,ArcadeMenuState.DefaultCamera(true,QualityPreset.Medium));
         Assert.AreEqual(0,ArcadeMenuState.DefaultCamera(false,QualityPreset.Medium));
+    }
+    [Test]
+    public void HapticsAreLimitedToFiringDamageAndPreMiniGameTransitions()
+    {
+        Assert.AreEqual(.15f,ArcadeGame.HapticAmplitude(GameEvent.Shoot,0),.001f);
+        Assert.Greater(ArcadeGame.HapticAmplitude(GameEvent.Collision,12),ArcadeGame.HapticAmplitude(GameEvent.Collision,1));
+        Assert.AreEqual(0,ArcadeGame.HapticAmplitude(GameEvent.Collision,0),.001f);
+        Assert.AreEqual(0,ArcadeGame.HapticAmplitude(GameEvent.Pickup,20));
+        Assert.IsTrue(ArcadeGame.IsHapticTransition(RacePhase.SpaceLaunch,false));
+        Assert.IsTrue(ArcadeGame.IsHapticTransition(RacePhase.TunnelBreakerTravel,false));
+        Assert.IsFalse(ArcadeGame.IsHapticTransition(RacePhase.TunnelBreakerTravel,true));
+        Assert.IsFalse(ArcadeGame.IsHapticTransition(RacePhase.SpaceBattle,false));
+        Assert.Greater(ArcadeGame.TransitionHapticAmplitude(1.2f),ArcadeGame.TransitionHapticAmplitude(.1f));
     }
     [Test]
     public void NotificationsAreIconLedBoundedAndPauseActionsAreClickable()

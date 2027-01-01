@@ -24,6 +24,25 @@ public sealed class ArcadeArtTests
     }
 
     [Test]
+    public void ClassicArcadeKeepsEveryCameraInFlatProjection()
+    {
+        var go=new GameObject("Classic camera projection");
+        try
+        {
+            var world=go.AddComponent<ArcadeWorld>();world.Build();
+            foreach(var mode in ArcadeMenuState.CameraOrder)
+            {
+                world.SetCamera(mode,false);
+                Assert.IsTrue(world.View.orthographic,$"{ArcadeMenuState.CameraName(mode)} should remain a flat view");
+                Assert.AreEqual(ArcadeWorld.ClassicCameraOrthographicSize,world.View.orthographicSize);
+            }
+            world.SetCamera(ArcadeMenuState.OverheadCamera,true);
+            Assert.IsFalse(world.View.orthographic,"Immersive VR keeps perspective");
+        }
+        finally{Object.DestroyImmediate(go);}
+    }
+
+    [Test]
     public void BackwardStartupPoseKeepsMenuAndRaceFacingDownTheRoad()
     {
         var go=new GameObject("Quest view alignment");

@@ -150,13 +150,13 @@ namespace TurboVerse
                 rows[i]=row;
                 rowLabels[i]=Text("Option label "+i,row.rectTransform,-163,0,360,30,"",22,White);
                 rowLabels[i].alignment=TextAnchor.MiddleLeft;
-                var volume=i>=10&&i<=12;
+                var volume=i>=ArcadeMenuState.MusicVolumeOption&&i<=ArcadeMenuState.EffectsVolumeOption;
                 rowValues[i]=Text("Option value "+i,row.rectTransform,volume?120:148,0,volume?150:325,30,"",21,White);
                 rowValues[i].alignment=TextAnchor.MiddleRight;
                 if(volume)
                 {
-                    volumes[i-10,0]=Action("Volume down "+i,row.rectTransform,250,0,42,30,"-",White);
-                    volumes[i-10,1]=Action("Volume up "+i,row.rectTransform,315,0,42,30,"+",White);
+                    volumes[i-ArcadeMenuState.MusicVolumeOption,0]=VolumeAction("Volume down "+i,row.rectTransform,250,0,false);
+                    volumes[i-ArcadeMenuState.MusicVolumeOption,1]=VolumeAction("Volume up "+i,row.rectTransform,315,0,true);
                 }
             }
             optionValue=Text("Options value",options,0,-325,900,32,"",20,Cyan);
@@ -232,6 +232,18 @@ namespace TurboVerse
             Text(name+" label",button.rectTransform,0,0,w-10,h-8,title,22,tint);
             return button.gameObject.AddComponent<Button>();
         }
+        private Button VolumeAction(string name,RectTransform parent,float x,float y,bool plus)
+        {
+            var button=Graphic(name,parent,x,y,42,30,plate,White);button.raycastTarget=true;
+            var horizontal=Graphic(name+" icon horizontal",button.rectTransform,0,0,15,3,cell,Cyan);
+            horizontal.raycastTarget=false;
+            if(plus)
+            {
+                var vertical=Graphic(name+" icon vertical",button.rectTransform,0,0,3,15,cell,Cyan);
+                vertical.raycastTarget=false;
+            }
+            return button.gameObject.AddComponent<Button>();
+        }
 
         public void Bind(Action<int> homeAction,Action<int> levelAction,Action<int> optionAction)
         {
@@ -255,7 +267,7 @@ namespace TurboVerse
         {
             for(var i=0;i<3;i++)
             {
-                var option=i+10;
+                var option=i+ArcadeMenuState.MusicVolumeOption;
                 volumes[i,0].onClick.AddListener(()=>action(option,-1));
                 volumes[i,1].onClick.AddListener(()=>action(option,1));
             }
@@ -320,8 +332,8 @@ namespace TurboVerse
             home.gameObject.SetActive(false);levels.gameObject.SetActive(false);options.gameObject.SetActive(true);preview.gameObject.SetActive(false);result.gameObject.SetActive(false);
             option=state.Option;
             optionTitle.text="CONTROLS AND QUALITY  /  "+(tier==QuestTier.Quest3?"QUEST 3":tier==QuestTier.Quest2?"QUEST 2":"HEADSET / DESKTOP");
-            string[] labels={"CONTROLLER HAND","ACCELERATE ASSIST","STEERING ASSIST","CAMERA MODE","QUALITY","COMFORT VIGNETTE","CONTROLLER VIBRATION","SPEED UNITS","RECENTER VIEW","RESET SETTINGS","MUSIC VOLUME","INTRO VOLUME","EFFECTS VOLUME","COMBAT"};
-            string[] values={state.LeftHand?"LEFT HANDED":"RIGHT HANDED",race.AccelerationAssist.ToString().ToUpperInvariant(),race.SteeringAssist.ToString().ToUpperInvariant(),state.Immersive?"IMMERSIVE VR":"CLASSIC ARCADE",ArcadeMenuState.QualityLabel(state.Quality),state.Comfort?"ON":"OFF",state.Haptics?"ON":"OFF",state.Kph?"KPH":"MPH","A / ENTER","A / ENTER",Mathf.RoundToInt(state.MusicVolume*100)+"%",Mathf.RoundToInt(state.IntroVolume*100)+"%",Mathf.RoundToInt(state.EffectsVolume*100)+"%",state.Combat?"ON":"OFF"};
+            string[] labels={"CONTROLLER HAND","STEERING ASSIST","CAMERA MODE","QUALITY","COMFORT VIGNETTE","CONTROLLER VIBRATION","SPEED UNITS","RECENTER VIEW","RESET SETTINGS","MUSIC VOLUME","INTRO VOLUME","EFFECTS VOLUME","COMBAT"};
+            string[] values={state.LeftHand?"LEFT HANDED":"RIGHT HANDED",race.SteeringAssist.ToString().ToUpperInvariant(),state.Immersive?"IMMERSIVE VR":"CLASSIC ARCADE",ArcadeMenuState.QualityLabel(state.Quality),state.Comfort?"ON":"OFF",state.Haptics?"ON":"OFF",state.Kph?"KPH":"MPH","A / ENTER","A / ENTER",Mathf.RoundToInt(state.MusicVolume*100)+"%",Mathf.RoundToInt(state.IntroVolume*100)+"%",Mathf.RoundToInt(state.EffectsVolume*100)+"%",state.Combat?"ON":"OFF"};
             for(var i=0;i<rows.Length;i++)
             {
                 Mark(rows[i],i==option);
@@ -330,8 +342,21 @@ namespace TurboVerse
             }
             Mark(optionsBack.GetComponent<Image>(),option==ArcadeMenuState.BackOption);
             optionValue.text=option==ArcadeMenuState.BackOption?"BACK":values[option];
-            optionHelp.text=option==ArcadeMenuState.BackOption?"A / ENTER  RETURN TO THE PREVIOUS SCREEN":option==0?(state.LeftHand?"LEFT HANDED: RIGHT STICK STEERS / RIGHT TRIGGER ACCELERATES":"RIGHT HANDED: LEFT STICK STEERS / LEFT TRIGGER ACCELERATES"):option==1?"HOLD GAS for maximum control, or enable automatic acceleration.":option==2?"OFF: PLAYER STEERS  /  LOW: 5%  /  MEDIUM: 10%  /  HIGH: 20%":option==3?"Camera order: overhead, chase, close, in-car, front. In a race, Y changes camera and B hides the HUD.":option==4?ArcadeMenuState.QualityHint(state.Quality):option==5?"A subtle edge vignette at speed and during turbo; Immersive only.":option==6?"Feedback on pickups, collisions, crashes and mini-game events.":option==7?"Dashboard speedometer in miles per hour (MPH) or kilometres per hour (KPH).":option==8?"Reset the headset-facing origin without changing the race.":option==9?"Restore controls and quality without deleting progress or scores.":option==10?"Race music volume. Left / right adjusts in 25% steps.":option==11?"Title music volume. Left / right adjusts in 25% steps.":option==ArcadeMenuState.CombatOption?"OFF for pure racing: no firing or enemy fire on the road. Space Battle keeps its weapons.":"Sound effects volume. Left / right adjusts in 25% steps.";
-            if((option==8||option==9)&&state.Status.Length>0)optionHelp.text=state.Status;
+            optionHelp.text=option==ArcadeMenuState.BackOption?"A / ENTER  RETURN TO THE PREVIOUS SCREEN":
+                option==0?(state.LeftHand?"LEFT HANDED: RIGHT STICK STEERS / RIGHT TRIGGER ACCELERATES":"RIGHT HANDED: LEFT STICK STEERS / LEFT TRIGGER ACCELERATES"):
+                option==1?"OFF: PLAYER STEERS  /  LOW: 5%  /  MEDIUM: 10%  /  HIGH: 20%":
+                option==2?"CLASSIC ARCADE IS A FLAT VIEW; IMMERSIVE VR USES PERSPECTIVE. Y CYCLES ALL FIVE CAMERAS.":
+                option==3?ArcadeMenuState.QualityHint(state.Quality):
+                option==4?"DIMS THE OUTER EDGE AT HIGH SPEED, WITH TURBO AND DURING BONUS ENTRY. IMMERSIVE VR ONLY.":
+                option==5?"LIGHT PULSE WHEN FIRING; DAMAGE HITS SCALE WITH SEVERITY. PULSES BUILD BEFORE A MINI-GAME, NOT DURING IT.":
+                option==6?"Dashboard speedometer in miles per hour (MPH) or kilometres per hour (KPH).":
+                option==7?"Reset the headset-facing origin without changing the race.":
+                option==8?"Restore controls and quality without deleting progress or scores.":
+                option==9?"Race music volume. Left / right adjusts in 25% steps.":
+                option==10?"Title music volume. Left / right adjusts in 25% steps.":
+                option==ArcadeMenuState.CombatOption?"OFF for pure racing: no firing or enemy fire on the road. Space Battle keeps its weapons.":
+                "Sound effects volume. Left / right adjusts in 25% steps.";
+            if((option==7||option==8)&&state.Status.Length>0)optionHelp.text=state.Status;
             qualityHelp.text=tier==QuestTier.Quest3?"MEDIUM: 72 HZ  •  HIGH: 90 HZ  •  ULTRA: 120 HZ":tier==QuestTier.Quest2?"QUEST 2: MEDIUM / 72 HZ  •  HIGH AND ULTRA REQUIRE QUEST 3":"ULTRA REQUIRES QUEST 3  •  MEDIUM / HIGH AVAILABLE";
         }
         public void ShowPreview(int level,int selection,bool canPlay,bool all)
