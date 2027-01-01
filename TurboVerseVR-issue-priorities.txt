@@ -9,129 +9,189 @@ Issue list: https://github.com/wiibloke/TurboVerseVR/issues
 Status: Append " [SOLVED]" to an issue heading only after implementation and
 required validation succeed. Do not mark other issues in the same group.
 
+Agent recommendations (Copilot Chat model picker; not project-specific agents):
+Use general-purpose for implementation and tests; use explore (read-only) only
+for locating an unfamiliar area, and code-review for an independent final pass.
+The listed model is for the main implementation agent; review agents are
+optional and billed separately. Choose the model explicitly when it matters;
+Fusion Standard auto-routes to one model per task and does not guarantee this
+model. Keep the /implement-ussue workflow for validation and Quest deployment.
+
+Cost: relative to Fusion Standard (FS), not a fixed Fusion price. 1.0x below
+means the listed model's rate matches the reference model Claude Sonnet 5.6
+at standard context, if Fusion Standard actually routes to that model; for the
+same task/token mix and no promotional discount. Fusion can choose a different
+model, so actual costs vary; this is not a guarantee or an issue-total estimate.
+Rates (input/output per 1M tokens, USD; standard context, as of 2027-01-01):
+  Claude Sonnet 5.6: $2/$10 (1.0x reference; same as GPT-6.2 Sol)
+  Claude Opus 5.6: $4/$20 (2.0x); GPT-5.3-Codex: $1.75/$14 (0.875x/1.4x)
+  MAI Code 2: $0.50/$2.50 (0.25x); MAI Code 2 Flash: $0.05/$0.25 (0.025x)
+  Claude Haiku 5.5: $0.10/$0.50 (0.05x); Gemini 4 Carbon: $4/$20 (2.0x)
+Ratios are input/output, not a blended cost: tasks generating lots of output
+favor a lower output rate. Cache writes/reads, context-tier surcharges, retries,
+and extra review calls can change the actual bill. MAI promotional rates above
+are listed through 2027-05-17; GitHub lists double those rates after that.
+GitHub's current Fusion docs list no separate Fusion fee or fixed multiplier;
+the 30% paid-plan Fusion discount was advertised only through 2026-12-31.
+Official references: https://docs.github.com/en/copilot/concepts/models/copilot-fusion
+https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing
+These are recommendations, not measured per-issue performance or exact quotes.
+
 1. #38 - VR legs [SOLVED]
    https://github.com/wiibloke/TurboVerseVR/issues/38
    Restore the in-car view and fixed dashboard reference. If playing causes
    discomfort, players may stop before seeing any other improvement.
+   Agent: Claude Opus 5.6 | 2.0x FS reference | cockpit/VR comfort; Quest check.
 
 2. #30 - Car keeps veering after corners [SOLVED]
    https://github.com/wiibloke/TurboVerseVR/issues/30
    Stop residual drift without breaking corner crashes or adding steering
    assist. This is the clearest driving bug and affects every corner.
+   Agent: GPT-5.3-Codex | 0.875x/1.4x FS reference | focused physics/debugging.
 
 3. #33 - Inconsistent road between worlds [SOLVED]
    https://github.com/wiibloke/TurboVerseVR/issues/33
    Fix the apparent random road transition when returning from Neon.
+   Agent: GPT-5.3-Codex | 0.875x/1.4x FS reference | trace world/road state.
 
 4. #34 - Existing Space and Funnel mini-games
    https://github.com/wiibloke/TurboVerseVR/issues/34
    Make harder versions completable with skill. Fix existing content before
    adding new mini-games.
+   Agent: Claude Sonnet 5.6 | 1.0x FS reference | gameplay logic and regressions.
 
 5. #35 - Incoming damage too weak
    https://github.com/wiibloke/TurboVerseVR/issues/35
+   Agent: Claude Sonnet 5.6 | 1.0x FS reference | damage/feedback balance.
    #13 - Repairs and persistent damage
    https://github.com/wiibloke/TurboVerseVR/issues/13
+   Agent: Claude Sonnet 5.6 | 1.0x FS reference | repair/handling state.
    Make enemy fire, vehicles and walls matter, then tune repair scarcity and
    handling penalties. Players report reaching level 14 without much practice.
 
 6. #36 - Overall game too easy
    https://github.com/wiibloke/TurboVerseVR/issues/36
+   Agent: Claude Opus 5.6 | 2.0x FS reference | balance across several systems.
    #21 - Smarter, faster, denser enemies
    https://github.com/wiibloke/TurboVerseVR/issues/21
+   Agent: Claude Sonnet 5.6 | 1.0x FS reference | enemy density and timing.
    #11 - Aggressive traffic AI
    https://github.com/wiibloke/TurboVerseVR/issues/11
+   Agent: GPT-5.3-Codex | 0.875x/1.4x FS reference | deterministic traffic AI.
    Treat #36 as the umbrella; tune traffic and add telegraphed blocking and
    weaving. This is the clearest gameplay gain after stability.
 
 7. #27 - Keep shooting or remove it?
    https://github.com/wiibloke/TurboVerseVR/issues/27
+   Agent: Claude Sonnet 5.6 | 1.0x FS reference | gameplay direction; user decides.
    #22 - Rebalance player power
    https://github.com/wiibloke/TurboVerseVR/issues/22
+   Agent: Claude Sonnet 5.6 | 1.0x FS reference | stacking and balance tests.
    Decide combat's role before building bosses or progression around it. If
    combat stays, fix power stacking alongside enemy challenge. Do not let
    the decision block driving fixes.
 
 8. #31 - Driving feel
    https://github.com/wiibloke/TurboVerseVR/issues/31
+   Agent: Claude Opus 5.6 | 2.0x FS reference | grip/feedback; optional code-review.
    After the veering fix, add grip-limit and car/road feedback first. Lift-off
    turn-in and hills affecting grip can wait. Keep camera effects subtle in VR.
 
 9. #18 - Difficulty modes
    https://github.com/wiibloke/TurboVerseVR/issues/18
+   Agent: Claude Sonnet 5.6 | 1.0x FS reference | settings and balance wiring.
    Once baseline balance is fixed, expose difficulty settings. Defer adaptive
    difficulty until there is evidence it is needed.
 
 10. #10 - Par-time checkpoints
     https://github.com/wiibloke/TurboVerseVR/issues/10
+    Agent: Claude Sonnet 5.6 | 1.0x FS reference | checkpoint timing and scoring.
     Gives players a clear reason to push their pace and a consequence for
     poor driving.
 
 11. #8 - Near-miss combo
     https://github.com/wiibloke/TurboVerseVR/issues/8
+    Agent: Claude Sonnet 5.6 | 1.0x FS reference | event detection and combo state.
     #7 - Drift-to-boost
     https://github.com/wiibloke/TurboVerseVR/issues/7
+    Agent: GPT-5.3-Codex | 0.875x/1.4x FS reference | handling-linked rewards.
     Reward skilful risk. Near-miss combos first; drift-to-boost after the
     handling work.
 
 12. #14 - Objectives and medals
     https://github.com/wiibloke/TurboVerseVR/issues/14
+    Agent: Claude Sonnet 5.6 | 1.0x FS reference | objectives and progression.
     Gives players reasons to replay existing levels without building new tracks.
 
 13. #9 - Rival/personal-best ghost
     https://github.com/wiibloke/TurboVerseVR/issues/9
+    Agent: GPT-5.3-Codex | 0.875x/1.4x FS reference | replay data and timing.
     #26 - Ghost car
     https://github.com/wiibloke/TurboVerseVR/issues/26
+    Agent: Claude Sonnet 5.6 | 1.0x FS reference | ghost integration and visuals.
     Implement the personal-best ghost once, then consider a scripted rival
     separately. Strong replay value.
 
 14. #20 - Quest haptics and audio
     https://github.com/wiibloke/TurboVerseVR/issues/20
+    Agent: Claude Sonnet 5.6 | 1.0x FS reference | audio/haptic feedback and tuning.
     Prioritize impact and grip feedback; dynamic music can wait.
 
 15. #37 - Level graphics/screenshots
     https://github.com/wiibloke/TurboVerseVR/issues/37
+    Agent: MAI Code 2 | 0.25x FS reference | screenshot tooling/automation.
     #32 - Scenery overhaul
     https://github.com/wiibloke/TurboVerseVR/issues/32
+    Agent: Gemini 4 Carbon | 2.0x FS reference | art direction; Quest perf checks.
     Capture screenshots of every level in Terra and Neon early, in parallel.
     Do the art overhaul after core fixes, starting with the weakest later
     levels and giving Neon distinct identities.
 
 16. #17 - Dynamic hazards
     https://github.com/wiibloke/TurboVerseVR/issues/17
+    Agent: Claude Sonnet 5.6 | 1.0x FS reference | hazards and readable telegraphs.
     Add variety after handling and traffic are sound. Keep hazards clearly
     telegraphed and check Quest performance.
 
 17. #12 - Nitro
     https://github.com/wiibloke/TurboVerseVR/issues/12
+    Agent: Claude Sonnet 5.6 | 1.0x FS reference | boost rules and HUD integration.
     Do after drift and combo rewards so it has a clear role rather than
     becoming another easy win button.
 
 18. #28 - Boost/bus-jump mini-game
     https://github.com/wiibloke/TurboVerseVR/issues/28
+    Agent: Claude Sonnet 5.6 | 1.0x FS reference | shared jump/minigame design.
     #29 - Broken-track jumps
     https://github.com/wiibloke/TurboVerseVR/issues/29
+    Agent: Claude Sonnet 5.6 | 1.0x FS reference | reuse jump framework.
     New content is lower priority than fixing existing mini-games. Build the
     shared framework once, then add these in this order.
 
 19. #19 - Daily challenge and endless mode
     https://github.com/wiibloke/TurboVerseVR/issues/19
+    Agent: GPT-5.3-Codex | 0.875x/1.4x FS reference | seeded runs and persistence.
     Useful for long-term replay after difficulty, objectives and ghost racing.
     Daily challenge first; endless mode later.
 
 20. #15 - Credits and upgrade shop
     https://github.com/wiibloke/TurboVerseVR/issues/15
+    Agent: Claude Sonnet 5.6 | 1.0x FS reference | economy and persistence.
     Higher implementation cost and a risk of recreating the overpowered-player
     problem. Do after power balance is proven.
 
 21. #16 - Bosses every fifth level
     https://github.com/wiibloke/TurboVerseVR/issues/16
+    Agent: Claude Opus 5.6 | 2.0x FS reference | boss architecture; prototype first.
     #24 - Bosses at every level end
     https://github.com/wiibloke/TurboVerseVR/issues/24
+    Agent: Claude Sonnet 5.6 | 1.0x FS reference | cadence after #16 prototype.
     #25 - Boss armour progression
     https://github.com/wiibloke/TurboVerseVR/issues/25
+    Agent: Claude Sonnet 5.6 | 1.0x FS reference | progression and balance.
     #23 - Explosions
     https://github.com/wiibloke/TurboVerseVR/issues/23
+    Agent: MAI Code 2 | 0.25x FS reference | visual feedback; Quest perf checks.
     Resolve #27 and reconcile boss cadence first. If combat stays, prototype
     bosses every fifth level before committing to every level. Explosions
     are polish, not a substitute for challenge or feedback.
