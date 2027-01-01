@@ -72,7 +72,7 @@ These are recommendations, not measured per-issue performance or exact quotes.
 6. #36 - Overall game too easy [SOLVED]
    https://github.com/wiibloke/TurboVerseVR/issues/36
    Agent: Claude Opus 5.6 | 2.0x FS reference | balance across several systems.
-   #21 - Smarter, faster, denser enemies
+   #21 - Smarter, faster, denser enemies [SOLVED]
    https://github.com/wiibloke/TurboVerseVR/issues/21
    Agent: Claude Sonnet 5.6 | 1.0x FS reference | enemy density and timing.
    #11 - Aggressive traffic AI

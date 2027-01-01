@@ -314,8 +314,8 @@ namespace TurboVerse
             hullValue.text=shielded?Mathf.CeilToInt(race.Shield)+"s":race.Damage+"%";
             hull.fillAmount=shielded?1:race.Damage/100f;
             hull.color=shielded?Cyan:race.Damage>=70?ColorFrom("#FF4C74"):Gold;
-            fire.text="x"+race.FireMultiplier;
-            firePower.fillAmount=race.FireMultiplier/8f;
+            fire.text=race.CombatEnabled?"x"+race.FireMultiplier:"OFF";
+            firePower.fillAmount=race.CombatEnabled?race.FireMultiplier/8f:0;
             firePower.color=sci?Magenta:Gold;
             var turbo=race.TurboActive||race.EntryBoost;
             boostLabel.text=race.TurboActive?"BOOST "+race.Turbo.ToString("0.0")+"s":"BOOST";

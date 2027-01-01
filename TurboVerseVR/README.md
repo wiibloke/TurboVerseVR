@@ -61,7 +61,10 @@ changing saved campaign progress. Tab in the Editor remains a debug toggle.
 
 Options are focused on controls and quality: controller hand, acceleration
 assist, steering assist, camera mode, quality, comfort vignette, controller
-vibration, speed units (MPH or KPH, saved), recenter and reset settings. **Medium** uses the Quest 2
+vibration, speed units (MPH or KPH, saved), recenter, reset settings, volumes
+and **Combat**. Combat is on by default; off gives pure racing and dodging,
+with no firing, enemy fire, burning traffic or fire pickups. Space Battle and
+the other bonus games are unchanged. **Medium** uses the Quest 2
 fallback and requests 72 Hz; **High** uses Quest 3 APIs and requests 90 Hz;
 **Ultra** is Quest 3-only and requests 120 Hz. The current display response
 is reported separately from the request. The selected quality is saved.
@@ -268,21 +271,26 @@ the B bonus, cyclone, pause and expanded controls screens to `Builds/Gaps`.
 
 ### Traffic and rivals
 
-Ordinary cars and weavers are passed as you drive. Attacking rivals match your
-speed, line up, signal, then commit:
+Ordinary cars and weavers are passed as you drive; on later levels they are
+faster and change lanes more often. Attacking rivals match your speed, line up,
+signal, then commit:
 
 | Rival | From level | Signal | Attack |
 | --- | --- | --- | --- |
 | Weaver | 1 | None | Swings from side to side |
 | Blocker | 3 | Amber lights on the side it will move to | Cuts into your lane and slows |
+| Tailgater | 4 | Flashing amber, **CAR BEHIND • CHANGE LANE** | Sits on your bumper, then lunges |
 | Brake-checker | 5 | Red brake lights | Brakes hard directly ahead |
 | Rammer | 7 | Amber lights, coming up beside you | Swipes across into you |
+| Pincer | 9 | Both cars signal, **PINCER • GO WIDE** | A pair closes in from both sides ahead |
 
 Each signal lasts about a second on early levels, falling to 0.6 on level 20, with a
 tone, a light controller tap and a HUD warning. Steer away, brake or accelerate
-to escape. You can shoot a rival while it lines up or signals; from level 5,
-shots no longer stop it once it has committed. Attacks never start at forks,
-near bonus lanes, in hard corners, on narrow road or straight after a hit.
+to escape. You can shoot a rival ahead or beside you while it lines up or
+signals; from level 5, shots no longer stop it once it has committed, and the
+exhaust flame never burns an attacker. A tailgater holds its fire. Only one
+attack happens at a time, and none start at forks, near bonus lanes, in hard
+corners, on narrow road or straight after a hit.
 Traffic comes in waves, each just after a shield pickup, with quieter road between.
 
 All the settings are in `TrafficTuning` in `TrackSchedule.cs`, by level; the

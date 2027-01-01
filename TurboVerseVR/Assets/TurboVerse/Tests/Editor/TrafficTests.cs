@@ -21,8 +21,11 @@ public sealed class TrafficTests
         for(var i=0;i<race.Pickups.Length;i++)race.Pickups[i].Active=false;
         foreach(var obstacle in race.Schedule.Obstacles)race.HitObstacles.Add(obstacle.Id);
         SetTimer(race,"attackTimer",0);
-        race.Enemies[0]=new Enemy{Active=true,Branch=race.Branch,Style=style,Move=TrafficMove.Pace,Side=side,Health=3,FireTimer=99,
-            X=style==TrafficStyle.BrakeChecker?0:side*4.3f,Z=style==TrafficStyle.Rammer?8:-25,Speed=100};
+        var behind=style==TrafficStyle.Tailgater;
+        var pincer=style==TrafficStyle.Pincer;
+        race.Enemies[0]=new Enemy{Active=true,Branch=race.Branch,Style=style,Move=TrafficMove.Pace,Side=pincer?1:side,Health=3,FireTimer=99,
+            X=style==TrafficStyle.BrakeChecker||behind?0:pincer?4.5f:side*4.3f,Z=style==TrafficStyle.Rammer?8:behind?20:-25,Speed=100};
+        if(pincer){race.Enemies[1]=race.Enemies[0];race.Enemies[1].Side=-1;race.Enemies[1].X=-4.5f;}
         return race;
     }
     private static bool Clear(int level,float at)
@@ -47,6 +50,8 @@ public sealed class TrafficTests
     [TestCase(TrafficStyle.Blocker,3)] [TestCase(TrafficStyle.Blocker,20)]
     [TestCase(TrafficStyle.BrakeChecker,5)] [TestCase(TrafficStyle.BrakeChecker,20)]
     [TestCase(TrafficStyle.Rammer,7)] [TestCase(TrafficStyle.Rammer,20)]
+    [TestCase(TrafficStyle.Tailgater,4)] [TestCase(TrafficStyle.Tailgater,20)]
+    [TestCase(TrafficStyle.Pincer,9)] [TestCase(TrafficStyle.Pincer,20)]
     public void AttacksHitACarThatStaysPutButCanBeDodgedAfterTheSignal(TrafficStyle style,int level)
     {
         foreach(var side in new[]{-1,1})
@@ -85,6 +90,32 @@ public sealed class TrafficTests
     }
 
     [Test]
+    public void APincerSignalsAsOneAndTheSurvivorAttacksAlone()
+    {
+        var race=Duel(20,TrafficStyle.Pincer,1);
+        var warnings=0;race.Event+=e=>{if(e==GameEvent.TrafficWarning)warnings++;};
+        WaitFor(race,TrafficMove.Signal);
+        Assert.AreEqual(TrafficMove.Signal,race.Enemies[1].Move);
+        Assert.AreEqual(1,warnings);
+        Assert.AreEqual("PINCER • GO WIDE",ArcadeGame.EventMessage(race,GameEvent.TrafficWarning));
+
+        var alone=Duel(20,TrafficStyle.Pincer,1);
+        alone.Enemies[1].Active=false;
+        Step(alone,0);
+        Assert.AreEqual(TrafficStyle.Blocker,alone.Enemies[0].Style);
+        WaitFor(alone,TrafficMove.Signal);
+    }
+
+    [Test]
+    public void ATailgaterWarnsBecauseItCannotBeSeenFromTheCockpit()
+    {
+        var race=Duel(20,TrafficStyle.Tailgater,1);
+        WaitFor(race,TrafficMove.Signal);
+        Assert.Greater(race.Enemies[0].Z,8,"It waits behind the car");
+        Assert.AreEqual("CAR BEHIND • CHANGE LANE",ArcadeGame.EventMessage(race,GameEvent.TrafficWarning));
+    }
+
+    [Test]
     public void NewRivalsAreIntroducedGraduallyAndEveryLevelIsHarderThanTheLast()
     {
         bool Has(int level,TrafficStyle style)
@@ -92,7 +123,7 @@ public sealed class TrafficTests
             for(var roll=0f;roll<1;roll+=.01f)if(new TrafficTuning(level).Pick(roll)==style)return true;
             return false;
         }
-        foreach(var (style,from) in new[]{(TrafficStyle.Weaver,1),(TrafficStyle.Blocker,3),(TrafficStyle.BrakeChecker,5),(TrafficStyle.Rammer,7)})
+        foreach(var (style,from) in new[]{(TrafficStyle.Weaver,1),(TrafficStyle.Blocker,3),(TrafficStyle.BrakeChecker,5),(TrafficStyle.Rammer,7),(TrafficStyle.Tailgater,4),(TrafficStyle.Pincer,9)})
             for(var level=1;level<=20;level++)Assert.AreEqual(level>=from,Has(level,style),$"{style} on level {level}");
         for(var level=2;level<=20;level++)
         {
@@ -100,6 +131,8 @@ public sealed class TrafficTests
             Assert.Less(harder.SpawnInterval,easier.SpawnInterval);Assert.Less(harder.AttackGap,easier.AttackGap);
             Assert.Greater(harder.Swerve,easier.Swerve);Assert.GreaterOrEqual(harder.Attackers,easier.Attackers);
             Assert.GreaterOrEqual(harder.Signal,.6f,"Always time to react");
+            Assert.Greater(harder.CruiseSpeed,easier.CruiseSpeed);Assert.Less(harder.LaneChange,easier.LaneChange);
+            Assert.Greater(harder.LaneSpeed,easier.LaneSpeed);Assert.GreaterOrEqual(harder.MaxCars,easier.MaxCars);
         }
     }
 
@@ -115,6 +148,26 @@ public sealed class TrafficTests
                 Assert.Greater(TrackSchedule.Pressure(level,shield.At/TrackSchedule.Pace+5.5f*TrackSchedule.Stretch(level)),.9f);
             Assert.AreEqual(0,TrackSchedule.Pressure(level,10));
         }
+    }
+
+    [Test]
+    public void WithCombatOffNothingFiresAndTrafficCannotBeBurned()
+    {
+        var race=new RaceSimulation();race.CombatEnabled=false;race.Start(20,RaceMode.ExplicitLevel,3);
+        Assert.IsFalse(System.Array.Exists(race.Pickups,p=>p.Active&&p.Kind=="fire"));
+        var fired=0;race.Event+=e=>{if(e==GameEvent.Shoot||e==GameEvent.EnemyShoot)fired++;};
+        race.Enemies[0]=new Enemy{Active=true,Branch=1,Z=11,Health=3,FireTimer=0};
+        race.Step(Dt,new RaceInput(0,true,false,true));
+        Assert.IsTrue(race.Enemies[0].Active,"The exhaust flame is a weapon too");
+        for(var i=0;i<900;i++)race.Step(Dt,new RaceInput(0,true,false,true));
+        Assert.AreEqual(0,fired);
+
+        var armed=new RaceSimulation();armed.Start(20,RaceMode.ExplicitLevel,3);
+        armed.Step(Dt,new RaceInput(0,true,false,true));
+        Assert.IsTrue(armed.Shots[0].Active);
+        armed.CombatEnabled=false;
+        Assert.IsFalse(armed.Shots[0].Active,"Switching off mid-race clears what is in the air");
+        Assert.IsFalse(System.Array.Exists(armed.Pickups,p=>p.Active&&p.Kind=="fire"));
     }
 
     // Holds one line through the bends and never reacts to traffic.

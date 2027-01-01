@@ -66,8 +66,8 @@ namespace TurboVerse
         private float accumulator,scoreProgress,gearTime,fireCooldown,boostTimer,collisionCooldown,wallCooldown,spin; private int junctionIndex; private bool turboEnding;
         private float originDistance,originElapsed,originReal,originLane;private int originPoints;
         private readonly float[] boosts=new float[3];private bool branchChosen;private int lastSplit; private float enemyTimer,attackTimer;private int featureZone;private WorldKind featureOrigin;
-        public const int PickupCount=23, ShotCount=112, EnemyShotCount=48;
-        public readonly Enemy[] Enemies=new Enemy[18];public readonly Projectile[] Shots=new Projectile[ShotCount];public readonly Projectile[] EnemyShots=new Projectile[EnemyShotCount];
+        public const int PickupCount=23, ShotCount=112, EnemyShotCount=48, EnemyPool=18;
+        public readonly Enemy[] Enemies=new Enemy[EnemyPool];public readonly Projectile[] Shots=new Projectile[ShotCount];public readonly Projectile[] EnemyShots=new Projectile[EnemyShotCount];
         public readonly Pickup[] Pickups=new Pickup[PickupCount];
         public readonly System.Collections.Generic.HashSet<int> HitObstacles=new System.Collections.Generic.HashSet<int>();
         public string LastPickup { get; private set; }
@@ -75,6 +75,18 @@ namespace TurboVerse
         public bool Afterburner { get; private set; }
         private bool queuedFire;
         private bool cornerSteered;
+        private bool combatEnabled=true;
+        /// <summary>Off for pure racing: no firing, enemy fire, burning traffic or fire pickups. Space Battle keeps its weapons.</summary>
+        public bool CombatEnabled
+        {
+            get=>combatEnabled;
+            set{combatEnabled=value;if(!value)Disarm();}
+        }
+        private void Disarm()
+        {
+            for(var i=0;i<Shots.Length;i++)Shots[i]=default;for(var i=0;i<EnemyShots.Length;i++)EnemyShots[i]=default;
+            for(var i=0;i<Pickups.Length;i++)if(Pickups[i].Kind=="fire"||Pickups[i].Kind=="ammo")Pickups[i].Active=false;
+        }
         private static readonly float[][] Fans = {
             new[]{0f},new[]{-.5f,.5f},new[]{-1.2f,-.4f,.4f,1.2f},
             new[]{-1.8f,-1.25f,-.7f,-.2f,.2f,.7f,1.25f,1.8f}
@@ -120,6 +132,7 @@ namespace TurboVerse
                 Pickups[i]=new Pickup{Active=true,Kind=p.Kind,At=at,Lane=p.Kind=="turbo"?0:(i%3-1)*lane};
             }
             if(Drag)StartDrag();
+            if(!combatEnabled)Disarm();
         }
         public void Next()
         {
@@ -269,7 +282,7 @@ namespace TurboVerse
                 }
             }
             fireCooldown=Mathf.Max(0,fireCooldown-dt);
-            if(input.Fire&&fireCooldown<=.00001f){Fire();fireCooldown=.2f;}
+            if(CombatEnabled&&input.Fire&&fireCooldown<=.00001f){Fire();fireCooldown=.2f;}
             for(var i=0;i<3;i++)if(boosts[i]>0){boosts[i]-=dt;if(boosts[i]<=0){boosts[i]=0;FireBoosts--;UpdateFire();}}
             Combat(dt,travel);
             if(Distance>=TrackSchedule.Length(Level)||Elapsed>=TrackSchedule.Duration(Level))CompleteLevel(RealElapsed>0?RealElapsed:Elapsed);
@@ -406,9 +419,9 @@ namespace TurboVerse
             var pressure=TrackSchedule.Pressure(Level,Elapsed);
             var pace=travel/dt;
             enemyTimer-=dt;attackTimer-=dt*(1+pressure);
-            var cap=Mathf.Min(Enemies.Length,3+Level);var active=0;
+            var active=0;
             foreach(var car in Enemies)if(car.Active)active++;
-            if(enemyTimer<=0&&active<cap)
+            if(enemyTimer<=0&&active<tuning.MaxCars)
             {
                 // Waves pack cars closer together; the stretches between them let the player recover.
                 enemyTimer=tuning.SpawnInterval*Mathf.Lerp(1.15f,.55f,pressure)*(.65f+rng.Next()*.7f);
@@ -426,7 +439,7 @@ namespace TurboVerse
                 var profile=TrackSchedule.Profile(at,Level,e.Branch,World);
                 var edge=profile.Width(at)*.5f-1.6f;
                 e.Timer-=dt;
-                var drift=2.8f;
+                var drift=tuning.LaneSpeed;
                 if(e.Move!=TrafficMove.Drive)drift=e.Move==TrafficMove.Strike?tuning.Swerve:5;
                 else if(e.Style==TrafficStyle.Weaver)
                 {
@@ -436,7 +449,7 @@ namespace TurboVerse
                 else if(e.Timer<=0)
                 {
                     e.Target=e.X+(rng.Next()-.5f)*profile.Width(at)*.6f;
-                    e.Timer=1.5f+rng.Next()*2;
+                    e.Timer=tuning.LaneChange*(.7f+rng.Next()*.9f);
                 }
                 e.Target=Mathf.Clamp(e.Target,-edge,edge);
                 var direction=Mathf.Clamp((e.Target-e.X)/2,-1,1);
@@ -453,7 +466,8 @@ namespace TurboVerse
                     if(e.Move!=TrafficMove.Drive)e.Move=TrafficMove.Leave;
                     if(Shield<=0)Hit(1+Mathf.FloorToInt(rng.Next()*10));
                 }
-                if(Afterburner && e.Branch==Branch && Mathf.Abs(e.Height-playerHeight)<1.5f &&
+                // The exhaust flame cannot burn off a rival that is attacking.
+                if(CombatEnabled && Afterburner && (e.Move==TrafficMove.Drive||e.Move==TrafficMove.Leave) && e.Branch==Branch && Mathf.Abs(e.Height-playerHeight)<1.5f &&
                     e.Position.y>9.8f && e.Position.y<9.8f+FlameLength && Mathf.Abs(e.Position.x-Lateral)<.9f+FlameWidth*.5f)
                 {
                     e.Active=false;
@@ -463,11 +477,12 @@ namespace TurboVerse
                 }
                 e.FireTimer-=dt;
                 e.Flash=Mathf.Max(0,e.Flash-dt);
-                if(e.FireTimer<=0 && e.Branch==Branch &&
+                // A tailgater cannot be seen or shot from the driver's seat, so it holds its fire.
+                if(CombatEnabled && (e.Style!=TrafficStyle.Tailgater||e.Move==TrafficMove.Drive) && e.FireTimer<=0 && e.Branch==Branch &&
                     (e.Z<3&&e.Z>-80 || e.Z>11&&e.Z<22))
                 {
                     EnemyFire(e);
-                    e.FireTimer=3/TrackData.Get(Level).EnemyFactor+rng.Next()*.8f;
+                    e.FireTimer=tuning.FireInterval+rng.Next()*.8f;
                 }
                 if(e.Z>35||e.Z<-100)e.Active=false;
             }
@@ -573,11 +588,18 @@ namespace TurboVerse
             }
             return true;
         }
-        /// <summary>A rival is signalling or making its move.</summary>
-        public bool UnderAttack=>Array.Exists(Enemies,car=>car.Active&&(car.Move==TrafficMove.Signal||car.Move==TrafficMove.Strike));
-        private const float WeaveRate=2.4f,BlockGap=-20,BrakeGap=-16,RamGap=1,RamOffset=4.2f;
-        /// <summary>Attacks wait for room to escape: a wide, gentle stretch with no fork, bonus lane or recent hit to deal with.</summary>
-        private bool CanAttack=>attackTimer<=0&&collisionCooldown<=0&&Spin<=0&&CornerLoad<.8f&&
+        /// <summary>The kind of rival now signalling or making its move, if any.</summary>
+        public TrafficStyle? Threat
+        {
+            get
+            {
+                foreach(var car in Enemies)if(car.Active&&(car.Move==TrafficMove.Signal||car.Move==TrafficMove.Strike))return car.Style;
+                return null;
+            }
+        }
+        private const float WeaveRate=2.4f,BlockGap=-20,BrakeGap=-16,RamGap=1,TailGap=15,RamOffset=4.2f,BlockOffset=4.5f,PincerSqueeze=1.4f;
+        /// <summary>Attacks come one at a time, and wait for room to escape: a wide, gentle stretch with no fork, bonus lane or recent hit.</summary>
+        private bool CanAttack=>attackTimer<=0&&Threat==null&&collisionCooldown<=0&&Spin<=0&&CornerLoad<.8f&&
             !TrackSchedule.Profile(Distance+40,Level,Branch,World).Active&&RoadWidthAt>=12&&
             !(Entry!=null&&Distance<Entry.Start+20&&Entry.Start-Distance<220);
 
@@ -587,7 +609,8 @@ namespace TurboVerse
         {
             e.Clock+=dt;
             var rammer=e.Style==TrafficStyle.Rammer;var brakes=e.Style==TrafficStyle.BrakeChecker;
-            var gap=rammer?RamGap:brakes?BrakeGap:BlockGap;
+            var tail=e.Style==TrafficStyle.Tailgater;var pincer=e.Style==TrafficStyle.Pincer;
+            var gap=rammer?RamGap:brakes?BrakeGap:tail?TailGap:BlockGap;
             if(e.Move!=TrafficMove.Leave&&e.Branch!=Branch)e.Move=TrafficMove.Leave;
             if(e.Move==TrafficMove.Pace||e.Move==TrafficMove.Signal)
             {
@@ -597,18 +620,24 @@ namespace TurboVerse
             switch(e.Move)
             {
                 case TrafficMove.Pace:
-                    var offset=rammer?RamOffset:4.5f;
-                    if(brakes)e.Target=Lateral;
+                    var offset=rammer?RamOffset:BlockOffset;
+                    if(brakes||tail)e.Target=Lateral;
                     else
                     {
-                        // Hold the side with room for a whole car beside the player.
-                        if(Mathf.Abs(Lateral+e.Side*offset)>RoadWidthAt*.5f-1.6f)e.Side=-e.Side;
+                        // Hold the side with room for a whole car beside the player. A pincer keeps to its own side.
+                        if(!pincer&&Mathf.Abs(Lateral+e.Side*offset)>RoadWidthAt*.5f-1.6f)e.Side=-e.Side;
                         e.Target=Lateral+e.Side*offset;
                     }
-                    var ready=Mathf.Abs(e.Z-gap)<4&&(brakes||Mathf.Abs(e.X-Lateral)>2.6f);
+                    var partner=pincer?Partner(e.Side):-1;
+                    // With its partner gone, the survivor attacks alone.
+                    if(pincer&&partner<0){e.Style=TrafficStyle.Blocker;break;}
+                    var ready=Mathf.Abs(e.Z-gap)<4&&(brakes||(tail?Mathf.Abs(e.X-Lateral)<1.2f:Mathf.Abs(e.X-Lateral)>2.6f));
+                    // The right-hand car of a pincer gives the signal for both.
+                    if(pincer)ready&=e.Side>0&&Mathf.Abs(Enemies[partner].Z-gap)<4&&Mathf.Abs(Enemies[partner].X-Lateral)>2.6f;
                     if(ready&&e.Clock>.8f&&CanAttack)
                     {
                         e.Move=TrafficMove.Signal;e.Clock=0;e.Base=Lateral;
+                        if(pincer){Enemies[partner].Move=TrafficMove.Signal;Enemies[partner].Clock=0;Enemies[partner].Base=Lateral;}
                         attackTimer=tuning.AttackGap;
                         Event?.Invoke(GameEvent.TrafficWarning);
                     }
@@ -618,18 +647,21 @@ namespace TurboVerse
                     e.Target=e.X;
                     if(e.Clock<tuning.Signal)break;
                     e.Move=TrafficMove.Strike;e.Clock=0;
-                    e.Target=brakes?e.X:Mathf.Lerp(e.Base,Lateral,tuning.Tracking);
-                    e.Speed=Mathf.Max(4,pace-(rammer?8:brakes?tuning.Closing*1.3f:tuning.Closing))/.5525f;
+                    e.Target=brakes||tail?e.X:pincer?e.Base+e.Side*PincerSqueeze:Mathf.Lerp(e.Base,Lateral,tuning.Tracking);
+                    // A tailgater lunges forwards; the others drop back onto the player.
+                    e.Speed=Mathf.Max(4,pace-(rammer?8:brakes?tuning.Closing*1.3f:tail?-tuning.Closing:tuning.Closing))/.5525f;
                     break;
                 case TrafficMove.Strike:
-                    if(e.Clock>(rammer?1.1f:2.4f)||e.Z>13)e.Move=TrafficMove.Leave;
+                    if(tail?e.Clock>1.6f||e.Z<-6:e.Clock>(rammer?1.1f:2.4f)||e.Z>13)e.Move=TrafficMove.Leave;
                     break;
                 default:
-                    // Drops back out of the way instead of sitting beside the player.
-                    e.Speed=Mathf.MoveTowards(e.Speed,Mathf.Max(0,pace-45)/.5525f,200*dt);
+                    // Drops back out of the way instead of sitting beside the player; a tailgater that got past drives off.
+                    e.Speed=Mathf.MoveTowards(e.Speed,(tail&&e.Z<4.5f?pace+30:Mathf.Max(0,pace-45))/.5525f,200*dt);
                     break;
             }
         }
+
+        private int Partner(int side)=>Array.FindIndex(Enemies,car=>car.Active&&car.Style==TrafficStyle.Pincer&&car.Move==TrafficMove.Pace&&car.Side==-side);
 
         private void SpawnEnemy(TrafficTuning tuning,float pace)
         {
@@ -644,22 +676,29 @@ namespace TurboVerse
             var lane=rng.Range(0,4);if(lane==lastLane)lane=(lane+1)%4;lastLane=lane;
             var style=tuning.Pick(rng.Next());
             var attackers=0;foreach(var car in Enemies)if(car.Active&&car.Move!=TrafficMove.Drive)attackers++;
+            var second=style==TrafficStyle.Pincer?Array.FindIndex(Enemies,slot+1,car=>!car.Active):-1;
+            if(style==TrafficStyle.Pincer&&(second<0||attackers+2>tuning.Attackers))style=TrafficStyle.Blocker;
             if(style>=TrafficStyle.Blocker&&(spawnCount<2||attackers>=tuning.Attackers))style=TrafficStyle.Weaver;
             var attacker=style>=TrafficStyle.Blocker;
             // Ordinary traffic can only catch a slow car from behind; at speed it would vanish at once.
-            var behind=style==TrafficStyle.Rammer||!attacker&&spawnCount>=2&&pace<16&&rng.Next()<.35f;
+            var behind=style==TrafficStyle.Rammer||style==TrafficStyle.Tailgater||!attacker&&spawnCount>=2&&pace<16&&rng.Next()<.35f;
             var variant=bag[bagIndex++];
             var e=new Enemy
             {
                 Active=true,Variant=variant,Style=style,Move=attacker?TrafficMove.Pace:TrafficMove.Drive,
                 X=(lane-1.5f)*3.2f+(rng.Next()-.5f)*1.3f,Z=behind?28:-67-rng.Next()*8,Side=rng.Next()<.5f?-1:1,
-                Speed=attacker?pace/.5525f:18+rng.Next()*12,Health=variant+1+(attacker?tuning.Armour:0),
-                FireTimer=3/TrackData.Get(Level).EnemyFactor+rng.Next()*.8f,
+                Speed=attacker?pace/.5525f:tuning.CruiseSpeed+rng.Next()*12,Health=variant+1+(attacker?tuning.Armour:0),
+                FireTimer=tuning.FireInterval+rng.Next()*.8f,
                 FromBehind=behind,Branch=Branch,Height=Split(Distance).Height,Timer=1.5f+rng.Next()*2
             };
             if(style==TrafficStyle.Rammer)e.X=Lateral+e.Side*RamOffset;
+            if(style==TrafficStyle.Tailgater)e.X=Lateral;
+            if(style==TrafficStyle.Pincer){e.Side=1;e.X=Lateral+BlockOffset;}
             e.Target=e.Base=e.X;
             Enemies[slot]=e;spawnCount++;lastSpawn=VisualTime;
+            if(style!=TrafficStyle.Pincer)return;
+            e.Side=-1;e.X=e.Target=e.Base=Lateral-BlockOffset;
+            Enemies[second]=e;
         }
         private void EnemyFire(Enemy e)
         {

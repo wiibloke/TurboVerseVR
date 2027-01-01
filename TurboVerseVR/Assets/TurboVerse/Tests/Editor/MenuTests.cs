@@ -424,6 +424,39 @@ public sealed class MenuTests
         }
     }
     [Test]
+    public void CombatCanBeSwitchedOffAndResetTurnsItBackOn()
+    {
+        var had=PlayerPrefs.HasKey("turbo.combat");var old=PlayerPrefs.GetInt("turbo.combat");
+        PlayerPrefs.DeleteKey("turbo.combat");
+        var go=new GameObject("Combat setting test");
+        try
+        {
+            var game=go.AddComponent<ArcadeGame>();var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            typeof(ArcadeGame).GetMethod("Awake",flags).Invoke(game,null);
+            var state=(ArcadeMenuState)typeof(ArcadeGame).GetField("menuState",flags).GetValue(game);
+            var race=(RaceSimulation)typeof(ArcadeGame).GetField("race",flags).GetValue(game);
+            var hud=(ArcadeHud)typeof(ArcadeGame).GetField("hud",flags).GetValue(game);
+            Assert.IsTrue(race.CombatEnabled,"On unless the player turns it off");
+            state.Option=ArcadeMenuState.CombatOption;
+            typeof(ArcadeGame).GetMethod("ChangeSetting",flags).Invoke(game,new object[]{1,false});
+            Assert.IsFalse(race.CombatEnabled);Assert.AreEqual(0,PlayerPrefs.GetInt("turbo.combat",1));
+            hud.Options(state,QuestTier.Quest3,race);
+            var front=System.Array.Find(go.GetComponentsInChildren<Canvas>(true),c=>c.name=="Arcade HUD").transform.Find("Front menu/Options");
+            Assert.AreEqual("COMBAT",front.Find("Option 13/Option label 13").GetComponent<Text>().text);
+            Assert.AreEqual("OFF",front.Find("Option 13/Option value 13").GetComponent<Text>().text);
+            var last=front.Find("Option 13").GetComponent<RectTransform>();var summary=front.Find("Options value").GetComponent<RectTransform>();
+            Assert.Greater(last.anchoredPosition.y-last.sizeDelta.y*.5f,summary.anchoredPosition.y+summary.sizeDelta.y*.5f-.5f,"The new row fits above the summary");
+            typeof(ArcadeGame).GetMethod("ResetSettings",flags).Invoke(game,null);
+            Assert.IsTrue(race.CombatEnabled);Assert.AreEqual(1,PlayerPrefs.GetInt("turbo.combat",0));
+        }
+        finally
+        {
+            Object.DestroyImmediate(go);
+            if(had)PlayerPrefs.SetInt("turbo.combat",old);else PlayerPrefs.DeleteKey("turbo.combat");
+            PlayerPrefs.Save();
+        }
+    }
+    [Test]
     public void ComfortHapticsAndClassicCameraHaveNativeDefaults()
     {
         var state=new ArcadeMenuState();

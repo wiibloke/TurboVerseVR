@@ -210,7 +210,7 @@ namespace TurboVerse
         }
         private void Hazards(RaceSimulation race)
         {
-            if(race.UnderAttack){notifications.Hazard("traffic","RIVAL ATTACK","STEER CLEAR","warning");return;}
+            if(race.Threat.HasValue){notifications.Hazard("traffic","RIVAL ATTACK","STEER CLEAR","warning");return;}
             if(race.UpcomingCyclone.HasValue){notifications.Hazard("cyclone","CYCLONE AHEAD","STEER CLEAR","cyclone");return;}
             if(race.SnowActive){notifications.Hazard("snow","SNOW","LOW GRIP / WATCH THE EDGE","snow");return;}
             foreach(var junction in race.Schedule.Junctions)if(junction.At-race.Distance>0&&junction.At-race.Distance<65){notifications.Hazard("junction",ArcadeArt.WorldName(junction.Branch)+" AHEAD",junction.Side<0?"LEFT LANE":"RIGHT LANE","world");return;}

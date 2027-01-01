@@ -622,7 +622,9 @@ namespace TurboVerse
                 rival.Lift(0);
                 // Flash three times a second as a warning, then stay lit during the attack.
                 var warning=enemy.Move==TrafficMove.Signal&&Mathf.Repeat(enemy.Clock*3,1)<.6f||enemy.Move==TrafficMove.Strike;
-                rival.Signal(warning,enemy.Style==TrafficStyle.BrakeChecker?0:-enemy.Side);
+                // A tailgater flashes alternate sides; the others show the side they are about to move to.
+                var side=enemy.Style==TrafficStyle.Tailgater?Mathf.FloorToInt(enemy.Clock*3)%2*2-1:enemy.Style==TrafficStyle.BrakeChecker?0:-enemy.Side;
+                rival.Signal(warning,side);
             }
             for (var i=0;i<shots.Length;i++)
             {

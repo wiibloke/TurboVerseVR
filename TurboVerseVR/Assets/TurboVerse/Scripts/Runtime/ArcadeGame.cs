@@ -280,6 +280,7 @@ namespace TurboVerse
             if(option==7){menuState.Kph=!menuState.Kph;PlayerPrefs.SetInt("turbo.kph",menuState.Kph?1:0);}
             if(option==8&&activate)Recenter();
             if(option==9&&activate)ResetSettings();
+            if(option==ArcadeMenuState.CombatOption){menuState.Combat=!menuState.Combat;race.CombatEnabled=menuState.Combat;PlayerPrefs.SetInt("turbo.combat",menuState.Combat?1:0);}
             if(option>=10&&option<=12)
             {
                 float Step(float value)=>Mathf.Clamp01(Mathf.Round(value*4+direction)/4f);
@@ -294,7 +295,7 @@ namespace TurboVerse
         private void ResetSettings()
         {
             leftHand=menuState.LeftHand=false;immersive=menuState.Immersive=false;race.AccelerationAssist=Assist.Low;race.SteeringAssist=Assist.Off;
-            menuState.Comfort=menuState.Haptics=true;menuState.Kph=false;menuState.Quality=ArcadeMenuState.DefaultQuality(tier);
+            menuState.Comfort=menuState.Haptics=true;menuState.Kph=false;menuState.Combat=race.CombatEnabled=true;PlayerPrefs.SetInt("turbo.combat",1);menuState.Quality=ArcadeMenuState.DefaultQuality(tier);
             cameraMode=ArcadeMenuState.DefaultCamera(immersive,menuState.Quality);
             audio.MusicVolume=audio.IntroVolume=.45f;audio.EffectsVolume=.7f;audio.ApplyVolumes();
             menuState.MusicVolume=audio.MusicVolume;menuState.IntroVolume=audio.IntroVolume;menuState.EffectsVolume=audio.EffectsVolume;
@@ -332,6 +333,7 @@ namespace TurboVerse
             cameraMode=PlayerPrefs.GetInt("turbo.camera",ArcadeMenuState.DefaultCamera(immersive,menuState.Quality));
             if(!PlayerPrefs.HasKey("turbo.cameraV2")){cameraMode=ArcadeMenuState.MigrateCamera(cameraMode,immersive);PlayerPrefs.SetInt("turbo.cameraV2",1);if(PlayerPrefs.HasKey("turbo.camera"))PlayerPrefs.SetInt("turbo.camera",cameraMode);}
             menuState.Camera=cameraMode;
+            menuState.Combat=race.CombatEnabled=PlayerPrefs.GetInt("turbo.combat",1)==1;
             world.SetCamera(cameraMode,immersive);QuestPerformance.Apply(menuState.Quality,tier);world.SetQuality(menuState.Quality);
         }
         private void OnEvent(GameEvent e){if(e==GameEvent.BonusEntry)audio.EnterBonus(race.Entry);else if(e==GameEvent.BreakerEnd||e==GameEvent.SpaceReturn)audio.ExitBonus();var text=EventMessage(race,e);if(text!=null){message=text;messageUntil=Time.time+(e==GameEvent.BreakerEnd||e==GameEvent.SpaceCollision||e==GameEvent.SpaceMiss?3f:1.5f);}if(e==GameEvent.Crash&&race.Damage>=100){audio.Explosion();hud.Explosion();}audio.Event(e,race.LastEnemyWeapon,race.LastPickup);hud.Notify(race,e);Haptic(e);}
@@ -368,6 +370,8 @@ namespace TurboVerse
                         case "health":return "REPAIR";
                         default:return null;
                     }
+                // A tailgater cannot be seen from the driver's seat, and a pincer needs a particular escape.
+                case GameEvent.TrafficWarning:return race.Threat==TrafficStyle.Tailgater?"CAR BEHIND • CHANGE LANE":race.Threat==TrafficStyle.Pincer?"PINCER • GO WIDE":null;
                 case GameEvent.BreakerCar:return "COLLECTED +"+TunnelBreaker.CarScore;
                 case GameEvent.MazeFinish:return "FINISH! • +"+race.Maze.Score;
                 case GameEvent.MazeLoop:return "LOOPED BACK TO START • BONUS OVER";

@@ -19,12 +19,12 @@ namespace TurboVerse
     }
     public struct PickupSchedule { public float Time; public string Kind; }
     public enum LandingSurface { Water,Sand,Gravel }
-    public enum TrafficStyle { Cruiser,Weaver,Blocker,BrakeChecker,Rammer }
+    public enum TrafficStyle { Cruiser,Weaver,Blocker,BrakeChecker,Rammer,Tailgater,Pincer }
 
     /// <summary>Every traffic difficulty setting for one level. Adjust the numbers here; the behaviour is in RaceSimulation.</summary>
     public readonly struct TrafficTuning
     {
-        public const int WeaverLevel=1,BlockerLevel=3,BrakeCheckerLevel=5,RammerLevel=7,PairLevel=12;
+        public const int WeaverLevel=1,BlockerLevel=3,TailgaterLevel=4,BrakeCheckerLevel=5,RammerLevel=7,PincerLevel=9,PairLevel=12;
         /// <summary>Average seconds between cars, how many rivals may shadow the player, and the seconds between their attacks.</summary>
         public readonly float SpawnInterval,AttackGap;
         public readonly int Attackers;
@@ -33,9 +33,14 @@ namespace TurboVerse
         /// <summary>Width of a weave in metres, and the extra hits an attacking rival takes.</summary>
         public readonly float Weave;
         public readonly int Armour;
+        /// <summary>Most cars on the road, and seconds between one car's shots.</summary>
+        public readonly int MaxCars;
+        public readonly float FireInterval;
+        /// <summary>Ordinary traffic: slowest speed, seconds between lane changes and sideways speed.</summary>
+        public readonly float CruiseSpeed,LaneChange,LaneSpeed;
         /// <summary>A committed attacker shrugs off shots, so holding fire in one lane is no longer a defence.</summary>
         public readonly bool Committed;
-        private readonly float weaver,blocker,brakeChecker,rammer;
+        private readonly float weaver,blocker,brakeChecker,rammer,tailgater,pincer;
         public TrafficTuning(int level)
         {
             var t=Mathf.Clamp01((level-1)/19f);
@@ -49,10 +54,17 @@ namespace TurboVerse
             Weave=Mathf.Lerp(1.5f,3.6f,t);
             Armour=level>=16?2:level>=8?1:0;
             Committed=level>=BrakeCheckerLevel;
-            weaver=level<WeaverLevel?0:Mathf.Lerp(.15f,.25f,t);
-            blocker=level<BlockerLevel?0:Mathf.Lerp(.15f,.2f,t);
-            brakeChecker=level<BrakeCheckerLevel?0:Mathf.Lerp(.08f,.14f,t);
-            rammer=level<RammerLevel?0:Mathf.Lerp(.1f,.24f,t);
+            MaxCars=Mathf.Min(RaceSimulation.EnemyPool,3+level);
+            FireInterval=3/TrackData.Get(level).EnemyFactor;
+            CruiseSpeed=Mathf.Lerp(16,28,t);
+            LaneChange=Mathf.Lerp(3,1.8f,t);
+            LaneSpeed=Mathf.Lerp(2.4f,3.4f,t);
+            weaver=level<WeaverLevel?0:Mathf.Lerp(.15f,.22f,t);
+            blocker=level<BlockerLevel?0:Mathf.Lerp(.15f,.16f,t);
+            brakeChecker=level<BrakeCheckerLevel?0:Mathf.Lerp(.08f,.1f,t);
+            rammer=level<RammerLevel?0:Mathf.Lerp(.1f,.18f,t);
+            tailgater=level<TailgaterLevel?0:Mathf.Lerp(.08f,.12f,t);
+            pincer=level<PincerLevel?0:Mathf.Lerp(.08f,.12f,t);
         }
         /// <summary>Picks a style from this level's spawn table; roll is 0-1. The remainder are ordinary cruisers.</summary>
         public TrafficStyle Pick(float roll)
@@ -60,6 +72,8 @@ namespace TurboVerse
             if((roll-=rammer)<0)return TrafficStyle.Rammer;
             if((roll-=brakeChecker)<0)return TrafficStyle.BrakeChecker;
             if((roll-=blocker)<0)return TrafficStyle.Blocker;
+            if((roll-=tailgater)<0)return TrafficStyle.Tailgater;
+            if((roll-=pincer)<0)return TrafficStyle.Pincer;
             return roll<weaver?TrafficStyle.Weaver:TrafficStyle.Cruiser;
         }
     }
