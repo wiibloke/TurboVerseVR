@@ -1,0 +1,119 @@
+RACE LEGENDS — IMPLEMENT THE COCKPIT AS A REAL UNITY FEATURE
+
+You are working in an existing Unity 6000.3.31f1 URP project targeting standalone Meta Quest VR.
+Do not guess the architecture. Inspect the project before editing anything.
+
+GOAL
+Replace the current crude in-car view (basic boxes, floating HUD panels and disconnected
+steering wheel) with a cohesive, premium arcade racing cockpit inspired by the supplied
+reference image and the included Race Legends Cockpit Starter Pack.
+
+NON-NEGOTIABLE SAFETY RULES
+1. Do not modify vehicle physics, acceleration, braking, steering physics, race flow, scoring,
+   input actions, XR Origin, XR camera tracking, or existing save/settings systems.
+2. Do not move the XR camera to make the cockpit fit. Fit the cockpit to the existing driver
+   eye position and vehicle coordinate system.
+3. Do not create a second speed, gear, RPM, boost, lap or timer calculation.
+4. Do not delete old cockpit/HUD objects until the replacement is built, connected and tested.
+5. Work in small stages. Compile after each stage. Fix every compile error before proceeding.
+6. Preserve existing scripts and serialized references wherever possible. Make backups before
+   destructive changes.
+
+STAGE 1 — PROJECT AUDIT
+Find and report:
+- The vehicle root and its local forward/up axes.
+- The first-person/XR camera and its current local position.
+- Existing cockpit and dashboard objects.
+- Existing steering input value and vehicle steering visual, if any.
+- Existing authoritative speed, gear, RPM and boost variables.
+- Existing lap, timer and position UI systems.
+- The current render pipeline and XR packages.
+Do not edit until this audit is complete. If a variable cannot be identified, ask rather than
+inventing a parallel system.
+
+STAGE 2 — IMPORT STARTER ASSETS
+Use `RaceLegendsCockpitBuilder.cs` and `RaceLegendsCockpitTelemetry.cs` in
+`Assets/RaceLegends/Cockpit/Scripts/`.
+Attach the builder to the correct vehicle root and generate the initial cockpit.
+If the vehicle axes differ from +Z forward / +Y up, adapt the builder's local coordinate
+convention carefully and document the change.
+Do not attach the cockpit to the headset camera.
+
+STAGE 3 — MAKE IT LOOK DESIGNED, NOT PRIMITIVE
+The supplied builder is a functional blockout. Improve its generated geometry:
+- Replace obvious box-like dashboard forms with bevelled, layered dashboard surfaces.
+- Add a continuous dashboard silhouette that wraps naturally around the driver.
+- Make the steering wheel a realistic circular rim with a clean three-spoke hub.
+- Add a recessed instrument binnacle, vents, side door/console shapes and a visible bonnet edge.
+- Keep the windscreen opening wide and the road view unobstructed.
+- Use dark charcoal / graphite PBR surfaces, restrained metallic trim, cyan emissive strips,
+  and small yellow highlights.
+- Use consistent proportions and smooth transitions. Avoid random cubes, floating parts,
+  oversized controls or toy-like geometry.
+- Keep the cockpit symmetrical around the driver's centreline unless the design requires otherwise.
+
+STAGE 4 — VR FIT AND COMFORT
+Use the existing camera's seated eye position as the reference.
+- Steering wheel centre should sit below the natural eye line.
+- Dashboard must not obscure the road or horizon.
+- Windscreen pillars should frame the view without blocking important track visibility.
+- The cockpit must move with the vehicle while the headset camera remains free to track head
+  movement independently.
+- Check left/right head movement and look-down movement in headset.
+- Ensure no cockpit surface intersects the camera near plane or appears inside the player's head.
+- Do not use a screen-locked overlay for physical cockpit geometry.
+
+STAGE 5 — CONNECT LIVE TELEMETRY
+Connect the included telemetry adapter to the existing authoritative controller values.
+Map the actual existing variables to:
+- speed in MPH (or preserve the game's configured units),
+- current gear,
+- normalised RPM,
+- normalised boost,
+- steering input in the range -1 to +1.
+Use the existing values. Do not infer speed from transform movement or create duplicate logic.
+Make the steering wheel rotate smoothly from the existing steering input.
+Connect the display to the existing TMP/UI system if that is already used in the project.
+Keep lap/time/position UI connected to their current race systems.
+
+STAGE 6 — WORLD CONFIGURATIONS
+Create two material profiles using the same cockpit geometry:
+REAL WORLD:
+- graphite / charcoal dashboard,
+- brushed metal trim,
+- subtle cyan lighting,
+- yellow centre marker and small yellow details.
+SCI-FI:
+- darker metallic surfaces,
+- brighter cyan/blue emission,
+- more angular display bezels,
+- restrained futuristic accents.
+Do not duplicate the whole cockpit implementation for the two themes.
+
+STAGE 7 — META QUEST PERFORMANCE
+- Use URP-compatible materials.
+- Prefer baked/emissive visual detail over multiple realtime lights.
+- Avoid expensive transparency, reflective effects and post-processing dependencies.
+- Keep mesh/material counts sensible and reuse materials.
+- Avoid per-frame allocations and repeated GetComponent calls.
+- Keep the cockpit geometry static apart from the steering wheel and necessary indicators.
+- Test on the actual Quest target, not only in the Editor.
+
+STAGE 8 — VALIDATION
+Before declaring completion:
+- Confirm project compiles with zero errors.
+- Confirm cockpit is parented to vehicle, not camera.
+- Confirm steering wheel follows actual steering.
+- Confirm displayed speed/gear/boost match existing HUD values.
+- Confirm race timer/lap/position still work.
+- Confirm cockpit does not obscure the road in seated VR.
+- Confirm no duplicate HUDs remain.
+- Provide a concise list of changed files, inspector setup steps and any unresolved issues.
+
+VISUAL QUALITY BAR
+The final view should feel like sitting in a deliberately designed arcade supercar:
+a coherent dashboard, circular sports steering wheel, integrated instruments, clean windscreen
+frame, believable materials, controlled cyan lighting and a clear view of the track.
+If the result still looks like primitive cubes arranged around a camera, it is not finished.
+Do not claim success based only on code generation or a successful compile. Inspect the scene
+and compare the in-game result against the reference.

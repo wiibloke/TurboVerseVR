@@ -35,8 +35,10 @@ Enter selects, arrows navigate/steer, Up accelerates, Down brakes, Space fires,
 C changes camera, Escape pauses/returns, P previews a selected level, and
 Tab enables session-only All Levels in Editor. B is Editor-only world debug.
 Default Quest controls use left stick/trigger to steer/accelerate and right
-trigger to brake; A/X selects/fires, B goes back or pauses, Y (left controller)
-or gamepad X changes camera, and the menu button pauses. Left-handed settings
+trigger to brake; A/X selects/fires, Y (left controller) or gamepad X changes
+camera, and the menu button (gamepad Start) pauses. During a race B (H on a
+keyboard) hides or shows the race HUD and the choice is remembered; in menus
+and on the pause screen B still goes back. Left-handed settings
 swap the steering and gas controller.
 Quest 3 is the optimization target; Quest 2 is an explicit fallback and
 Ultra is not enabled for Quest 2/3S/unknown devices. Refresh requests are
@@ -115,19 +117,36 @@ leaderboard screenshots to `Builds/Results`.
 
 Select **Race** on any level. With **Immersive VR** selected on the
 home screen, Y/left controller, gamepad X or C (desktop) cycles from farthest
-to closest: overhead, chase, then in-car cockpit. In Classic Arcade the
-closest view is the lower exterior camera instead. The cycle wraps back to
-overhead; an explicitly saved camera remains selected until changed.
-The race HUD has the glowing score, LEVEL and TIME (top left), speed and gear progress (top right), damage
-(bottom left) and fire power (bottom right). The score and speed panels have matching heights; the segmented BOOST bar sits in the speed panel and drains with remaining turbo. Track position is not displayed.
-The corner layout stays clear of the road in both chase and cockpit views.
-The cockpit adds a low, fixed charcoal dashboard, side pillars and a round
-racing wheel that responds to steering. The dashboard stays with the car
-while the player looks around; it provides a stable reference without
-blocking the forward road. The corner instruments remain separate from the
-dashboard and the exterior cameras are unchanged. In VR the menus are centred at eye level and
+to closest: overhead, chase, close, in-car, then front, and wraps back to
+overhead. The front camera sits 1.5 m above the road just ahead of the nose.
+The view changes without an on-screen camera name; a saved camera stays
+selected until changed. In the headset the overhead view tilts so the car sits
+near the middle of a level gaze. Exterior cameras allow for the headset's own
+height, so they keep the same framing for every player.
+Exterior views use a smoked-glass HUD: a ribbon with LEVEL, score and TIME above
+the road (to the left in the overhead view), DAMAGE and FIRE in the left
+cluster, and speed, gear and BOOST in the right cluster. In the headset the
+clusters turn towards the driver. Hiding the HUD leaves the in-car dashboard lit.
+`-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureCameras` renders every
+camera to `Builds/Cameras`.
+The cockpit is a sealed cabin attached to the vehicle, not the XR camera, so
+no road shows below the windscreen and window line. It is authored around the
+driver's eye: the headset's resting position is read when the in-car view is
+selected, a race starts or the view is recentred, and the cabin is fitted to
+it. The tracked camera is never moved, and leaning or looking around leaves the
+cabin still. It takes the seat's heading rather than the body's cosmetic slip.
+The existing readouts move onto the dashboard screens in this view (speed, gear,
+RPM as gear progress and boost in the middle, damage left, fire right) and
+return to the HUD in exterior views. REAL WORLD uses graphite, silver and
+yellow; SCI-FI recolours the same geometry with brighter cyan. The cabin and
+wheel share one material and two draw calls, with occlusion and strip-light
+spill baked into vertex colours. Regenerate it from this folder with
+`blender -b --factory-startup --python-exit-code 1 --python Tools/Blender/turboverse_cockpit.py`,
+which fails if the road could be seen through the cabin.
+`-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureCockpit` renders the
+cabin from several head positions to `Builds/Cockpit`.
+In VR the menus are centred at eye level and
 fill the view. The race HUD stays fixed to the course rather than following head movement, with dark neon-edged panels spread to the outer edges and the lower readouts below the car. The comfort vignette is head-locked and darkens only the edges.
-The HUD is raised with the score at the top left.
 Both drag races use a clear blue airfield sky and a large sun. Hangars have
 pitched roofs, ribbed walls, segmented doors and signs; parked aircraft have
 shaped fuselages, swept wings, engines, cockpit glazing and landing gear.
@@ -166,9 +185,9 @@ gantry in cool, translucent mist. Taking the indicated lane clears the mist as
 you pass beneath the sign; a cyan arch sweeps out and recedes behind the car.
 The same treatment is used for TERRA to NEON and NEON to TERRA.
 
-For the existing sideload installation, use
-`adb install -r Builds/TurboVerseVR-Premium-signed.apk` after authorizing
-USB debugging. `-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureOpenRoad`
+To update the existing sideload installation, authorize USB debugging and run
+`../scripts/deploy-quest.sh` after the Android build. It signs the APK with the
+installed app's identity, updates it in place and launches it. `-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureOpenRoad`
 with graphics enabled writes both camera views for each world, signs, a bend,
 a close-up and a Level 2 control to `Builds/OpenRoad`. The comparison views
 force the world at the same station; they are not headset captures.

@@ -5,6 +5,17 @@ prototype: twenty 180-second levels, with no external services or paid assets.
 Classic Arcade is playable; the native Quest edition also includes an
 Immersive VR mode and spatial menus, HUD and controller input.
 
+## Implement GitHub issues with Copilot
+
+Use `/implement-ussue 38` or `/implement-ussue 38, 30` in Copilot Chat to
+review the priorities and GitHub issue, confirm an implementation plan, run
+tests and builds, and push verified changes with issue-closing references.
+After a successful native build it also updates a connected Quest with
+`scripts/deploy-quest.sh`, which you can run yourself at any time.
+The tracked [issue priorities](./TurboVerseVR-issue-priorities.txt) are updated
+with `[SOLVED]` for completed issues. The native Unity project is in
+[`TurboVerseVR/`](./TurboVerseVR/).
+
 ## Play locally
 
 ```bash

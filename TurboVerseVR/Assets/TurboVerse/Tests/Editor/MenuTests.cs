@@ -71,24 +71,22 @@ public sealed class MenuTests
         {
             state.LastDemo=i;Assert.AreNotEqual(i,state.NextDemo(i-1));Assert.That(state.NextDemo(i-1),Is.InRange(1,20));
         }
-        for(var i=0;i<3;i++){state.LastCamera=i;Assert.AreNotEqual(i,state.NextCamera(i));Assert.That(state.NextCamera(i),Is.InRange(0,2));}
-        state.Quality=QualityPreset.Medium;state.LastCamera=1;Assert.AreEqual(0,state.NextCamera(1));
+        for(var i=0;i<5;i++){state.LastCamera=ArcadeMenuState.CameraOrder[i];Assert.AreNotEqual(state.LastCamera,state.NextCamera(i));}
+        state.Quality=QualityPreset.Medium;
+        for(var i=0;i<4;i++){state.LastCamera=ArcadeMenuState.FrontCamera;Assert.AreNotEqual(ArcadeMenuState.OverheadCamera,state.NextCamera(i));}
         state.BeginDemo(12,2);Assert.AreEqual(12,state.LastDemo);Assert.AreEqual(2,state.LastCamera);Assert.AreEqual(0,state.Idle);
         var race=new RaceSimulation();race.Start(4,RaceMode.AttractDemo,1);race.ApplyDamage(100);
         Assert.AreEqual(0,race.Damage);Assert.AreEqual(RaceState.Playing,race.State);
     }
     [Test]
-    public void CameraCycleRunsFromOverheadToChaseToCockpit()
+    public void CameraCycleVisitsEveryCameraInOrderAndWraps()
     {
-        Assert.AreEqual(ArcadeMenuState.ChaseCamera,ArcadeMenuState.CycleCamera(ArcadeMenuState.OverheadCamera));
-        Assert.AreEqual(ArcadeMenuState.CockpitCamera,ArcadeMenuState.CycleCamera(ArcadeMenuState.ChaseCamera));
-        Assert.AreEqual(ArcadeMenuState.OverheadCamera,ArcadeMenuState.CycleCamera(ArcadeMenuState.CockpitCamera));
-        var state=new ArcadeMenuState{LastCamera=ArcadeMenuState.OverheadCamera};
-        Assert.AreEqual(ArcadeMenuState.ChaseCamera,state.NextCamera(0));
-        state.LastCamera=ArcadeMenuState.ChaseCamera;
-        Assert.AreEqual(ArcadeMenuState.CockpitCamera,state.NextCamera(1));
-        state.LastCamera=ArcadeMenuState.CockpitCamera;
-        Assert.AreEqual(ArcadeMenuState.OverheadCamera,state.NextCamera(2));
+        var order=ArcadeMenuState.CameraOrder;
+        CollectionAssert.AreEqual(new[]{"OVERHEAD","CHASE","CLOSE","IN-CAR","FRONT"},System.Array.ConvertAll(order,ArcadeMenuState.CameraName));
+        for(var i=0;i<order.Length;i++)Assert.AreEqual(order[(i+1)%order.Length],ArcadeMenuState.CycleCamera(order[i]));
+        Assert.AreEqual(ArcadeMenuState.OverheadCamera,ArcadeMenuState.CycleCamera(99),"An unknown saved camera recovers");
+        Assert.AreEqual(ArcadeMenuState.CloseCamera,ArcadeMenuState.MigrateCamera(ArcadeMenuState.CockpitCamera,false));
+        Assert.AreEqual(ArcadeMenuState.CockpitCamera,ArcadeMenuState.MigrateCamera(ArcadeMenuState.CockpitCamera,true));
     }
     [Test]
     public void QualityUsesTheCorrectHeadsetAndRefreshAndCannotSelectUltraOnQuest2()
@@ -344,41 +342,47 @@ public sealed class MenuTests
         finally{Object.DestroyImmediate(go);}
     }
     [Test]
-    public void GamepadBPausesRaceAudioAndXStillChangesCamera()
+    public void GamepadBTogglesTheHudStartPausesAndXChangesCamera()
     {
+        var keys=new[]{"turbo.camera","turbo.cameraV2","turbo.hud"};
+        var saved=System.Array.ConvertAll(keys,k=>PlayerPrefs.HasKey(k)?PlayerPrefs.GetInt(k):(int?)null);
         var device=UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Gamepad>();
-        var go=new GameObject("B pause test");
+        var go=new GameObject("Race buttons");
         try
         {
+            PlayerPrefs.SetInt("turbo.hud",1);
             var game=go.AddComponent<ArcadeGame>();var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            T Field<T>(string name)=>(T)typeof(ArcadeGame).GetField(name,flags).GetValue(game);
             typeof(ArcadeGame).GetMethod("Awake",flags).Invoke(game,null);
-            var race=(RaceSimulation)typeof(ArcadeGame).GetField("race",flags).GetValue(game);
-            var audio=(ArcadeAudio)typeof(ArcadeGame).GetField("audio",flags).GetValue(game);
+            var race=Field<RaceSimulation>("race");var audio=Field<ArcadeAudio>("audio");var hud=Field<ArcadeHud>("hud");
             typeof(ArcadeGame).GetField("running",flags).SetValue(game,true);
             race.Start(1,RaceMode.ExplicitLevel);audio.PlayRace(1);
-            var cameraMode=(int)typeof(ArcadeGame).GetField("cameraMode",flags).GetValue(game);
-            var source=go.GetComponents<AudioSource>()[0];source.time=2;
-            var time=source.time;
-            UnityEngine.InputSystem.InputSystem.QueueStateEvent(device,new UnityEngine.InputSystem.LowLevel.GamepadState().WithButton(UnityEngine.InputSystem.LowLevel.GamepadButton.East));
-            UnityEngine.InputSystem.InputSystem.Update();
-            typeof(ArcadeGame).GetMethod("Update",flags).Invoke(game,null);
+            void Press(UnityEngine.InputSystem.LowLevel.GamepadButton button)
+            {
+                foreach(var state in new[]{new UnityEngine.InputSystem.LowLevel.GamepadState().WithButton(button),new UnityEngine.InputSystem.LowLevel.GamepadState()})
+                {
+                    UnityEngine.InputSystem.InputSystem.QueueStateEvent(device,state);
+                    UnityEngine.InputSystem.InputSystem.Update();
+                    typeof(ArcadeGame).GetMethod("Update",flags).Invoke(game,null);
+                }
+            }
+            Press(UnityEngine.InputSystem.LowLevel.GamepadButton.East);
+            Assert.IsFalse(race.Paused);Assert.IsFalse(hud.HudVisible);Assert.AreEqual(0,PlayerPrefs.GetInt("turbo.hud"));
+            Press(UnityEngine.InputSystem.LowLevel.GamepadButton.East);
+            Assert.IsTrue(hud.HudVisible);Assert.AreEqual(1,PlayerPrefs.GetInt("turbo.hud"));
+            var camera=Field<int>("cameraMode");
+            Press(UnityEngine.InputSystem.LowLevel.GamepadButton.West);
+            Assert.AreEqual(ArcadeMenuState.CycleCamera(camera),Field<int>("cameraMode"));
+            Assert.AreEqual(Field<int>("cameraMode")==ArcadeMenuState.CockpitCamera,hud.Cockpit);
+            Press(UnityEngine.InputSystem.LowLevel.GamepadButton.Start);
             Assert.IsTrue(race.Paused);Assert.IsTrue(audio.Paused);
-            Assert.AreEqual(time,source.time,.1f);
-            typeof(ArcadeGame).GetMethod("ResumePause",flags).Invoke(game,null);
-            Assert.IsFalse(race.Paused);Assert.IsFalse(audio.Paused);
-            UnityEngine.InputSystem.InputSystem.QueueStateEvent(device,new UnityEngine.InputSystem.LowLevel.GamepadState());
-            UnityEngine.InputSystem.InputSystem.Update();
-            typeof(ArcadeGame).GetMethod("Update",flags).Invoke(game,null);
-            UnityEngine.InputSystem.InputSystem.QueueStateEvent(device,new UnityEngine.InputSystem.LowLevel.GamepadState().WithButton(UnityEngine.InputSystem.LowLevel.GamepadButton.West));
-            UnityEngine.InputSystem.InputSystem.Update();
-            typeof(ArcadeGame).GetMethod("Update",flags).Invoke(game,null);
-            Assert.IsFalse(race.Paused);
-            Assert.AreEqual(ArcadeMenuState.CycleCamera(cameraMode),typeof(ArcadeGame).GetField("cameraMode",flags).GetValue(game));
         }
         finally
         {
             Object.DestroyImmediate(go);
             UnityEngine.InputSystem.InputSystem.RemoveDevice(device);
+            for(var i=0;i<keys.Length;i++){if(saved[i].HasValue)PlayerPrefs.SetInt(keys[i],saved[i].Value);else PlayerPrefs.DeleteKey(keys[i]);}
+            PlayerPrefs.Save();
         }
     }
     [Test]

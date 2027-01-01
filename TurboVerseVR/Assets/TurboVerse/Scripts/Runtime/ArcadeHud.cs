@@ -12,7 +12,7 @@ namespace TurboVerse
         private RectTransform menu, race;
         private Font font;
         private Color accent;
-        private Text options,diagnostics,status,statusDetail;public int CameraMode;
+        private Text options,diagnostics,status,statusDetail;
         public bool Cockpit;
         public bool Immersive,Comfort=true,Kph;
         private Image vignette;
@@ -21,10 +21,17 @@ namespace TurboVerse
         private readonly Sprite[,] upgradeArt=new Sprite[4,2];
         private WorldKind shown=WorldKind.Real;
         private OpenRoadInstruments instruments;
+        private ArcadeWorld world;
         private ArcadeMenuUI front;
         private ArcadeCelebration celebration;
         private ArcadeNotifications notifications;
         private Button pauseResume,pauseExit,pauseMini,pauseSettings;
+        private const float NoticeTime=2.6f;
+        /// <summary>The floating race HUD; the dashboard screens are part of the car and stay lit.</summary>
+        public bool HudVisible=true;
+        private Image toast;
+        private Text toastText;
+        private float toastUntil;
         private RectTransform loading;
         private Text loadingTitle,loadingDetail,loadingPercent;
         private Image loadingFill;
@@ -107,9 +114,14 @@ namespace TurboVerse
             Graphic("Dashboard backing",dashboard,Vector2.zero,new Vector2(520,95),Badge(),ArcadeArt.ColorFrom("#121B29"));
             dashboardText=Label("Dashboard text",dashboard,Vector2.zero,new Vector2(490,75),"",29,ArcadeArt.White);
             dashboard.gameObject.SetActive(false);
-            instruments=new OpenRoadInstruments(root,rig,font);
+            toast=Graphic("HUD message",root,Vector2.zero,new Vector2(480,64),DashboardArt.Glass(480,64,26,26,DashboardArt.Layer.Fill),ArcadeArt.White);
+            toast.raycastTarget=false;
+            toastText=Label("HUD message text",toast.rectTransform,Vector2.zero,new Vector2(460,50),"",26,ArcadeArt.White);
+            toast.gameObject.SetActive(false);
+            world=rig.GetComponentInParent<ArcadeWorld>();
+            instruments=new OpenRoadInstruments(root,rig,font,world?world.Car:null);
             front=new ArcadeMenuUI(root,font);
-            var world=rig.GetComponentInParent<ArcadeWorld>();if(world)world.HeadsetAligned+=front.Recenter;
+            if(world)world.HeadsetAligned+=front.Recenter;
             celebration=new ArcadeCelebration(root);
             notifications=new ArcadeNotifications(root,font);
             loading=Panel("Level loading",root,new Vector2(0,MenuY),new Vector2(1280,720));
@@ -293,12 +305,28 @@ namespace TurboVerse
             root.localScale=new Vector3(.0018f,.0018f,.0018f*depth);
         }
 
+        public void Toast(string text)
+        {
+            toastText.text=text;
+            toastUntil=string.IsNullOrEmpty(text)?0:Time.unscaledTime+NoticeTime;
+        }
+
         public void UpdateHud(RaceSimulation race,bool running,bool paused,bool preview,int selected,string message)
         {
             celebration.Tick(Time.unscaledDeltaTime);
             FollowViewTilt(running&&!race.OnEntryLane);
+            if(Xr&&world)
+            {
+                root.localRotation=world.ViewTilt;
+                root.localPosition=world.ViewTilt*HudAnchor+(running?world.SeatEye:Vector3.zero);
+            }
+            var inside=running&&Cockpit&&(!race.InMiniGame||race.OnEntryLane);
+            var seat=world?world.SeatEye:Vector3.zero;
             var road=running&&!race.InMiniGame;
-            notifications.Show(road&&!paused);
+            toast.gameObject.SetActive(running&&!paused&&Time.unscaledTime<toastUntil);
+            toast.rectTransform.anchoredPosition=new Vector2(0,Xr?330:235);
+            toast.rectTransform.localScale=Vector3.one*(Xr?1.35f:.85f);
+            notifications.Show(road&&!paused&&HudVisible);
             if(running&&!paused)notifications.Tick(Time.unscaledDeltaTime);
             if(road&&!paused)Hazards(race);else notifications.Hazard(null,null,null,null);
             var comfort=running&&Immersive&&Comfort;
@@ -316,8 +344,8 @@ namespace TurboVerse
                 "LEVEL "+race.Level+"  "+(remaining/60)+":"+(remaining%60).ToString("D2")+"  P"+race.Position;
             var multiplier=race.EntryBoost?16:race.Phase==RacePhase.Maze?race.Maze.Drive:Mathf.Lerp(race.Drive,16,race.TurboPower);
             if(race.Phase==RacePhase.Maze||race.Phase==RacePhase.TunnelBreakerTravel&&race.Entry!=null&&race.Entry.Maze&&!race.BreakerReturning)remaining=Mathf.CeilToInt(race.Maze.Remaining);
-            instruments.Kph=Kph;
-            instruments.Show(open,running&&Cockpit&&(!race.InMiniGame||race.OnEntryLane),race,remaining,Mathf.RoundToInt(multiplier),preview?"DEMO • PRESS ANY KEY / TAP TO EXIT":message);
+            instruments.Kph=Kph;instruments.Overhead=world&&world.Overhead;
+            instruments.Show(open,HudVisible,inside,seat,race,remaining,Mathf.RoundToInt(multiplier),preview?"DEMO • PRESS ANY KEY / TAP TO EXIT":message);
             speed.text="x"+Mathf.RoundToInt(multiplier);
             speedFill.fillAmount=multiplier/16;
             damage.text=race.Damage+"%"; damageFill.fillAmount=(100-race.Damage)/100f;
@@ -338,7 +366,7 @@ namespace TurboVerse
             menuTitle.text=paused?"PAUSED":"TURBOVERSE VR";
             menuDetail.text=paused?"CONTINUE THE RACE":race.World==WorldKind.Neon?"NEON SKIES / NEON":"COUNTRYSIDE RUSH / TERRA";
             menuAction.text=paused?"A / ENTER  RESUME":"LEVEL "+selected+"  /  "+(preview?"DEMO / AUTOPILOT":"RACE");
-            menuHint.text=paused?"A / ENTER  RESUME    •    B / Y  EXIT":"A / ENTER  RACE    •    P  PREVIEW    •    STICK / ARROWS  LEVEL";
+            menuHint.text=paused?"A / ENTER  RESUME    •    B  EXIT":"A / ENTER  RACE    •    P  PREVIEW    •    STICK / ARROWS  LEVEL";
             if(running&&paused)options.gameObject.SetActive(false);
             menu.localScale=Vector3.one*(Xr?running&&paused?MenuScale:2:running&&paused?1.3f:1);
             menu.anchoredPosition=new Vector2(0,Xr?MenuY:0);

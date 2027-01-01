@@ -5,17 +5,27 @@ using static TurboVerse.ArcadeArt;
 
 namespace TurboVerse
 {
-    // Four corner dials keep the road and cockpit wheel clear.
+    // One set of live readouts with two homes. Exterior views show a score ribbon and two angled clusters
+    // clear of the road; the in-car view moves them onto the dashboard screens.
     public sealed class OpenRoadInstruments
     {
         public const float MphPerMultiplier=22.5f,KphPerMph=1.609344f,BottomXr=-500,BottomDesktop=-450;
         public bool Kph;
-        private readonly RectTransform group,bar,right,hullCorner,boostCorner,scoreTab,pod;
-        private readonly Text level,time,hullLabel,hullValue,speed,units,gear,score,boostLabel,fire,notice,status,statusDetail;
+        /// <summary>From above, the road ahead fills the middle of the view, so the ribbon moves aside.</summary>
+        public bool Overhead;
+        private readonly RectTransform group,bar,right,hullCorner,boostCorner,scoreTab,pod,statusPanel;
+        private readonly Text level,time,hullLabel,hullValue,fireLabel,speed,units,gear,score,boostLabel,fire,notice,status,statusDetail;
         private readonly Image hull,arc,firePower,bolt,entryPlate;
         private readonly Image[] cells=new Image[6];
         private readonly List<Image> rims=new List<Image>(),accents=new List<Image>();
-        private readonly Transform shell,wheel;
+        private readonly Transform shell,wheel,rig,vehicle;
+        private readonly RaceLegendsCockpitTelemetry telemetry=new RaceLegendsCockpitTelemetry();
+        private readonly RectTransform physical,leftScreen,rightScreen;
+        private readonly Image arcTrack;
+        private readonly CockpitTheme theme;
+        private bool physicalMode;
+        private readonly GameObject compactScore;
+        private readonly List<GameObject> scoreRibbon;
         private readonly Font font;
         private readonly Camera view;
         private bool cockpit,entry;
@@ -24,34 +34,41 @@ namespace TurboVerse
         private readonly Sprite plate=ArcadeArt.Sprite("Carbon plate",128,(x,y)=>
             x<22-y*.16f||x>105+y*.16f?Color.clear:new Color(.024f,.054f,.13f,.92f));
 
-        public OpenRoadInstruments(RectTransform canvas,Transform rig,Font font)
+        public OpenRoadInstruments(RectTransform canvas,Transform rig,Font font,Transform vehicle=null)
         {
             this.font=font;
+            this.rig=rig;
+            this.vehicle=vehicle;
             view=canvas.GetComponent<Canvas>().worldCamera;
             group=Rect("Open Road HUD",canvas,0,0,1280,720);
             bar=Rect("Dashboard",group,0,0,1280,720);
 
-            level=Label(bar,"Level",-85,210,24,170);
-            time=Label(bar,"Time",85,210,24,140);
-            hullCorner=Rect("Hull corner",bar,-500,-260,180,120);
-            Style(hullCorner,180,120);
+            scoreTab=Rect("Score tab",bar,0,0,360,220);
+            compactScore=Style(scoreTab,360,220);
+            scoreRibbon=Glass(scoreTab,680,96,34,34);
+            level=Label(scoreTab,"Level",-85,-60,24,220);
+            time=Label(scoreTab,"Time",85,-60,24,220);
+
+            statusPanel=Rect("Status panel",bar,0,0,330,172);
+            Glass(statusPanel,330,172,0,30);
+            hullCorner=Rect("Hull corner",bar,0,0,180,120);
             hullLabel=Caption(hullCorner,"DAMAGE",0,34);
             hullValue=Label(hullCorner,"Hull value",0,-5,34,110);
             hull=Meter(hullCorner,"Hull",0,-45,110,false);
-
-            right=Frame("Boost wing",500,-260,180,130,(u,v)=>DashboardArt.Inside(DashboardArt.Wing,u,v),(u,v)=>u<.1f,true);
-            Caption(right,"FIRE",0,34);
+            right=Rect("Boost wing",bar,0,0,180,130);
+            fireLabel=Caption(right,"FIRE",0,34);
             fire=Label(right,"Fire",0,-5,34,100);
             firePower=Meter(right,"Fire power",0,-45,110,true);
-            pod=Frame("Speed pod",500,260,260,220,DashboardArt.Pod,(u,v)=>v<.3f,false);
-            var track=Image(pod,"Speed arc track",0,12,160,80,HalfDial());
-            track.color=new Color(.17f,.26f,.37f,.7f);
+
+            pod=Rect("Speed pod",bar,0,0,380,172);
+            Glass(pod,380,172,30,0);
+            arcTrack=Image(pod,"Speed arc track",0,12,160,80,HalfDial());
+            arcTrack.color=new Color(.17f,.26f,.37f,.7f);
             arc=Image(pod,"Speed arc",0,12,160,80,DashboardArt.Arc());
             arc.type=UnityEngine.UI.Image.Type.Filled;arc.fillMethod=UnityEngine.UI.Image.FillMethod.Radial180;
             arc.fillOrigin=(int)UnityEngine.UI.Image.Origin180.Bottom;arc.fillClockwise=true;
             speed=Label(pod,"Speed",0,25,60,140);
             units=Label(pod,"Units",0,-15,15,85);
-            Caption(pod,"SPEED",0,80);
             gear=Label(pod,"Gear",-55,-55,14,100);
             boostCorner=Rect("Boost corner",pod,0,-82,190,40);
             boostLabel=Label(boostCorner,"Boost label",58,20,13,110);
@@ -63,13 +80,11 @@ namespace TurboVerse
                 cells[i]=Image(boostCorner,"Boost "+i,x,-8,20,14,DashboardArt.Segment());
                 cells[i].type=UnityEngine.UI.Image.Type.Filled;cells[i].fillMethod=UnityEngine.UI.Image.FillMethod.Horizontal;cells[i].fillOrigin=0;cells[i].fillAmount=0;
             }
-            scoreTab=Frame("Score tab",-500,275,360,220,(u,v)=>DashboardArt.Inside(DashboardArt.Tab,u,v),null,false);
             score=Label(scoreTab,"Score value",0,25,72,340);
             score.rectTransform.sizeDelta=new Vector2(340,100);
             var glow=score.gameObject.AddComponent<Outline>();glow.effectColor=Cyan;glow.effectDistance=new Vector2(3,-3);
             var glowWide=score.gameObject.AddComponent<Outline>();glowWide.effectColor=new Color(.05f,.35f,1,.5f);glowWide.effectDistance=new Vector2(6,-6);
             score.color=ColorFrom("#DCFDFF");
-            scoreTab.SetAsFirstSibling();
 
             notice=Label(group,"Message",0,0,26,700);
             entryPlate=Rect("Entry cue",group,0,0,480,96).gameObject.AddComponent<Image>();
@@ -80,51 +95,71 @@ namespace TurboVerse
             shell=new GameObject("Open Road interior").transform;
             shell.SetParent(rig,false);
             wheel=BuildCockpit();
+            telemetry.SteeringWheel=wheel;
+            theme=shell.GetComponent<CockpitTheme>();
+            physical=Screen("Cockpit digital display",0,430,135);
+            leftScreen=Screen("Cockpit damage display",-1,185,122);
+            rightScreen=Screen("Cockpit fire display",1,185,122);
+            Label(physical,"RPM",-62,-50,11,40);
+            Arrange(false);
             group.gameObject.SetActive(false);shell.gameObject.SetActive(false);
         }
 
         private Transform BuildCockpit()
         {
-            var material=ArcadeArt.Material(White,true);
-            material.SetFloat("_Fog",0);material.SetFloat("_Cull",0);
-            var dark=ColorFrom("#101927");var edge=ColorFrom("#1C3048");var spoke=ColorFrom("#3B526D");var cyan=ColorFrom("#36DFFF");var amber=ColorFrom("#FFBE38");
-            var dash=new ArcadeMesh();
-            // The curved dashboard and side pillars frame the road; none of this geometry enters the forward sightline.
-            dash.Panel(new Vector3(-1.3f,-.48f,1.18f),new Vector3(1.3f,-.48f,1.18f),new Vector3(1.3f,-.65f,.7f),new Vector3(-1.3f,-.65f,.7f),edge);
-            dash.Panel(new Vector3(-1.3f,-.65f,.7f),new Vector3(1.3f,-.65f,.7f),new Vector3(1.3f,-.96f,.65f),new Vector3(-1.3f,-.96f,.65f),dark);
-            dash.Panel(new Vector3(-1.3f,-.48f,1.18f),new Vector3(1.3f,-.48f,1.18f),new Vector3(1.3f,-.53f,1.13f),new Vector3(-1.3f,-.53f,1.13f),dark);
-            dash.Panel(new Vector3(-1.3f,-.49f,1.13f),new Vector3(1.3f,-.49f,1.13f),new Vector3(1.3f,-.50f,1.10f),new Vector3(-1.3f,-.50f,1.10f),ColorFrom("#245D80"));
-            for(var side=-1;side<=1;side+=2)
-            {
-                var outer=side*1.34f;var inner=side*1.09f;
-                dash.Panel(new Vector3(inner,-.48f,1.18f),new Vector3(inner,.30f,1.18f),new Vector3(outer,.52f,.67f),new Vector3(outer,-.78f,.67f),dark);
-                dash.Panel(new Vector3(inner,-.48f,1.18f),new Vector3(inner,.30f,1.18f),new Vector3(inner+side*.065f,.34f,1.10f),new Vector3(inner+side*.065f,-.54f,1.10f),edge);
-                dash.Panel(new Vector3(inner+side*.015f,-.43f,1.16f),new Vector3(inner+side*.015f,.24f,1.16f),new Vector3(inner+side*.032f,.25f,1.14f),new Vector3(inner+side*.032f,-.45f,1.14f),cyan);
-                dash.Panel(new Vector3(side*.25f,-.51f,1.08f),new Vector3(side*.64f,-.51f,1.08f),new Vector3(side*.73f,-.57f,.91f),new Vector3(side*.35f,-.57f,.91f),dark);
-                dash.Panel(new Vector3(side*.28f,-.50f,1.065f),new Vector3(side*.62f,-.50f,1.065f),new Vector3(side*.70f,-.56f,.90f),new Vector3(side*.36f,-.56f,.90f),cyan);
-                dash.Panel(new Vector3(side*.72f,-.56f,.91f),new Vector3(side*.83f,-.56f,.91f),new Vector3(side*.91f,-.60f,.80f),new Vector3(side*.80f,-.60f,.80f),amber);
-            }
-            dash.Panel(new Vector3(-.30f,-.505f,1.10f),new Vector3(.30f,-.505f,1.10f),new Vector3(.30f,-.525f,1.05f),new Vector3(-.30f,-.525f,1.05f),dark);
-            dash.Panel(new Vector3(-.25f,-.505f,1.085f),new Vector3(.25f,-.505f,1.085f),new Vector3(.25f,-.515f,1.06f),new Vector3(-.25f,-.515f,1.06f),cyan);
-            dash.Panel(new Vector3(-.09f,-.49f,1.08f),new Vector3(.09f,-.49f,1.08f),new Vector3(.065f,-.52f,1.02f),new Vector3(-.065f,-.52f,1.02f),spoke);
-            ArcadeMesh.Attach(shell,"Fixed dashboard",dash.Bake("Fixed cockpit dashboard"),material);
+            return RaceLegendsCockpitBuilder.Build(vehicle,shell);
+        }
 
-            var column=new GameObject("Steering column").transform;
-            column.SetParent(shell,false);
-            column.localPosition=new Vector3(0,-.52f,.82f);column.localRotation=Quaternion.Euler(24,0,0);column.localScale=Vector3.one*.9f;
-            var mount=new ArcadeMesh();
-            mount.Box(dark,new Vector3(0,-.20f,.13f),new Vector3(.12f,.38f,.15f),-12);
-            ArcadeMesh.Attach(column,"Wheel mount",mount.Bake("Cockpit wheel mount"),material);
-            var rim=new ArcadeMesh();
-            rim.Torus(dark,Vector3.zero,.29f,.035f);
-            rim.Torus(edge,Vector3.zero,.288f,.040f,-.095f,.095f);
-            rim.Torus(amber,Vector3.zero,.291f,.043f,-.045f,.045f);
-            rim.Box(spoke,new Vector3(-.15f,-.01f,0),new Vector3(.25f,.05f,.025f));
-            rim.Box(spoke,new Vector3(.15f,-.01f,0),new Vector3(.25f,.05f,.025f));
-            rim.Box(spoke,new Vector3(0,-.15f,0),new Vector3(.055f,.23f,.025f));
-            rim.Oval(dark,new Vector3(0,-.02f,-.025f),new Vector3(.095f,.08f,.055f));
-            rim.Oval(spoke,new Vector3(0,-.02f,-.055f),new Vector3(.072f,.06f,.035f));
-            return ArcadeMesh.Attach(column,"Steering wheel",rim.Bake("Racing wheel"),material).transform;
+        private RectTransform Screen(string name,int side,int width,int height)
+        {
+            var go=new GameObject(name,typeof(RectTransform),typeof(Canvas));
+            go.transform.SetParent(shell,false);
+            var canvas=go.GetComponent<Canvas>();canvas.renderMode=RenderMode.WorldSpace;canvas.worldCamera=view;canvas.sortingOrder=101;
+            var rect=go.GetComponent<RectTransform>();rect.sizeDelta=new Vector2(width,height);rect.localScale=Vector3.one*.001f;
+            CockpitInterior.Mount(rect,side);
+            return rect;
+        }
+
+        // The same readouts move between the race HUD and the dashboard screens, so nothing is shown twice.
+        private void MoveDisplay(bool inside)
+        {
+            if(physicalMode==inside)return;
+            physicalMode=inside;Arrange(inside);
+        }
+
+        private void Arrange(bool inside)
+        {
+            pod.gameObject.SetActive(!inside);statusPanel.gameObject.SetActive(!inside);
+            compactScore.SetActive(inside);foreach(var layer in scoreRibbon)layer.SetActive(!inside);
+            void Place(RectTransform rect,RectTransform parent,float x,float y,float scale=1)
+            {rect.SetParent(parent,false);rect.localPosition=Vector3.zero;rect.localRotation=Quaternion.identity;rect.localScale=Vector3.one*scale;rect.anchoredPosition=new Vector2(x,y);}
+            void Write(Text text,float x,float y,int size,int width,TextAnchor anchor=TextAnchor.MiddleCenter)
+            {
+                text.rectTransform.anchoredPosition=new Vector2(x,y);text.rectTransform.sizeDelta=new Vector2(width,size*1.5f);
+                text.fontSize=size;text.alignment=anchor;
+            }
+            void Row(Text label,Text value,Image fill,bool fromRight)
+            {
+                if(inside){Write(label,0,34,22,110);Write(value,0,-5,34,110);}
+                else{Write(label,-22,9,24,220,TextAnchor.MiddleLeft);Write(value,-2,11,36,200,TextAnchor.MiddleRight);}
+                var size=inside?new Vector2(110,10):new Vector2(230,12);
+                var track=(RectTransform)fill.rectTransform.parent;
+                track.sizeDelta=fill.rectTransform.sizeDelta=size;track.anchoredPosition=new Vector2(inside?0:-17,inside?-45:-20);
+                fill.fillOrigin=inside&&fromRight?1:0;
+            }
+            Write(level,inside?-85:-216,inside?-60:3,inside?24:27,220);
+            Write(time,inside?85:216,inside?-60:3,inside?24:30,220);
+            var home=inside?physical:pod;float dial=inside?0:-58;
+            Place(arcTrack.rectTransform,home,dial,inside?-2:2,inside?1.25f:1.45f);
+            Place(arc.rectTransform,home,dial,inside?-2:2,inside?1.25f:1.45f);
+            Place(speed.rectTransform,home,dial,0);Write(speed,dial,inside?-6:-14,60,170);
+            Place(units.rectTransform,home,dial,0);Write(units,dial,inside?-42:-56,inside?15:18,85);
+            Place(gear.rectTransform,home,0,0);Write(gear,inside?-140:112,inside?-4:34,inside?26:32,150);
+            Place(boostCorner,home,inside?128:110,inside?-8:-28,inside?.78f:.95f);
+            Write(boostLabel,6,18,18,120);bolt.rectTransform.anchoredPosition=new Vector2(-50,18);
+            Place(hullCorner,inside?leftScreen:statusPanel,0,inside?0:38);
+            Place(right,inside?rightScreen:statusPanel,0,inside?0:-36);
+            Row(hullLabel,hullValue,hull,false);Row(fireLabel,fire,firePower,true);
         }
 
         public static float Readout(RaceSimulation race,float multiplier,bool kph)
@@ -148,24 +183,17 @@ namespace TurboVerse
             return image;
         }
 
-        private RectTransform Frame(string name,float x,float y,int width,int height,System.Func<float,float,bool> shape,System.Func<float,float,bool> accent,bool mirror)
+        private List<GameObject> Glass(RectTransform parent,int width,int height,float slantLeft,float slantRight)
         {
-            var panel=Rect(name,bar,x,y,width,height);
-            Style(panel,width,height);
-            var art=Rect("Frame",panel,0,0,width,height);
-            art.localScale=new Vector3(mirror?-1:1,-1,1);
-            Image(art,"Fill",0,0,width,height,DashboardArt.Panel(name,width,height,shape,DashboardArt.Layer.Fill));
-            rims.Add(Image(art,"Rim",0,0,width,height,DashboardArt.Panel(name,width,height,shape,DashboardArt.Layer.Rim)));
-            if(accent!=null)accents.Add(Image(art,"Accent",0,0,width,height,DashboardArt.Panel(name,width,height,shape,DashboardArt.Layer.Accent,accent)));
-            art.gameObject.SetActive(false);
-            return panel;
+            var fill=Image(parent,"Glass",0,0,width,height,DashboardArt.Glass(width,height,slantLeft,slantRight,DashboardArt.Layer.Fill));
+            var rim=Image(parent,"Light line",0,0,width,height,DashboardArt.Glass(width,height,slantLeft,slantRight,DashboardArt.Layer.Rim));
+            var accent=Image(parent,"Flash",0,0,width,height,DashboardArt.Glass(width,height,slantLeft,slantRight,DashboardArt.Layer.Accent));
+            rims.Add(rim);accents.Add(accent);
+            return new List<GameObject>{fill.gameObject,rim.gameObject,accent.gameObject};
         }
 
-        private static void Style(RectTransform parent,int width,int height)
-        {
-            var image=Image(parent,"Styled panel",0,0,width+12,height+12,DashboardArt.Styled(parent.name,width,height));
-            image.rectTransform.SetAsFirstSibling();
-        }
+        private static GameObject Style(RectTransform parent,int width,int height)=>
+            Image(parent,"Styled panel",0,0,width+12,height+12,DashboardArt.Styled(parent.name,width,height)).gameObject;
 
         private static Sprite HalfDial()=>ArcadeArt.Sprite("Low HUD half dial",128,(x,y)=>{
             var radius=Vector2.Distance(new Vector2(x,y),new Vector2(63.5f,0));
@@ -200,7 +228,7 @@ namespace TurboVerse
         {
             tinted=world;
             var neon=world==WorldKind.Neon;
-            var rim=neon?Cyan:ColorFrom("#1E8BFF");
+            var rim=neon?Cyan:ColorFrom("#2FC4EE");
             var accent=neon?Magenta:ColorFrom("#FFC21A");
             foreach(var image in rims)image.color=rim;
             foreach(var image in accents)image.color=accent;
@@ -221,34 +249,34 @@ namespace TurboVerse
             group.localRotation=Quaternion.identity;
             group.localScale=Vector3.one*scale;
             var edge=view&&view.aspect>0?Mathf.Tan(view.fieldOfView*.5f*Mathf.Deg2Rad)*depth*view.aspect:1.8f;
-            var x=xr?750:Mathf.Clamp((edge-.18f)/(.0018f*scale)-80,145,760);
-            pod.anchoredPosition=new Vector2(x,xr?400:320);
-            hullCorner.anchoredPosition=new Vector2(-x,xr?-580:-320);
-            right.anchoredPosition=new Vector2(x,xr?-580:-320);
-            if(xr)
+            var half=edge/(.0018f*scale);
+            if(inside)
             {
-                scoreTab.anchoredPosition=new Vector2(-x,400);
-                level.rectTransform.anchoredPosition=new Vector2(-x-85,340);
-                time.rectTransform.anchoredPosition=new Vector2(-x+85,340);
+                var x=xr?750:Mathf.Clamp(half-180,145,430);
+                scoreTab.anchoredPosition=new Vector2(-x,xr?400:320);
+                score.fontSize=xr?72:52;score.rectTransform.anchoredPosition=new Vector2(0,25);
             }
             else
             {
-                scoreTab.anchoredPosition=new Vector2(-x,320);
-                level.rectTransform.anchoredPosition=new Vector2(-x-85,260);
-                time.rectTransform.anchoredPosition=new Vector2(-x+85,260);
+                // In the headset the clusters sit just under eye level and turn towards the driver.
+                var x=xr?640:Mathf.Clamp(half-205,200,760);var y=xr?-400:-300;
+                scoreTab.anchoredPosition=new Vector2(!Overhead?0:xr?-x-75:-Mathf.Max(0,half-380),xr?150:372);
+                score.fontSize=62;score.rectTransform.anchoredPosition=new Vector2(0,3);
+                statusPanel.anchoredPosition=new Vector2(-x,y);pod.anchoredPosition=new Vector2(x,y);
+                statusPanel.localRotation=Quaternion.Euler(0,xr?-20:0,0);pod.localRotation=Quaternion.Euler(0,xr?20:0,0);
             }
-            score.fontSize=xr?72:52;
-            right.localRotation=Quaternion.identity;
             entryPlate.gameObject.SetActive(entry);
-            var centre=entry?155:170;
+            // Cues hang below the ribbon outside and keep their place under the mirror inside.
+            var drop=inside?0:xr?115:-75;
+            var centre=(entry?155:170)-drop;
             entryPlate.rectTransform.anchoredPosition=new Vector2(0,centre);
             status.fontSize=entry?38:28;
             statusDetail.fontSize=entry?20:18;
             statusDetail.rectTransform.sizeDelta=new Vector2(700,entry?30:26);
             status.rectTransform.sizeDelta=new Vector2(700,entry?54:40);
-            notice.rectTransform.anchoredPosition=new Vector2(0,115);
-            status.rectTransform.anchoredPosition=new Vector2(0,entry?centre+16:170);
-            statusDetail.rectTransform.anchoredPosition=new Vector2(0,entry?centre-20:140);
+            notice.rectTransform.anchoredPosition=new Vector2(0,115-drop);
+            status.rectTransform.anchoredPosition=new Vector2(0,entry?centre+16:centre);
+            statusDetail.rectTransform.anchoredPosition=new Vector2(0,entry?centre-20:centre-30);
         }
 
         public void Status(string title,string detail)
@@ -258,20 +286,24 @@ namespace TurboVerse
             statusDetail.gameObject.SetActive(!string.IsNullOrEmpty(detail));
         }
 
-        public void Show(bool active,bool inside,RaceSimulation race,int remaining,int multiplier,string message)
+        public void Show(bool active,bool visible,bool inside,Vector3 seatEye,RaceSimulation race,int remaining,int multiplier,string message)
         {
+            if(inside)RaceLegendsCockpitBuilder.Seat(shell,rig,seatEye);
             shell.gameObject.SetActive(inside);
+            MoveDisplay(inside);
             var showingEntry=race.EntryAhead||race.OnEntryLane||race.Phase==RacePhase.SpaceLaunch;
             if(active)Layout(inside,showingEntry);
-            group.gameObject.SetActive(active);
+            group.gameObject.SetActive(active&&visible);
             if(!active)return;
             var sci=race.World==WorldKind.SciFi;
             if(tinted!=race.World)Tint(race.World);
+            if(theme)theme.Apply(race.World);
             status.color=entry?(race.EntryBoost?Cyan:sci?Cyan:Gold):White;
             level.text=race.Drag?"AVG x"+race.DragAverage.ToString("0.0")+"/x"+race.DragTarget:"LEVEL "+race.Level.ToString("D2")+" / "+TrackData.CircuitCount;
             time.text="TIME "+(remaining/60)+":"+(remaining%60).ToString("D2");
             var readout=Readout(race,multiplier,Kph);
             speed.text=Mathf.RoundToInt(readout).ToString();
+            speed.color=inside&&sci?Cyan:White;
             units.text=Kph?"KPH":"MPH";
             arc.fillAmount=race.GearProgress;
             gear.text="GEAR "+(race.SpeedGear+1);
@@ -296,7 +328,8 @@ namespace TurboVerse
                 cells[i].fillAmount=Mathf.Clamp01(boost*cells.Length-i);
             }
             notice.text=entry?string.Empty:message;
-            wheel.localRotation=Quaternion.Euler(0,0,-Mathf.Clamp(race.SteeringVelocity/RaceSimulation.SteerLimit(race.SpeedFraction),-1,1)*80f);
+            telemetry.SetTelemetry(readout,race.SpeedGear+1,race.GearProgress,boost,race.SteeringVelocity/RaceSimulation.SteerLimit(race.SpeedFraction));
+            telemetry.Apply();
         }
     }
 }

@@ -71,6 +71,47 @@ namespace TurboVerse
             sprite=Bake(key,textureWidth,textureHeight,pixels);cache[key]=sprite;return sprite;
         }
 
+        /// <summary>Smoked-glass HUD panel baked at twice its size. Slants lean each end inwards towards the bottom;
+        /// the white Rim (light line) and Accent (corner flash) layers are tinted per world.</summary>
+        public static Sprite Glass(int width,int height,float slantLeft,float slantRight,Layer layer)
+        {
+            var key="Glass "+width+"x"+height+" "+slantLeft+" "+slantRight+" "+layer;
+            if(cache.TryGetValue(key,out var sprite)&&sprite)return sprite;
+            int w=width*2,h=height*2;
+            var pixels=new Color32[w*h];
+            Color bottom=ArcadeArt.ColorFrom("#0A0E15"),top=ArcadeArt.ColorFrom("#1D2632");
+            var leanLeft=height/Mathf.Sqrt(height*height+slantLeft*slantLeft);var leanRight=height/Mathf.Sqrt(height*height+slantRight*slantRight);
+            for(var y=0;y<h;y++)for(var x=0;x<w;x++)
+            {
+                float px=(x+.5f)*.5f,py=(y+.5f)*.5f,v=py/height;
+                var left=(px-slantLeft*(1-v))*leanLeft;var right=(width-px-slantRight*(1-v))*leanRight;
+                var edge=Mathf.Min(Mathf.Min(left,right),Mathf.Min(py,height-py));
+                var cover=Mathf.Clamp01(edge*2);
+                var c=Color.clear;
+                if(layer==Layer.Fill)
+                {
+                    c=Color.Lerp(bottom,top,v*v);
+                    c=Color.Lerp(c,Color.white,.05f*Mathf.Clamp01((v-.62f)*30));
+                    c=Color.Lerp(c,ArcadeArt.ColorFrom("#8FA3BC"),.55f*Mathf.Clamp01(1.6f-edge));
+                    c.a=.95f*cover;
+                }
+                else if(layer==Layer.Rim)
+                {
+                    var middle=1-Mathf.Abs(px/width*2-1);
+                    c=new Color(1,1,1,cover*(Mathf.Clamp01(3.2f-py)+.30f*Mathf.Clamp01(1-(py-3)/9f)*Mathf.Clamp01(py-2))*Mathf.SmoothStep(.25f,1,middle*2.2f));
+                }
+                else
+                {
+                    var near=slantLeft>=slantRight?left:right;
+                    c=new Color(1,1,1,Mathf.Clamp01((near-7)*2)*Mathf.Clamp01((11-near)*2)*Mathf.Clamp01((py-14)*2)*Mathf.Clamp01((height-14-py)*2));
+                }
+                pixels[y*w+x]=c;
+            }
+            var texture=new Texture2D(w,h,TextureFormat.RGBA32,true){name=key,filterMode=FilterMode.Trilinear,wrapMode=TextureWrapMode.Clamp};
+            texture.SetPixels32(pixels);texture.Apply(true,true);
+            sprite=Sprite.Create(texture,new Rect(0,0,w,h),new Vector2(.5f,.5f),100);cache[key]=sprite;return sprite;
+        }
+
         public static Sprite Panel(string name,int width,int height,Func<float,float,bool> inside,Layer layer,Func<float,float,bool> accent=null)
         {
             var key=name+"/"+layer;

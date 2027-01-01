@@ -224,6 +224,94 @@ namespace TurboVerse.Editor
             finally{ArcadeHud.SimulateXr=false;}
         }
 
+        // Every camera in selection order, as one level Quest eye and on a desktop display.
+        public static void CaptureCameras()
+        {
+            EditorSettings.asyncShaderCompilation=false;
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+            var output=Path.Combine(Directory.GetCurrentDirectory(),"Builds","Cameras");Directory.CreateDirectory(output);
+            var world=new GameObject("Arcade World").AddComponent<ArcadeWorld>();world.Build();
+            var hud=new GameObject("HUD").AddComponent<ArcadeHud>();hud.Build(world.View,world.Rig);
+            var race=new RaceSimulation();race.Start(1);race.AccelerationAssist=Assist.Medium;
+            for(var i=0;i<900;i++)race.Step(Dt,new RaceInput(Mathf.Clamp(-race.Lateral*.5f,-1,1),true,false,false));
+            typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Turbo)).SetValue(race,2f);
+            race.ApplyDamage(35);
+            void Shot(string name,int mode,bool xr,float height=0,string toast=null)
+            {
+                ArcadeHud.SimulateXr=xr;
+                var head=world.View.transform;head.localPosition=Vector3.up*height;head.localRotation=Quaternion.identity;
+                world.SetCamera(mode,true);
+                hud.Cockpit=mode==ArcadeMenuState.CockpitCamera;hud.Immersive=true;
+                for(var i=0;i<4;i++){world.RenderRace(race);hud.HideFront();hud.UpdateHud(race,true,false,false,race.Level,"");if(toast!=null)hud.Toast(toast);}
+                int width=xr?1024:1280,tall=xr?1024:720;
+                var rt=new RenderTexture(width,tall,24){antiAliasing=4};var image=new Texture2D(width,tall,TextureFormat.RGB24,false);
+                world.View.targetTexture=rt;world.View.aspect=width/(float)tall;if(xr)world.View.fieldOfView=95;
+                for(var i=0;i<2;i++)hud.UpdateHud(race,true,false,false,race.Level,"");
+                UnityEngine.Canvas.ForceUpdateCanvases();world.View.Render();
+                RenderTexture.active=rt;image.ReadPixels(new Rect(0,0,width,tall),0,0);
+                File.WriteAllBytes(Path.Combine(output,name+".png"),image.EncodeToPNG());
+                RenderTexture.active=null;world.View.targetTexture=null;Object.DestroyImmediate(rt);Object.DestroyImmediate(image);
+            }
+            try
+            {
+                for(var i=0;i<ArcadeMenuState.CameraOrder.Length;i++)
+                {
+                    var mode=ArcadeMenuState.CameraOrder[i];var name=i+1+"-"+ArcadeMenuState.CameraName(mode).ToLowerInvariant();
+                    Shot(name,mode,true);Shot(name+"-raised",mode,true,.9f);Shot(name+"-desktop",mode,false);
+                }
+                hud.HudVisible=false;Shot("hud-off",ArcadeMenuState.ChaseCamera,true,0,"HUD OFF   •   B TO SHOW");hud.HudVisible=true;
+                race.SetWorld(WorldKind.Neon);Shot("neon",ArcadeMenuState.ChaseCamera,true);
+            }
+            finally{ArcadeHud.SimulateXr=false;}
+        }
+
+        // One simulated Quest eye inside the cabin. "raised" repeats the view with the headset well above its
+        // tracking origin, where a cabin fixed to the rig would sit far too low.
+        public static void CaptureCockpit()
+        {
+            EditorSettings.asyncShaderCompilation=false;
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+            var output=Path.Combine(Directory.GetCurrentDirectory(),"Builds","Cockpit");Directory.CreateDirectory(output);
+            ArcadeHud.SimulateXr=true;
+            try
+            {
+                var world=new GameObject("Arcade World").AddComponent<ArcadeWorld>();world.Build();
+                var hud=new GameObject("HUD").AddComponent<ArcadeHud>();hud.Build(world.View,world.Rig);
+                var rt=new RenderTexture(1024,1024,24){antiAliasing=4};var image=new Texture2D(1024,1024,TextureFormat.RGB24,false);
+                world.View.targetTexture=rt;
+                var race=new RaceSimulation();
+                void Drive(int level,int steps)
+                {
+                    race.Start(level);race.AccelerationAssist=Assist.Medium;
+                    for(var i=0;i<steps;i++)race.Step(Dt,new RaceInput(Mathf.Clamp(-race.Lateral*.5f,-1,1),true,false,false));
+                }
+                void Shot(string name,float pitch=0,float yaw=0,float height=0)
+                {
+                    var head=world.View.transform;
+                    head.localPosition=Vector3.up*height;head.localRotation=Quaternion.identity;
+                    world.SetCamera(ArcadeMenuState.CockpitCamera,true);
+                    hud.Cockpit=hud.Immersive=true;
+                    for(var i=0;i<4;i++){world.RenderRace(race);hud.HideFront();hud.UpdateHud(race,true,false,false,race.Level,"");}
+                    head.localRotation=Quaternion.Euler(pitch,yaw,0);
+                    world.View.fieldOfView=95;world.View.aspect=1;
+                    UnityEngine.Canvas.ForceUpdateCanvases();world.View.Render();
+                    RenderTexture.active=rt;image.ReadPixels(new Rect(0,0,1024,1024),0,0);
+                    File.WriteAllBytes(Path.Combine(output,name+".png"),image.EncodeToPNG());
+                }
+                Drive(7,1500);
+                Shot("ahead");Shot("raised",0,0,.9f);
+                Shot("down-35",35);Shot("down-65",65);Shot("left",12,-55);Shot("right",12,55);Shot("up",-35);Shot("behind",15,150);
+                for(var i=0;i<20;i++)race.Step(Dt,new RaceInput(1,true,false,false));
+                Shot("steering");
+                typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Turbo)).SetValue(race,2f);
+                race.ApplyDamage(35);race.SetWorld(WorldKind.Neon);Shot("neon");Shot("neon-down",35);
+                Drive(1,900);Shot("level-01");
+                Drive(21,900);Shot("drag");
+                RenderTexture.active=null;world.View.targetTexture=null;Object.DestroyImmediate(rt);Object.DestroyImmediate(image);
+            }
+            finally{ArcadeHud.SimulateXr=false;}
+        }
+
         public static void CaptureGaps()
         {
             EditorSettings.asyncShaderCompilation=false;

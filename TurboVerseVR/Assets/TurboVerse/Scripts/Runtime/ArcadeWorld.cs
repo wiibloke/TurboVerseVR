@@ -35,8 +35,8 @@ namespace TurboVerse
         private Texture2D horizon,nebula;
         private TrackDefinition theme;
         private WorldKind world;
-        private bool spaceCamera, cockpit;
-        private Transform headsetOrigin;
+        private bool spaceCamera, cockpit, front;
+        private Transform headsetOrigin,cameraTilt;
         private TrackedPoseDriver headsetDriver;
         private XRInputSubsystem headsetInput;
         private readonly List<XRInputSubsystem> headsetInputs=new List<XRInputSubsystem>();
@@ -45,6 +45,8 @@ namespace TurboVerse
         private Vector3 roadRig;
         private Quaternion roadLook=Quaternion.identity;
         private float roadFov=62;
+        private bool overhead;
+        public const float OverheadCameraHeight=14,OverheadCameraZ=-7.8f,OverheadPitch=36.5f,CloseCameraZ=1.2f,FrontCameraHeight=1.5f,FrontCameraAhead=2.6f;
         private float lastGate=-1;
         private int gateLevel;
         private WorldKind gateFrom,gateTo;
@@ -54,6 +56,14 @@ namespace TurboVerse
         public Camera View { get; private set; }
         public float Travel { get; private set; }
         public event System.Action HeadsetAligned;
+        /// <summary>The driver's resting eye point in rig space. The headset reports its height from an arbitrary
+        /// tracking origin, so the cabin is fitted to this point; the tracked camera is never moved.</summary>
+        public Vector3 SeatEye=>headsetOrigin.localRotation*(cameraTilt.localRotation*restingHead);
+        private Vector3 restingHead;
+        private void FitSeat()=>restingHead=ArcadeHud.Xr?View.transform.localPosition:Vector3.zero;
+        public bool Overhead=>overhead;
+        // Only the overhead view tilts the headset's space, so its car sits in a level gaze.
+        private void Tilt(float amount)=>cameraTilt.localRotation=Quaternion.Euler(ArcadeHud.Xr&&overhead?OverheadPitch*amount:0,0,0);
         public int WarmedVariants=>VisualWarmup.Variants;
         public bool Recenter()
         {
@@ -111,9 +121,10 @@ namespace TurboVerse
 
         private void ApplyHeadsetAlignment(Quaternion alignment)
         {
-            // Only the tracked camera is offset; menus, instruments and cockpit stay on the course rig.
+            // Recenter only affects horizontal headset gaze; camera framing remains independent.
             headsetOrigin.localRotation=alignment;
             headsetAligned=true;
+            FitSeat();
             HeadsetAligned?.Invoke();
         }
         public void MenuCamera(){if(!UnityEngine.XR.XRSettings.enabled)View.transform.localRotation=Quaternion.Euler(10,0,0);}
@@ -137,7 +148,9 @@ namespace TurboVerse
             Rig.SetParent(transform,false);
             headsetOrigin=new GameObject("Headset Tracking Origin").transform;
             headsetOrigin.SetParent(Rig,false);
-            View.transform.SetParent(headsetOrigin,false);
+            cameraTilt=new GameObject("Camera framing").transform;
+            cameraTilt.SetParent(headsetOrigin,false);
+            View.transform.SetParent(cameraTilt,false);
             View.transform.localPosition=Vector3.zero;
             View.transform.localRotation=Quaternion.identity;
             if (UnityEngine.XR.XRSettings.enabled)
@@ -514,13 +527,22 @@ namespace TurboVerse
             if(tunnel)weather.Hide();
             else weather.Render(theme,world,race.Distance,race.VisualTime);
             if (cockpit && !race.InMiniGame) Rig.position=Car.position+Vector3.up*1.3f;
-            else if(drag)Rig.position=new Vector3(handling.CameraX,ChaseHeight,-1);
+            else if(front&&!race.InMiniGame)Rig.position=FrontPosition()-SeatEye;
+            else if(drag)Rig.position=new Vector3(handling.CameraX,ChaseHeight,ChaseZ)-SeatEye;
             else if(!spaceCamera)Rig.position=RoadChasePosition();
         }
 
-        private float ChaseHeight=>roadRig.y>=10?roadRig.y:roadRig.y>3?3.25f:2.15f;
+        private float ChaseHeight=>roadRig.y>=10?roadRig.y:roadRig.y>3?3.25f:2.05f;
+        private float ChaseZ=>overhead?OverheadCameraZ:roadRig.y>3?-1:CloseCameraZ;
+        // Exterior views subtract the resting eye point, so they sit at their designed height in any tracking origin.
         private Vector3 RoadChasePosition()=>
-            road.ChasePosition(handling.CameraX,ChaseHeight,-1);
+            road.ChasePosition(handling.CameraX,ChaseHeight,ChaseZ)-SeatEye;
+        // Just ahead of the nose, following the grade but not the body's cosmetic slip.
+        private Vector3 FrontPosition()=>
+            Car.position+new Vector3(0,FrontCameraHeight+Car.forward.y*FrontCameraAhead,FrontCameraAhead);
+        /// <summary>Downward tilt of the current headset view; menus are level and the race HUD follows it.</summary>
+        public Quaternion ViewTilt=>cameraTilt.localRotation;
+        public void LevelView()=>cameraTilt.localRotation=Quaternion.identity;
 
         private void UpdateGate(RaceSimulation race)
         {
@@ -600,7 +622,7 @@ namespace TurboVerse
                 tracer.position=road.ProjectilePosition(shot,0);
                 var direction=new Vector3(shot.Vx,shot.Vy,shot.Vz);
                 tracer.rotation=Quaternion.LookRotation(direction,Vector3.up)*Quaternion.Euler(90,0,0);
-                tracer.localScale=cockpit?Vector3.one*.55f:Vector3.one;
+                tracer.localScale=cockpit||front?Vector3.one*.55f:Vector3.one;
             }
             for (var i=0;i<hazards.Length;i++)
             {
@@ -642,18 +664,25 @@ namespace TurboVerse
 
         public void SetCamera(int mode,bool immersive)
         {
-            cockpit=immersive && mode==ArcadeMenuState.CockpitCamera;
-            roadRig=cockpit ? new Vector3(0,1.3f,8) : mode==ArcadeMenuState.ChaseCamera ? new Vector3(0,5.3f,-8) : mode==ArcadeMenuState.OverheadCamera?new Vector3(0,14,-1):new Vector3(0,2.4f,-6);
+            cockpit=mode==ArcadeMenuState.CockpitCamera;
+            overhead=mode==ArcadeMenuState.OverheadCamera;
+            front=mode==ArcadeMenuState.FrontCamera;
+            roadRig=cockpit ? new Vector3(0,1.3f,8) : mode==ArcadeMenuState.ChaseCamera ? new Vector3(0,5.3f,-8) : overhead?new Vector3(0,OverheadCameraHeight,OverheadCameraZ):front?new Vector3(0,FrontCameraHeight,8+FrontCameraAhead):new Vector3(0,2.4f,CloseCameraZ);
             Rig.position=roadRig;
-            roadFov=cockpit ? 72 : mode==ArcadeMenuState.OverheadCamera?65:62;
-            if (!UnityEngine.XR.XRSettings.enabled) View.fieldOfView=roadFov;
-            if(!UnityEngine.XR.XRSettings.enabled){View.transform.localRotation=Quaternion.Euler(mode==ArcadeMenuState.OverheadCamera?40:10,0,0);roadLook=View.transform.localRotation;}
+            roadFov=cockpit||front ? 72 : overhead?65:62;
+            var xr=UnityEngine.XR.XRSettings.enabled||ArcadeHud.SimulateXr;
+            if(!UnityEngine.XR.XRSettings.enabled)View.fieldOfView=roadFov;
+            if(!xr){View.transform.localRotation=Quaternion.Euler(overhead?OverheadPitch:10,0,0);roadLook=View.transform.localRotation;}
+            else if(!UnityEngine.XR.XRSettings.enabled)View.transform.localRotation=Quaternion.identity;
+            Tilt(1);
+            FitSeat();
         }
 
         private void UpdateSpaceCamera(RaceSimulation race)
         {
             var xr=UnityEngine.XR.XRSettings.enabled;
             if(!spaceCamera)roadLook=View.transform.localRotation;
+            Tilt(1);
             var warpEye=new Vector3(0,2.8f,-1.2f);
             if(race.OnEntryLane||race.Phase==RacePhase.SpaceLaunch)
             {
@@ -662,22 +691,25 @@ namespace TurboVerse
                 if(race.OnEntryLane)
                 {
                     var roadPosition=RoadChasePosition();
+                    Tilt(1-join);
                     var roadHeading=Car.rotation;
-                    road.FollowEntry(race,Car,Rig,cockpit);
-                    if(!cockpit&&join<1)
+                    road.FollowEntry(race,Car,Rig,cockpit||front);
+                    if(front)Rig.position+=Car.up*(FrontCameraHeight-1.3f)+Car.forward*FrontCameraAhead;
+                    if(!cockpit)Rig.position-=Rig.rotation*SeatEye;
+                    if(!cockpit&&!front&&join<1)
                     {
                         Rig.position=Vector3.Lerp(roadPosition,Rig.position,join);
                         Rig.rotation=Quaternion.Slerp(Quaternion.identity,Rig.rotation,join);
                         Car.rotation=Quaternion.Slerp(roadHeading,Car.rotation,join);
                     }
                 }
-                else Rig.SetPositionAndRotation(warpEye,Quaternion.identity);
+                else {Tilt(0);Rig.SetPositionAndRotation(warpEye-SeatEye,Quaternion.identity);}
                 if(!xr)
                 {
                     var load=Mathf.InverseLerp(race.Entry.BoostAt,race.Entry.BoostAt+10,race.EntryDistance);
                     var warp=Mathf.InverseLerp(race.Entry.Gate-6,race.Entry.Gate+12,race.EntryDistance);
                     View.fieldOfView=roadFov+load*5+warp*(race.Entry.Space?17:10);
-                    View.transform.localRotation=Quaternion.Slerp(roadLook,Quaternion.Euler(cockpit&&race.OnEntryLane?0:8,0,0),join);
+                    View.transform.localRotation=Quaternion.Slerp(roadLook,Quaternion.Euler((cockpit||front)&&race.OnEntryLane?0:8,0,0),join);
                 }
                 return;
             }
@@ -712,7 +744,8 @@ namespace TurboVerse
             }
             var entering=space?race.Phase==RacePhase.SpaceFlight:!race.BreakerReturning;
             var start=entering?space?warpEye:new Vector3(0,2.05f,MiniGameViews.CarZ-7.3f):roadRig;
-            Rig.position=Vector3.Lerp(start,target,blend);
+            Tilt(entering?blend:1);
+            Rig.position=Vector3.Lerp(start,target,blend)-SeatEye;
             if(xr)return;
             var pitch=Mathf.Atan2(target.y,look-target.z)*Mathf.Rad2Deg;
             var startLook=entering?Quaternion.Euler(8,0,0):roadLook;

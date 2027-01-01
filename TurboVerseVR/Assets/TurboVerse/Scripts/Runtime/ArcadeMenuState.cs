@@ -7,7 +7,9 @@ namespace TurboVerse
     public sealed class ArcadeMenuState
     {
         public const int HomeCount=3,ControlCount=13,BackOption=ControlCount,IdleSeconds=30,LevelColumns=8;
-        public const int ChaseCamera=0,CockpitCamera=1,OverheadCamera=2;
+        public const int ChaseCamera=0,CockpitCamera=1,OverheadCamera=2,CloseCamera=3,FrontCamera=4;
+        /// <summary>Selection order, furthest from the driver to closest to the road ahead.</summary>
+        public static readonly int[] CameraOrder={OverheadCamera,ChaseCamera,CloseCamera,CockpitCamera,FrontCamera};
         public int Home=2,Option,Preview,Level=1,Page,Camera,DemoCamera,LastDemo,LastCamera=-1;
         public float Idle;
         public bool Immersive,LeftHand,Comfort=true,Haptics=true,Kph;
@@ -85,13 +87,17 @@ namespace TurboVerse
         }
         public int NextCamera(int random)
         {
-            var choices=Quality==QualityPreset.Medium?2:3;
-            var choice=Mathf.Clamp(random,0,choices-1);
-            if(choices==3)choice=choice==0?OverheadCamera:choice==1?ChaseCamera:CockpitCamera;
-            if(choice==LastCamera)choice=choices==2?(choice==ChaseCamera?CockpitCamera:ChaseCamera):CycleCamera(choice);
-            return choice;
+            var count=CameraCount(Quality);
+            var choice=Mathf.Clamp(random,0,count-1);
+            var mode=CameraOrder[choice+CameraOrder.Length-count];
+            if(mode==LastCamera)mode=CycleCamera(mode);
+            if(Quality==QualityPreset.Medium&&mode==OverheadCamera)mode=ChaseCamera;
+            return mode;
         }
-        public static int CycleCamera(int current)=>current==OverheadCamera?ChaseCamera:current==ChaseCamera?CockpitCamera:OverheadCamera;
+        public static int CameraCount(QualityPreset quality)=>CameraOrder.Length-(quality==QualityPreset.Medium?1:0);
+        public static int CycleCamera(int current)=>CameraOrder[(System.Array.IndexOf(CameraOrder,current)+1)%CameraOrder.Length];
+        public static string CameraName(int mode)=>mode==OverheadCamera?"OVERHEAD":mode==ChaseCamera?"CHASE":mode==CloseCamera?"CLOSE":mode==FrontCamera?"FRONT":"IN-CAR";
+        public static int MigrateCamera(int mode,bool immersive)=>!immersive&&mode==CockpitCamera?CloseCamera:mode;
         public void SaveCamera(int mode)=>Camera=mode;
         public void BeginDemo(int level,int camera){LastDemo=level;LastCamera=camera;DemoCamera=camera;Idle=0;}
         public static string QualityLabel(QualityPreset preset)=>preset==QualityPreset.Ultra?"ULTRA":preset==QualityPreset.High?"HIGH":"MEDIUM";

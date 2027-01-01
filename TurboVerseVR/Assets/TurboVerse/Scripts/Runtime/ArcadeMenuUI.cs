@@ -38,9 +38,11 @@ namespace TurboVerse
             var view=root.GetComponentInParent<Canvas>().worldCamera;
             if(!view)return;
             var camera=view.transform;
-            var forward=Vector3.ProjectOnPlane(camera.forward,Vector3.up);
+            // The overhead view tilts the tracking space, so "level" is the parent's up rather than the world's.
+            var up=camera.parent?camera.parent.up:Vector3.up;
+            var forward=Vector3.ProjectOnPlane(camera.forward,up);
             if(forward.sqrMagnitude<.01f)return;
-            var rotation=Quaternion.LookRotation(forward.normalized,Vector3.up);
+            var rotation=Quaternion.LookRotation(forward.normalized,up);
             var position=camera.position+rotation*Vector3.forward*4;
             root.localPosition=root.parent.InverseTransformPoint(position);
             root.localRotation=Quaternion.Inverse(root.parent.rotation)*rotation;
@@ -327,7 +329,7 @@ namespace TurboVerse
             }
             Mark(optionsBack.GetComponent<Image>(),option==ArcadeMenuState.BackOption);
             optionValue.text=option==ArcadeMenuState.BackOption?"BACK":values[option];
-            optionHelp.text=option==ArcadeMenuState.BackOption?"A / ENTER  RETURN TO THE PREVIOUS SCREEN":option==0?(state.LeftHand?"LEFT HANDED: RIGHT STICK STEERS / RIGHT TRIGGER ACCELERATES":"RIGHT HANDED: LEFT STICK STEERS / LEFT TRIGGER ACCELERATES"):option==1?"HOLD GAS for maximum control, or enable automatic acceleration.":option==2?"OFF: PLAYER STEERS  /  LOW: 5%  /  MEDIUM: 10%  /  HIGH: 20%":option==3?"Camera order: overhead, chase, then cockpit in Immersive VR (close exterior in Classic).":option==4?ArcadeMenuState.QualityHint(state.Quality):option==5?"A subtle edge vignette at speed and during turbo; Immersive only.":option==6?"Feedback on pickups, collisions, crashes and mini-game events.":option==7?"Dashboard speedometer in miles per hour (MPH) or kilometres per hour (KPH).":option==8?"Reset the headset-facing origin without changing the race.":option==9?"Restore controls and quality without deleting progress or scores.":option==10?"Race music volume. Left / right adjusts in 25% steps.":option==11?"Title music volume. Left / right adjusts in 25% steps.":"Sound effects volume. Left / right adjusts in 25% steps.";
+            optionHelp.text=option==ArcadeMenuState.BackOption?"A / ENTER  RETURN TO THE PREVIOUS SCREEN":option==0?(state.LeftHand?"LEFT HANDED: RIGHT STICK STEERS / RIGHT TRIGGER ACCELERATES":"RIGHT HANDED: LEFT STICK STEERS / LEFT TRIGGER ACCELERATES"):option==1?"HOLD GAS for maximum control, or enable automatic acceleration.":option==2?"OFF: PLAYER STEERS  /  LOW: 5%  /  MEDIUM: 10%  /  HIGH: 20%":option==3?"Camera order: overhead, chase, close, in-car, front. In a race, Y changes camera and B hides the HUD.":option==4?ArcadeMenuState.QualityHint(state.Quality):option==5?"A subtle edge vignette at speed and during turbo; Immersive only.":option==6?"Feedback on pickups, collisions, crashes and mini-game events.":option==7?"Dashboard speedometer in miles per hour (MPH) or kilometres per hour (KPH).":option==8?"Reset the headset-facing origin without changing the race.":option==9?"Restore controls and quality without deleting progress or scores.":option==10?"Race music volume. Left / right adjusts in 25% steps.":option==11?"Title music volume. Left / right adjusts in 25% steps.":"Sound effects volume. Left / right adjusts in 25% steps.";
             if(option>=8&&state.Status.Length>0)optionHelp.text=state.Status;
             qualityHelp.text=tier==QuestTier.Quest3?"MEDIUM: 72 HZ  •  HIGH: 90 HZ  •  ULTRA: 120 HZ":tier==QuestTier.Quest2?"QUEST 2: MEDIUM / 72 HZ  •  HIGH AND ULTRA REQUIRE QUEST 3":"ULTRA REQUIRES QUEST 3  •  MEDIUM / HIGH AVAILABLE";
         }
