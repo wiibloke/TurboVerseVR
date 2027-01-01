@@ -1,121 +1,95 @@
-TurboVerseVR - Active issue priorities
-======================================
+TurboVerseVR - Consolidated issue priority order
+================================================
 
-Reviewed against GitHub open/closed state: 2027-01-01.
-Scope: 23 open issues, including newly raised #41-#44.
+Updated against GitHub open/closed state: 2027-01-01.
+Scope: 11 consolidated open feature issues (#47-#57).
 Issue list: https://github.com/wiibloke/TurboVerseVR/issues
 
-Order reflects expected player value: driving comfort and control first, then
-clarity, challenge, replayability and new content. Groups are suggested batches
-with shared systems or assets; each issue retains its own acceptance criteria.
-Mark an issue solved only after its implementation and validation succeed.
+Order is based on immediate player benefit, dependency readiness and Quest
+validation risk. Implement each issue end to end before moving to the next
+batch. Mark it solved only after implementation, tests and Quest play-testing.
 
-Models are recommendations for the main implementation agent in Copilot Chat,
-not guarantees of quality or cost. Choose the model explicitly where available;
-Fusion Standard may route differently. Use /implement-ussue for its prescribed
-validation and Quest deployment. Human play-testing and decisions remain needed.
-Current model pricing: https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing
+Models are recommendations for the main implementation agent. Choose the model
+explicitly where available; Fusion Standard may route differently. Use
+/implement-ussue for implementation tracking and validation. Human play-testing
+and decisions remain required.
 
-1. Driving feel and sensory feedback
+1. Driving comfort and sensory feedback
    Model: Claude Opus 5.6
-   #31 - Driving feel: grip-limit slides, turn-in and car/road feedback
-   https://github.com/wiibloke/TurboVerseVR/issues/31
-   #20 - Quest haptics and audio feedback for danger and streaks
-   https://github.com/wiibloke/TurboVerseVR/issues/20
-   Start with grip-limit feedback, impacts and subtle body/camera response;
-   share driving events with haptics and audio. Preserve corner crashes, avoid
-   steering assist and keep camera movement comfortable. Lift-off turn-in,
-   hills affecting grip and dynamic music can follow. Validate on Quest.
+   #52 - https://github.com/wiibloke/TurboVerseVR/issues/52
+   Deliver readable grip-limit slides, subtle body/camera feedback, tyre and
+   surface cues, Quest haptics and directional audio first. This establishes
+   the shared vehicle-event and feedback systems needed by every later feature.
+   Keep existing corner crashes and VR camera motion comfortable.
 
-2. Difficulty and opponent behavior
+2. Game modes and baseline difficulty
    Model: GPT-5.3-Codex
-   #18 - Difficulty modes and adaptive difficulty
-   https://github.com/wiibloke/TurboVerseVR/issues/18
-   #41 - Track selector opens difficulty description boxes
-   https://github.com/wiibloke/TurboVerseVR/issues/41
-   #22 - Rebalance player power progression
-   https://github.com/wiibloke/TurboVerseVR/issues/22
-   #43 - Remove indicators before enemy vehicles veer into the player
-   https://github.com/wiibloke/TurboVerseVR/issues/43
-   Implement the basic difficulty settings and selector together, then tune
-   player power and hostile traffic against them. Preserve enemy veering.
-   The boxes for #41 may be in unpushed #18 work: locate or make that UI
-   available and reuse it. Defer adaptive difficulty until the baseline works.
+   #55 - https://github.com/wiibloke/TurboVerseVR/issues/55
+   Establish Arcade Combat, Arcade Racer and Pure Racer plus fixed
+   Chill/Standard/Hardcore difficulty. Reuse the existing difficulty UI and
+   persistence, and ensure mode rules are enforced centrally. This prevents
+   later combat, traffic and boss work from creating incompatible behaviour.
 
-3. Turbo, nitro and risk/reward driving
-   Model: GPT-5.3-Codex
-   #44 - Acceleration and trigger-activated turbo reserve
-   https://github.com/wiibloke/TurboVerseVR/issues/44
-   #12 - Nitro resource with heat and risk management
-   https://github.com/wiibloke/TurboVerseVR/issues/12
-   #8 - Near-miss and overtake combo multiplier
-   https://github.com/wiibloke/TurboVerseVR/issues/8
-   Plan the stored-pickup turbo and nitro together so controls and resources
-   do not overlap confusingly. Before implementing #44, confirm the intended
-   25% acceleration adjustment and whether activation spends one turbo or
-   the full reserve. Use near misses to reward skill; tune boost balance.
-
-4. Night visibility and level presentation
-   Model: Claude Sonnet 5.6
-   #42 - Night driving: headlights and long unlit road stretches
-   https://github.com/wiibloke/TurboVerseVR/issues/42
-   #37 - Level graphics: screenshots of every level in Terra and Neon
-   https://github.com/wiibloke/TurboVerseVR/issues/37
-   #32 - Scenery overhaul: concepts and distinct level themes
-   https://github.com/wiibloke/TurboVerseVR/issues/32
-   Deliver readable headlights and dark sections early. Capture one screenshot
-   set for both #37 and #32; obtain the author's feedback on screenshots and
-   concepts before the broader scenery overhaul. Check Quest performance.
-
-5. Replay goals and personal competition
-   Model: Claude Sonnet 5.6
-   #10 - Par-time checkpoints with time pressure
-   https://github.com/wiibloke/TurboVerseVR/issues/10
-   #14 - Per-level objectives and bronze/silver/gold medals
-   https://github.com/wiibloke/TurboVerseVR/issues/14
-   #26 - Ghost car: race against your own best run
-   https://github.com/wiibloke/TurboVerseVR/issues/26
-   Coordinate level progress, scoring and saved results. Start with checkpoints
-   and objectives, then integrate the persisted personal-best ghost with
-   existing replay work. Preserve fair comparison for daily seeds.
-
-6. Dynamic hazards
-   Model: Claude Sonnet 5.6
-   #17 - Weather, rockfalls, slicks and collapsing bridges
-   https://github.com/wiibloke/TurboVerseVR/issues/17
-   Add variety after handling and baseline difficulty are stable. Reuse grip
-   and feedback systems from groups 1 and 2, telegraph hazards clearly and
-   check seeded behavior and Quest performance.
-
-7. Arcade mini-game framework and new tracks
-   Model: Claude Sonnet 5.6
-   #28 - Boost-collecting track run ending in a bus jump
-   https://github.com/wiibloke/TurboVerseVR/issues/28
-   #29 - Broken-track gap jumps
-   https://github.com/wiibloke/TurboVerseVR/issues/29
-   Build shared arcade-only boost, jump and completion logic once; ship #28
-   before reusing it for #29. Keep mini-game boosts separate from main-game
-   turbo. Confirm #29's proposed repair reward before implementing it.
-
-8. Bosses and destruction feedback
+3. Traffic skill and hazard variety
    Model: Claude Opus 5.6
-   #16 - Boss encounters every fifth level
-   https://github.com/wiibloke/TurboVerseVR/issues/16
-   #24 - Boss vehicles at every level end
-   https://github.com/wiibloke/TurboVerseVR/issues/24
-   #25 - Boss armour/health scaling and vehicle progression
-   https://github.com/wiibloke/TurboVerseVR/issues/25
-   #23 - Explosions when enemy vehicles are destroyed
-   https://github.com/wiibloke/TurboVerseVR/issues/23
-   The combat on/off setting is a trial; the final combat direction still
-   needs a player decision. Resolve that before combat-dependent boss work.
-   If combat remains, prototype the every-fifth-level boss first; reconcile
-   the conflicting every-level cadence before expanding it. Design armour
-   scaling around the chosen boss and share destruction effects where useful.
+   #53 - https://github.com/wiibloke/TurboVerseVR/issues/53
+   Add hostile veering, seeded hazards and near-miss combos after grip and
+   difficulty are stable. Share grip, audio and haptic events from items 1 and
+   2. Telegraph hazards clearly and validate seeded behaviour and Quest cost.
 
-9. Between-level economy
-   Model: Claude Sonnet 5.6
-   #15 - Credits and upgrade shop between levels
-   https://github.com/wiibloke/TurboVerseVR/issues/15
-   Defer until player power is balanced. Define capped costs and persistence
-   so upgrades do not recreate the overpowered-player problem.
+4. Player-controlled speed and risk
+   Model: GPT-5.3-Codex
+   #50 - https://github.com/wiibloke/TurboVerseVR/issues/50
+   Implement the stored turbo reserve and nitro/heat system once the driving
+   feel and difficulty baseline are tunable. Keep arcade mini-game boosts
+   isolated and test input, reset, heat and overheat behaviour across modes.
+
+5. Combat, bosses, damage and explosions
+   Model: Claude Opus 5.6
+   #48 - https://github.com/wiibloke/TurboVerseVR/issues/48
+   Add mode-specific boss behaviour, boss progression, damage states and pooled
+   destruction effects after the baseline mode and handling systems exist.
+   The track continues during boss fights. Arcade Combat shoots, Arcade Racer
+   uses ramming/blocking/hazards, and Pure Racer has no bosses or ammo.
+
+6. Progression economy and upgrade balance
+   Model: GPT-5.3-Codex
+   #47 - https://github.com/wiibloke/TurboVerseVR/issues/47
+   Implement credits, the simple capped five-step garage and persistence after
+   combat and resource tuning are established. Centralise power modifiers and
+   enemy scaling so upgrades do not make later modes trivial.
+
+7. Per-level objectives and medals
+   Model: GPT-5.3-Codex
+   #49 - https://github.com/wiibloke/TurboVerseVR/issues/49
+   Add data-driven objectives, live HUD progress and persisted bronze/silver/
+   gold results once race, boss and difficulty behaviour is stable. This adds
+   replay goals without introducing a new simulation system.
+
+8. Checkpoints and time pressure
+   Model: GPT-5.3-Codex
+   #57 - https://github.com/wiibloke/TurboVerseVR/issues/57
+   Add countdown races and checkpoint reward timing after level objectives and
+   difficulty are working. Reuse result scoring and difficulty settings, and
+   make the Chill setting able to disable countdown pressure.
+
+9. Personal ghost competition
+   Model: Claude Opus 5.6
+   #56 - https://github.com/wiibloke/TurboVerseVR/issues/56
+   Implement persistent run history and deterministic replay after level,
+   objective and result state are settled. Deliver best-run and ten-run
+   selection, time-delta feedback and fair seeded replay.
+
+10. Arcade mini-games
+    Model: Claude Opus 5.6
+    #51 - https://github.com/wiibloke/TurboVerseVR/issues/51
+    Build the shared arcade-only boost, jump and completion framework after
+    main-game turbo/nitro and driving thresholds are stable. Ship the bus run
+    and gap-jump variants with the shared reward rules and Quest tuning.
+
+11. Visual variety and night presentation
+    Model: Claude Sonnet 5.6
+    #54 - https://github.com/wiibloke/TurboVerseVR/issues/54
+    Capture and review every level in Neon and Terra, define concepts and improve
+    the weakest later levels. Deliver automatic headlights and dark nighttime
+    stretches after gameplay is readable and Quest performance headroom exists.
