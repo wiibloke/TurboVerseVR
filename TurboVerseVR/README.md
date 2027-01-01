@@ -244,6 +244,12 @@ spanner repairs up to 30 damage. There is one spanner per level up to level
 three seconds without replacing the underlying gear. Red-ringed mines are
 hazards; shoot them or steer clear.
 
+Enemy fire now uses 3D world-space projectiles instead of camera-facing icon
+cards: bullets are compact tracers, missiles visibly turn and bank with a
+limited seek rate, and landmines drop, bounce once, then settle flush to the
+road while blinking. All three follow road bends/hills/splits and keep their
+existing damage values.
+
 ### Damage
 
 Enemy fire does 4, 8 or 16 damage (bullet, missile, mine), traffic contact

@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using TurboVerse;
+using UnityEngine;
 
 public sealed class RaceSimulationTests
 {
@@ -255,6 +256,48 @@ public sealed class RaceSimulationTests
         race.EnemyShots[1].Height=0;
         race.Step(RaceSimulation.FixedStep,new RaceInput());
         Assert.AreEqual(4,race.Damage);
+    }
+
+    [Test]
+    public void EnemyBulletsProjectToRoadFrameOnCurvedSections()
+    {
+        var race=new RaceSimulation();race.Start(11,RaceMode.ExplicitLevel,1);
+        typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Distance)).SetValue(race,1300f);
+        var at=race.Distance+8+24;
+        var height=TrackSchedule.Profile(at,11,1,race.World).Height+.8f;
+        race.EnemyShots[0]=new Projectile {Active=true,Kind=0,Branch=1,X=4,Z=-24,Vz=18,Height=height};
+        race.Step(RaceSimulation.FixedStep,new RaceInput());
+        var shot=race.EnemyShots[0];
+        Assert.IsTrue(shot.Active);
+        var straightFrameY=16-shot.Z;
+        Assert.Greater(Mathf.Abs(straightFrameY-shot.Position.y),.001f,"Projected forward position should follow the curved road frame.");
+    }
+
+    [Test]
+    public void MissileSeekingUsesLimitedTurnRate()
+    {
+        var race=new RaceSimulation();race.Start(12,RaceMode.ExplicitLevel,1);
+        race.EnemyShots[0]=new Projectile {Active=true,Kind=1,Branch=1,X=-8,Z=-20,Vx=0,Vz=16,Height=0};
+        race.Step(RaceSimulation.FixedStep,new RaceInput(1,true,false,false));
+        var maxDelta=2.35f*RaceSimulation.FixedStep+.0001f;
+        Assert.LessOrEqual(Mathf.Abs(race.EnemyShots[0].Vx),maxDelta);
+    }
+
+    [Test]
+    public void LandminesDropThenSettleFlushToRoad()
+    {
+        var race=new RaceSimulation();race.Start(5,RaceMode.ExplicitLevel,1);
+        var at=race.Distance+8+12;
+        race.EnemyShots[0]=new Projectile
+        {
+            Active=true,Kind=2,Branch=1,X=0,Z=-12,Vz=0,
+            Height=TrackSchedule.Profile(at,5,1,race.World).Height+.9f
+        };
+        for(var i=0;i<45;i++)race.Step(RaceSimulation.FixedStep,new RaceInput());
+        var shot=race.EnemyShots[0];
+        var surface=TrackSchedule.Profile(race.Distance+8-shot.Z,5,1,race.World).Height;
+        Assert.Greater(shot.Height-surface,.02f);
+        Assert.Less(shot.Height-surface,.2f);
     }
 
     [Test]

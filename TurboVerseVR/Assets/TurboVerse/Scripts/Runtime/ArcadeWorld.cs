@@ -13,7 +13,10 @@ namespace TurboVerse
         private readonly Dictionary<string,Material[]> icons=new Dictionary<string,Material[]>();
         private readonly MeshRenderer[] pickups=new MeshRenderer[RaceSimulation.PickupCount];
         private readonly Transform[] shots=new Transform[RaceSimulation.ShotCount];
-        private readonly MeshRenderer[] hazards=new MeshRenderer[RaceSimulation.EnemyShotCount];
+        private readonly Transform[] hazardRoots=new Transform[RaceSimulation.EnemyShotCount];
+        private readonly Transform[] hazardBullets=new Transform[RaceSimulation.EnemyShotCount];
+        private readonly Transform[] hazardMissiles=new Transform[RaceSimulation.EnemyShotCount];
+        private readonly Transform[] hazardMines=new Transform[RaceSimulation.EnemyShotCount];
         private readonly ArcadeCars.Model[] rivals=new ArcadeCars.Model[18];
         private readonly Transform[] jets=new Transform[2];
         private readonly GameObject[] hexes=new GameObject[RaceSimulation.PickupCount];
@@ -285,13 +288,36 @@ namespace TurboVerse
                 hexes[i]=Shape(marker,"Hex beacon",PrimitiveType.Quad,hex,Vector3.zero,Vector3.one*3.2f);
                 marker.gameObject.SetActive(false);
             }
-            for (var i=0;i<hazards.Length;i++)
+            for (var i=0;i<hazardRoots.Length;i++)
             {
-                var obj=Shape(traffic,"Enemy projectile",PrimitiveType.Quad,icons["Bullet"][0],Vector3.zero,Vector3.one*2);
-                var ring=ArcadeMesh.Attach(obj.transform,"Mine warning",footprint,warning).transform;
+                var root=new GameObject("Enemy projectile").transform;
+                root.SetParent(traffic,false);
+                var bullet=Shape(root,"Bullet model",PrimitiveType.Cylinder,Mat("hazard-bullet",new Color(.98f,.84f,.22f,.95f),true,true),Vector3.zero,new Vector3(.16f,.48f,.16f)).transform;
+                bullet.localRotation=Quaternion.Euler(90,0,0);
+                var missile=new GameObject("Missile model").transform;
+                missile.SetParent(root,false);
+                var body=Shape(missile,"Missile body",PrimitiveType.Cylinder,Mat("hazard-missile",new Color(.9f,.32f,.22f,.95f),true,true),Vector3.zero,new Vector3(.22f,.62f,.22f)).transform;
+                body.localRotation=Quaternion.Euler(90,0,0);
+                for(var fin=0;fin<4;fin++)
+                {
+                    var wing=Shape(missile,"Missile fin "+fin,PrimitiveType.Cube,Mat("hazard-fin",new Color(.95f,.95f,.95f,.9f),true,true),Vector3.zero,new Vector3(.02f,.14f,.22f)).transform;
+                    wing.localPosition=new Vector3(0,0,-.22f);
+                    wing.localRotation=Quaternion.Euler(0,0,fin*90);
+                }
+                var mine=Shape(root,"Mine model",PrimitiveType.Sphere,Mat("hazard-mine",new Color(.9f,.56f,.2f,.96f),true,true),Vector3.zero,new Vector3(.5f,.22f,.5f)).transform;
+                var beacon=Shape(mine,"Mine light",PrimitiveType.Sphere,Mat("hazard-mine-light",new Color(1,.15f,.12f,.85f),true,true),new Vector3(0,.35f,0),Vector3.one*.18f).transform;
+                var ring=ArcadeMesh.Attach(root,"Mine warning",footprint,warning).transform;
                 ring.localScale=Vector3.one*.5f;
-                hazards[i]=obj.GetComponent<MeshRenderer>();
-                obj.SetActive(false);
+                ring.localPosition=Vector3.down*.55f;
+                hazardRoots[i]=root;
+                hazardBullets[i]=bullet;
+                hazardMissiles[i]=missile;
+                hazardMines[i]=mine;
+                root.gameObject.SetActive(false);
+                bullet.gameObject.SetActive(false);
+                missile.gameObject.SetActive(false);
+                mine.gameObject.SetActive(false);
+                beacon.gameObject.SetActive(true);
             }
             var bolt=new ArcadeMesh();
             bolt.Round(Gold,Vector3.zero,Vector3.one,10,(-.8f,.08f),(-.5f,.16f),(.18f,.16f),(.52f,.025f));
@@ -648,18 +674,39 @@ namespace TurboVerse
                 tracer.rotation=Quaternion.LookRotation(direction,Vector3.up)*Quaternion.Euler(90,0,0);
                 tracer.localScale=cockpit||front?Vector3.one*.55f:Vector3.one;
             }
-            for (var i=0;i<hazards.Length;i++)
+            for (var i=0;i<hazardRoots.Length;i++)
             {
                 var shot=race.EnemyShots[i];
-                var icon=hazards[i];
-                icon.gameObject.SetActive(shot.Active);
+                var root=hazardRoots[i];
+                root.gameObject.SetActive(shot.Active);
                 if (!shot.Active) continue;
-                icon.sharedMaterial=icons[shot.Kind==0?"Bullet":shot.Kind==1?"Missile":"Landmine"][(int)world];
-                icon.transform.position=road.ProjectilePosition(shot,shot.Kind==2?.65f:0);
-                icon.transform.rotation=Quaternion.LookRotation(icon.transform.position-View.transform.position,Vector3.up);
-                var ring=icon.transform.GetChild(0);
+                var bullet=hazardBullets[i];
+                var missile=hazardMissiles[i];
+                var mine=hazardMines[i];
+                bullet.gameObject.SetActive(shot.Kind==0);
+                missile.gameObject.SetActive(shot.Kind==1);
+                mine.gameObject.SetActive(shot.Kind==2);
+                root.position=road.ProjectilePosition(shot,shot.Kind==2?.65f:.15f);
+                var previous=shot;
+                previous.Position=shot.PreviousPosition;
+                var previousWorld=road.ProjectilePosition(previous,shot.Kind==2?.65f:.15f);
+                var direction=(root.position-previousWorld);
+                if(direction.sqrMagnitude<.0001f)direction=Vector3.forward;
+                var ring=root.Find("Mine warning");
                 ring.gameObject.SetActive(shot.Kind==2);
-                if(shot.Kind==2)ring.SetPositionAndRotation(icon.transform.position-Vector3.up*.55f,Quaternion.Euler(90,0,0));
+                if(shot.Kind==2)
+                {
+                    var at=race.Distance+8-shot.Z;
+                    root.rotation=Quaternion.Euler(road.Pitch(at,shot.Branch),road.Heading(at,shot.Branch,true)*Mathf.Rad2Deg,0);
+                    ring.localRotation=Quaternion.Euler(90,0,0);
+                    var beacon=mine.Find("Mine light");
+                    if(beacon!=null)beacon.gameObject.SetActive(Mathf.Repeat(race.VisualTime*5+i*.37f,1)<.45f);
+                }
+                else
+                {
+                    root.rotation=Quaternion.LookRotation(direction.normalized,Vector3.up);
+                    if(shot.Kind==1)missile.localRotation=Quaternion.Euler(0,0,Mathf.Clamp(-shot.Vx*7,-32,32));
+                }
             }
         }
 

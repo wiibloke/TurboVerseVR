@@ -81,9 +81,12 @@ These are recommendations, not measured per-issue performance or exact quotes.
    Treat #36 as the umbrella; tune traffic and add telegraphed blocking and
    weaving. This is the clearest gameplay gain after stability.
 
-7. #27 - Keep shooting or remove it?
+7. #27 - Keep shooting or remove it? [SOLVED]
    https://github.com/wiibloke/TurboVerseVR/issues/27
    Agent: Claude Sonnet 5.6 | 1.0x FS reference | gameplay direction; user decides.
+   #40 - Enemy fire overhaul [SOLVED]
+   https://github.com/wiibloke/TurboVerseVR/issues/40
+   Agent: GPT-5.3-Codex | 0.875x/1.4x FS reference | projectile rendering/road-follow tests.
    #22 - Rebalance player power
    https://github.com/wiibloke/TurboVerseVR/issues/22
    Agent: Claude Sonnet 5.6 | 1.0x FS reference | stacking and balance tests.

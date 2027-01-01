@@ -536,22 +536,26 @@ namespace TurboVerse
                 ref var enemyShot=ref EnemyShots[i];
                 if(!enemyShot.Active)continue;
                 enemyShot.Age+=dt;
+                var previousAt=Distance-travel+8-enemyShot.Z+enemyShot.StationOffset;
+                enemyShot.PreviousPosition=RoadTarget(previousAt,enemyShot.X,Distance-travel,enemyShot.Branch);
                 if(enemyShot.Kind==2)
                 {
-                    var at=Distance-travel+8-enemyShot.Z;
-                    enemyShot.PreviousPosition=RoadTarget(at,enemyShot.X,Distance-travel,enemyShot.Branch);
                     enemyShot.Z+=travel;
+                    var at=Distance+8-enemyShot.Z;
                     enemyShot.Position=RoadTarget(at,enemyShot.X,Distance,enemyShot.Branch);
-                    enemyShot.Height=TrackSchedule.Profile(at,Level,enemyShot.Branch,World).Height;
+                    var settle=Mathf.Clamp01(enemyShot.Age/.5f);
+                    var bounce=Mathf.Sin(settle*Mathf.PI*2)*(1-settle)*.25f;
+                    var clearance=Mathf.Lerp(.9f,.08f,settle)+bounce;
+                    enemyShot.Height=TrackSchedule.Profile(at,Level,enemyShot.Branch,World).Height+clearance;
                     continue;
                 }
-                enemyShot.PreviousPosition=new Vector2(enemyShot.X,enemyShot.Z);
                 if(enemyShot.Kind==1)
-                    enemyShot.Vx=Mathf.MoveTowards(enemyShot.Vx,Mathf.Clamp((Lateral-enemyShot.X)*3.5f,-5,5),dt*3.5f);
+                    enemyShot.Vx=Mathf.MoveTowards(enemyShot.Vx,Mathf.Clamp((Lateral-enemyShot.X)*3.5f,-5,5),dt*2.35f);
                 enemyShot.Z+=enemyShot.Vz*dt;
                 enemyShot.X+=enemyShot.Vx*dt;
                 FollowShotGrade(ref enemyShot,travel,-enemyShot.Vz);
-                enemyShot.Position=new Vector2(enemyShot.X,enemyShot.Z);
+                var atAfter=Distance+8-enemyShot.Z+enemyShot.StationOffset;
+                enemyShot.Position=RoadTarget(atAfter,enemyShot.X,Distance,enemyShot.Branch);
             }
             for(var i=0;i<Shots.Length;i++)
             {

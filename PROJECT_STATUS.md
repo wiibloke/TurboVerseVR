@@ -165,10 +165,12 @@
   normal when the overlap ends. The shift is capped and the upper road fades
   slightly so the car stays visible without a severe pan.
 - Opponent ammo has three distinct levels: straight bullets 2%, guided missiles
-  4%, and stationary landmines 8%. Landmines stay fixed to the road and explode
-  on contact; enemy fire uses the designated REAL/SCI-FI icon-folder artwork
-  with a fixed red circular glow and no trails or extra animation. Bullet and missile enemies can drop beneficial ammo.
-  Missile enemies fire early enough to be visible and dodgeable.
+  4%, and stationary landmines 8%. Enemy projectiles are now rendered as
+  world-space 3D objects (tracer, missile, mine) instead of camera-facing icon
+  quads. Bullets and missiles project through road bends/hills/splits, missiles
+  seek with a capped turn rate so late swerves still dodge them, and landmines
+  drop, bounce briefly, then settle flush to the road with a blinking warning
+  light and ground ring. Bullet and missile enemies can drop beneficial ammo.
 - Enemies can approach from behind and fire from ahead or behind; enemy shots
   are distinct, dodgeable, and blocked by shield.
 - Accelerating activates a speed-scaled afterburner that destroys trailing
