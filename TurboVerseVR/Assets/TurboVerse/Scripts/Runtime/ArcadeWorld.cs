@@ -558,7 +558,9 @@ namespace TurboVerse
                 var displayed=target;
                 if(ahead>0&&displayed!=race.World)
                 {
-                    preview=true;lastGate=at;gateFrom=race.World;gateTo=displayed;
+                    if(Mathf.Abs(lastGate-at)<.1f&&gateFrom==race.World&&gateFrom!=gateTo){displayed=gateTo;}
+                    else {lastGate=at;gateFrom=race.World;gateTo=displayed;}
+                    preview=true;
                     if(target==race.World)veil=.72f;
                 }
                 if(ahead<=0&&lastGate<0&&race.World==junction.Branch&&junction.Branch!=junction.Main)

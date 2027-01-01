@@ -1014,6 +1014,47 @@ public sealed class ArcadeArtTests
     }
 
     [Test]
+    public void NeonToTerraGatePreviewRemainsStableBeforeCrossing()
+    {
+        var go=new GameObject("World gate stability");
+        try
+        {
+            var world=go.AddComponent<ArcadeWorld>();world.Build();
+            var race=new RaceSimulation();race.Start(1);race.SetWorld(WorldKind.Neon);
+            var destination=go.transform.Find("Road/Destination road").GetComponent<MeshRenderer>();
+            var junction=TrackSchedule.Get(1).Junctions[0];
+            for(var i=0;i<10000&&race.Distance<junction.At-70;i++)
+            {
+                race.Step(RaceSimulation.FixedStep,new RaceInput(Mathf.Clamp(-race.Lateral*.5f,-1,1),true,false,false));
+                world.RenderRace(race);
+            }
+            for(var i=0;i<1200&&race.Distance<junction.At-20&&!destination.enabled;i++)
+            {
+                race.Step(RaceSimulation.FixedStep,HoldEdge(race,-junction.Side,junction.At));
+                world.RenderRace(race);
+            }
+            Assert.IsTrue(destination.enabled,$"distance={race.Distance} lateral={race.Lateral} junction={junction.At}");
+            var texture=destination.sharedMaterial.mainTexture.name;
+            Assert.AreEqual("RL_Raceway",texture);
+            for(var i=0;i<400&&race.Distance<junction.At-6;i++)
+            {
+                race.Step(RaceSimulation.FixedStep,HoldEdge(race,i%2==0?junction.Side:-junction.Side,junction.At));
+                world.RenderRace(race);
+                Assert.IsTrue(destination.enabled,$"preview disappeared at distance={race.Distance} lateral={race.Lateral}");
+                Assert.AreEqual(texture,destination.sharedMaterial.mainTexture.name);
+            }
+            for(var i=0;i<900&&race.Distance<junction.At+12;i++)
+            {
+                race.Step(RaceSimulation.FixedStep,HoldEdge(race,-junction.Side,junction.At));
+                world.RenderRace(race);
+            }
+            Assert.AreEqual(WorldKind.Terra,race.World);
+            Assert.IsFalse(destination.enabled);
+        }
+        finally{Object.DestroyImmediate(go);}
+    }
+
+    [Test]
     public void OpenRoadGTRollsItsBodyOnPlantedSpinningWheels()
     {
         var go=new GameObject("GT rig");

@@ -19,7 +19,7 @@ required validation succeed. Do not mark other issues in the same group.
    Stop residual drift without breaking corner crashes or adding steering
    assist. This is the clearest driving bug and affects every corner.
 
-3. #33 - Inconsistent road between worlds
+3. #33 - Inconsistent road between worlds [SOLVED]
    https://github.com/wiibloke/TurboVerseVR/issues/33
    Fix the apparent random road transition when returning from Neon.
 
