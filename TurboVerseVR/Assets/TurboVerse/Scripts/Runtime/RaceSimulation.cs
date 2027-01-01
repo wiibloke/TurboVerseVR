@@ -5,10 +5,10 @@ namespace TurboVerse
 {
     public enum WorldKind { Terra,Neon,Real=Terra,SciFi=Neon }
     public enum RaceState { Ready,Loading,Playing,Paused,Complete,Over }
-    public enum RaceMode { Campaign,ExplicitLevel,LevelPreviewDemo,AttractDemo }
+    public enum RaceMode { Campaign,ExplicitLevel,DailyChallenge,Endless,LevelPreviewDemo,AttractDemo }
     public enum RacePhase { Road,Jump,Landing,TunnelBreakerTravel,TunnelBreaker,SpaceLaunch,SpaceFlight,SpaceBattle,SpaceReturn,EntryLane,Maze }
     public enum Assist { Off,Low,Medium,High }
-    public enum GameEvent { Shoot,EnemyShoot,Enemy,AmmoDrop,Pickup,Collision,Obstacle,Crash,Landing,World,Cyclone,SpaceStart,SpaceMiss,SpaceCollision,SpaceHit,SpaceEnemyShoot,SpaceRepair,SpaceBonus,SpaceReturn,BreakerStart,BreakerCar,BreakerRow,BreakerMiss,BreakerRelease,BreakerHit,BreakerEnd,BreakerReward,Over,Complete,RoadBonus,MazeJunction,MazeBoost,MazeLoop,MazeCrash,MazeFinish,MazeWall,BonusEntry,TrafficWarning }
+    public enum GameEvent { Shoot,EnemyShoot,Enemy,AmmoDrop,Pickup,Collision,Obstacle,Crash,Landing,World,Cyclone,SpaceStart,SpaceMiss,SpaceCollision,SpaceHit,SpaceEnemyShoot,SpaceRepair,SpaceBonus,SpaceReturn,BreakerStart,BreakerCar,BreakerRow,BreakerMiss,BreakerRelease,BreakerHit,BreakerEnd,BreakerReward,Over,Complete,RoadBonus,MazeJunction,MazeBoost,MazeLoop,MazeCrash,MazeFinish,MazeWall,BonusEntry,TrafficWarning,DriftTier }
     public readonly struct RaceInput
     {
         public readonly float Steering; public readonly bool Accelerate,Brake,Fire,Select,Back,Camera,Recenter;
@@ -39,6 +39,10 @@ namespace TurboVerse
         public float SpeedPenalty=>TierSpeed[DamageTier];
         public float SteeringResponse=>TierResponse[DamageTier];
         public float SteeringVelocity {get;private set;} public float Cornering {get;private set;} public float BendPush {get;private set;} public float Drift {get;private set;} public float Recovery {get;private set;} public float CrashAge {get;private set;}
+        public float DriftCharge {get;private set;}
+        public int DriftTier {get;private set;}
+        public float DriftBoost {get;private set;}
+        public float DriftBoostTime {get;private set;}
         public float VisualTime {get;private set;} public float MiniTime {get;private set;} public float PhaseTime {get;private set;}
         public int FireEncountered {get;private set;} public int FireCollected {get;private set;} public int FireBoosts {get;private set;}
         public int Bonus=>Result?.Points??0; public int DistancePoints {get;private set;} public int Branch {get;private set;}=1;
@@ -107,12 +111,19 @@ namespace TurboVerse
         public float FlameLength=>Mathf.Lerp(2.5f+1.3f*SpeedGear,14,TurboPower);
         public float FlameWidth=>Mathf.Lerp(.65f+.18f*SpeedGear,2.4f,TurboPower);
         public int Position {get {var position=1;foreach(var rival in Enemies)if(rival.Active&&rival.Z<8)position++;return position;}}
+        public bool GhostVisible {get;set;}
+        public float GhostDistance {get;set;}
+        public float GhostLateral {get;set;}
+        public int GhostBranch {get;set;}=1;
+        public float GhostDeltaSeconds {get;set;}
+        public float RivalDeltaSeconds {get;set;}
+        public bool RivalWon {get;set;}
         public float GearProgress=>SpeedGear>=TrackSchedule.Gears.Length-1?1:Mathf.Clamp01(Mathf.InverseLerp(SpeedGear>0?TrackSchedule.Gears[SpeedGear-1]:0,SpeedMultiplier,Drive)*.6f+gearTime/ShiftDelay*.4f);
         public const float ShiftDelay=.45f;
         public void Start(int level) => Start(level,Mode,Seed);
         public void Start(int level,RaceMode mode,int seed=1)
         {
-            Level=Progression.IsDrag(level)?level:Mathf.Clamp(level,1,LevelCount);Mode=mode;Seed=seed;rng=new SeedRandom(seed);Distance=Elapsed=RealElapsed=VisualTime=MiniTime=PhaseTime=0;Speed=25;Lateral=0;Score=DistancePoints=Damage=0;scoreProgress=0;FireMultiplier=1;FireLocked=false;FireBoosts=FireEncountered=FireCollected=0;Shield=Turbo=TurboPower=0;turboEnding=false;SteeringVelocity=Cornering=Drift=BendPush=CornerLoad=CornerDrag=Recovery=CrashAge=0;State=RaceState.Playing;Phase=RacePhase.Road;World=WorldKind.Real;accumulator=gearTime=fireCooldown=boostTimer=collisionCooldown=spin=enemyTimer=lastSpawn=0;attackTimer=2;junctionIndex=bagIndex=spawnCount=killCount=0;bagIndex=3;lastLane=-99;branchChosen=false;lastSplit=0;Result=null;finishTime=0;BankedScore=0;LevelsPlayed=1;for(var i=0;i<boosts.Length;i++)boosts[i]=0;
+            Level=Progression.IsDrag(level)?level:Mathf.Clamp(level,1,LevelCount);Mode=mode;Seed=seed;rng=new SeedRandom(seed);Distance=Elapsed=RealElapsed=VisualTime=MiniTime=PhaseTime=0;Speed=25;Lateral=0;Score=DistancePoints=Damage=0;scoreProgress=0;FireMultiplier=1;FireLocked=false;FireBoosts=FireEncountered=FireCollected=0;Shield=Turbo=TurboPower=0;turboEnding=false;SteeringVelocity=Cornering=Drift=BendPush=CornerLoad=CornerDrag=Recovery=CrashAge=0;DriftCharge=0;DriftTier=0;DriftBoost=DriftBoostTime=0;GhostVisible=false;GhostDistance=GhostLateral=GhostDeltaSeconds=RivalDeltaSeconds=0;GhostBranch=1;RivalWon=false;State=RaceState.Playing;Phase=RacePhase.Road;World=WorldKind.Real;accumulator=gearTime=fireCooldown=boostTimer=collisionCooldown=spin=enemyTimer=lastSpawn=0;attackTimer=2;junctionIndex=bagIndex=spawnCount=killCount=0;bagIndex=3;lastLane=-99;branchChosen=false;lastSplit=0;Result=null;finishTime=0;BankedScore=0;LevelsPlayed=1;for(var i=0;i<boosts.Length;i++)boosts[i]=0;
             wallCooldown=0;
             cornerSteered=false;
             for(var i=0;i<Enemies.Length;i++)Enemies[i]=default;for(var i=0;i<Shots.Length;i++)Shots[i]=default;for(var i=0;i<EnemyShots.Length;i++)EnemyShots[i]=default;for(var i=0;i<Pickups.Length;i++)Pickups[i]=default;Breaker.Reset();Maze.Reset();BreakerReturning=false;BreakerResult=BreakerEnd.None;BreakerWon=false;BreakerReward=string.Empty;ReturnSpin=SpaceRoadReturn=0;SpaceAttempted=SpaceMissed=SpaceFailed=false;miniScore=0;
@@ -158,6 +169,8 @@ namespace TurboVerse
         {
             if(State==RaceState.Complete)return;
             finishTime=Mathf.Max(0,actual);RealElapsed=finishTime;Result=new RaceResult(finishTime,TrackSchedule.Duration(Level));
+            RivalDeltaSeconds=finishTime-TrackSchedule.RivalParSeconds(Level);
+            RivalWon=RivalDeltaSeconds>0;
             Score+=Bonus;scoreProgress=Score;State=RaceState.Complete;if(!IsDemo)Unlocked=Mathf.Max(Unlocked,Progression.Slot(Progression.Next(Level))+1);Event?.Invoke(GameEvent.Complete);
         }
         public void Pause() {if(State==RaceState.Playing){State=RaceState.Paused;queuedFire=false;}}
@@ -236,6 +249,7 @@ namespace TurboVerse
                 Lateral+=Mathf.Sin(Elapsed*5)*4*dt;
                 if(previousPatch.HasValue&&roadPatches.Add(previousPatch.Value.Id)&&rng.Next()<.6f)Spin=1.1f;
             }
+            UpdateDriftBoost(dt,steering,corner,boundary);
             if(Spin>0)Lateral+=Mathf.Sign(Lateral==0?1:Lateral)*(Mathf.Abs(Lateral)>boundary?4:1.5f)*dt;
             var travel=RoadTravelSpeed()*dt;
             CheckRail(Distance+travel);
@@ -286,6 +300,37 @@ namespace TurboVerse
             for(var i=0;i<3;i++)if(boosts[i]>0){boosts[i]-=dt;if(boosts[i]<=0){boosts[i]=0;FireBoosts--;UpdateFire();}}
             Combat(dt,travel);
             if(Distance>=TrackSchedule.Length(Level)||Elapsed>=TrackSchedule.Duration(Level))CompleteLevel(RealElapsed>0?RealElapsed:Elapsed);
+        }
+        public static readonly float[] DriftTierCharge={.34f,.62f,.9f};
+        public static readonly float[] DriftTierPower={.12f,.2f,.3f};
+        public static readonly float[] DriftTierDuration={1.2f,1.8f,2.4f};
+        private void UpdateDriftBoost(float dt,float steering,float corner,float boundary)
+        {
+            if(InMiniGame||IsDemo||Drag){DriftCharge=0;SetDriftTier(0);DriftBoost=0;DriftBoostTime=0;return;}
+            if(DriftBoostTime>0)
+            {
+                DriftBoostTime=Mathf.Max(0,DriftBoostTime-dt);
+                var span=Mathf.Max(.01f,DriftTierDuration[Mathf.Clamp(DriftTier,1,3)-1]);
+                DriftBoost=Mathf.Lerp(0,DriftTierPower[Mathf.Clamp(DriftTier,1,3)-1],Mathf.Clamp01(DriftBoostTime/span));
+                if(DriftBoostTime<=0){DriftBoost=0;SetDriftTier(0);}
+            }
+            var sustained=Mathf.Abs(Drift)>2.6f&&Mathf.Abs(steering)>.2f&&Mathf.Sign(steering)==Mathf.Sign(Drift)&&Mathf.Abs(corner)>.12f&&Mathf.Abs(Lateral)<boundary*.92f&&!GravelActive&&!SnowActive;
+            if(sustained)DriftCharge=Mathf.MoveTowards(DriftCharge,1,dt*.35f);
+            else DriftCharge=Mathf.MoveTowards(DriftCharge,0,dt*.22f);
+            if(Mathf.Abs(Drift)>12||Mathf.Abs(Lateral)>=boundary*.98f){DriftCharge=0;DriftBoost=0;DriftBoostTime=0;Drive=Mathf.Max(1,Drive*.95f);SetDriftTier(0);return;}
+            if(DriftBoostTime<=0&&DriftCharge>.1f&&Mathf.Abs(steering)<.1f&&Mathf.Abs(corner)<.1f&&Mathf.Abs(Drift)<1.6f)
+            {
+                var tier=DriftCharge>=DriftTierCharge[2]?3:DriftCharge>=DriftTierCharge[1]?2:DriftCharge>=DriftTierCharge[0]?1:0;
+                if(tier>0){SetDriftTier(tier);DriftBoostTime=DriftTierDuration[tier-1];DriftBoost=DriftTierPower[tier-1];DriftCharge=0;return;}
+            }
+            if(DriftBoostTime<=0)SetDriftTier(DriftCharge>=DriftTierCharge[2]?3:DriftCharge>=DriftTierCharge[1]?2:DriftCharge>=DriftTierCharge[0]?1:0);
+        }
+        private void SetDriftTier(int tier)
+        {
+            tier=Mathf.Clamp(tier,0,3);
+            if(tier==DriftTier)return;
+            DriftTier=tier;
+            if(tier>0)Event?.Invoke(GameEvent.DriftTier);
         }
         private void CheckRoadHazards(float previous)
         {
@@ -787,7 +832,13 @@ namespace TurboVerse
         {
             var speed=Mathf.Min(Speed,25)*.5525f;
             var travel=speed*Drive*(1-CornerDrag);
-            return (TurboPower>0?Mathf.Max(travel,speed*Mathf.Lerp(Drive,16,TurboPower*TurboPower*TurboPower)):travel)*SpeedPenalty;
+            var boosted=TurboPower>0?Mathf.Max(travel,speed*Mathf.Lerp(Drive,16,TurboPower*TurboPower*TurboPower)):travel;
+            if(DriftBoostTime>0)
+            {
+                boosted*=1+DriftBoost;
+                boosted=Mathf.Min(boosted,speed*5);
+            }
+            return boosted*SpeedPenalty;
         }
         private void AdvanceEntry(float dt,RaceInput input)
         {

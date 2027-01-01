@@ -152,6 +152,8 @@ public sealed class MenuTests
             Assert.AreEqual("TurboVerseLogo",logo.sprite.texture.name);
             var chosen=0;hud.BindMenu(i=>{},i=>chosen=i,i=>{});
             Assert.IsNotNull(front.Find("Home/Race").GetComponent<Button>());
+            Assert.IsNotNull(front.Find("Home/Daily").GetComponent<Button>());
+            Assert.IsNotNull(front.Find("Home/Endless").GetComponent<Button>());
             Assert.IsTrue(front.Find("Home/Checkered flag").gameObject.activeSelf);
             Assert.AreEqual("LEVEL 1/20  /  OPEN ROAD  /  FROST FOREST",front.Find("Home/Home level").GetComponent<Text>().text);
             hud.Levels(1,1,false);

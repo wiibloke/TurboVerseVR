@@ -258,6 +258,20 @@ public sealed class RaceSimulationTests
     }
 
     [Test]
+    public void RivalParResultUsesLevelTargetTime()
+    {
+        var race=new RaceSimulation();
+        race.Start(6,RaceMode.DailyChallenge,20270101);
+        race.CompleteLevel(TrackSchedule.RivalParSeconds(6)+2.5f);
+        Assert.Greater(race.RivalDeltaSeconds,2.4f);
+        Assert.IsTrue(race.RivalWon);
+        race.Start(6,RaceMode.DailyChallenge,20270101);
+        race.CompleteLevel(TrackSchedule.RivalParSeconds(6)-1.5f);
+        Assert.Less(race.RivalDeltaSeconds,-1.4f);
+        Assert.IsFalse(race.RivalWon);
+    }
+
+    [Test]
     public void RoadHitsCostTwiceTheHullButNoExtraGears()
     {
         var race=new RaceSimulation();race.Start(1);

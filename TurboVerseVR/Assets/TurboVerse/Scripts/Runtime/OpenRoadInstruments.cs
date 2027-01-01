@@ -318,16 +318,21 @@ namespace TurboVerse
             firePower.fillAmount=race.CombatEnabled?race.FireMultiplier/8f:0;
             firePower.color=sci?Magenta:Gold;
             var turbo=race.TurboActive||race.EntryBoost;
-            boostLabel.text=race.TurboActive?"BOOST "+race.Turbo.ToString("0.0")+"s":"BOOST";
+            var driftBoost=race.DriftBoostTime>0;
+            var driftTier=race.DriftTier>0;
+            if(race.TurboActive)boostLabel.text="BOOST "+race.Turbo.ToString("0.0")+"s";
+            else if(driftBoost)boostLabel.text="DRIFT T"+race.DriftTier+" "+race.DriftBoostTime.ToString("0.0")+"s";
+            else boostLabel.text=driftTier?"DRIFT T"+race.DriftTier+" "+Mathf.RoundToInt(race.DriftCharge*100)+"%":"BOOST";
             boostLabel.color=turbo?boostOn:White;
-            bolt.color=turbo?boostOn:cellOn;
-            var boost=race.EntryBoost?1:Mathf.Clamp01(race.Turbo/RaceSimulation.TurboDuration);
+            bolt.color=turbo||driftBoost?boostOn:cellOn;
+            var boost=race.EntryBoost?1:race.TurboActive?Mathf.Clamp01(race.Turbo/RaceSimulation.TurboDuration):driftBoost?Mathf.Clamp01(race.DriftBoostTime/RaceSimulation.DriftTierDuration[Mathf.Clamp(race.DriftTier,1,3)-1]):race.DriftCharge;
             for(var i=0;i<cells.Length;i++)
             {
-                cells[i].color=turbo?boostOn:cellOn;
+                cells[i].color=turbo||driftTier?boostOn:cellOn;
                 cells[i].fillAmount=Mathf.Clamp01(boost*cells.Length-i);
             }
-            notice.text=entry?string.Empty:message;
+            var ghost=race.GhostVisible?"GHOST "+(race.GhostDeltaSeconds>=0?"+":"")+race.GhostDeltaSeconds.ToString("0.0")+"s":string.Empty;
+            notice.text=entry?string.Empty:string.IsNullOrEmpty(message)?ghost:string.IsNullOrEmpty(ghost)?message:message+"  •  "+ghost;
             telemetry.SetTelemetry(readout,race.SpeedGear+1,race.GearProgress,boost,race.SteeringVelocity/RaceSimulation.SteerLimit(race.SpeedFraction));
             telemetry.Apply();
         }

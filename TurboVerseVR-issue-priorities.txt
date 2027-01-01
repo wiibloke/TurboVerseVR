@@ -75,7 +75,7 @@ These are recommendations, not measured per-issue performance or exact quotes.
    #21 - Smarter, faster, denser enemies [SOLVED]
    https://github.com/wiibloke/TurboVerseVR/issues/21
    Agent: Claude Sonnet 5.6 | 1.0x FS reference | enemy density and timing.
-   #11 - Aggressive traffic AI
+   #11 - Aggressive traffic AI [SOLVED]
    https://github.com/wiibloke/TurboVerseVR/issues/11
    Agent: GPT-5.3-Codex | 0.875x/1.4x FS reference | deterministic traffic AI.
    Treat #36 as the umbrella; tune traffic and add telegraphed blocking and
@@ -118,7 +118,7 @@ These are recommendations, not measured per-issue performance or exact quotes.
 12. #8 - Near-miss combo
     https://github.com/wiibloke/TurboVerseVR/issues/8
     Agent: Claude Sonnet 5.6 | 1.0x FS reference | event detection and combo state.
-    #7 - Drift-to-boost
+    #7 - Drift-to-boost [SOLVED]
     https://github.com/wiibloke/TurboVerseVR/issues/7
     Agent: GPT-5.3-Codex | 0.875x/1.4x FS reference | handling-linked rewards.
     Reward skilful risk. Near-miss combos first; drift-to-boost after the
@@ -129,7 +129,7 @@ These are recommendations, not measured per-issue performance or exact quotes.
     Agent: Claude Sonnet 5.6 | 1.0x FS reference | objectives and progression.
     Gives players reasons to replay existing levels without building new tracks.
 
-14. #9 - Rival/personal-best ghost
+14. #9 - Rival/personal-best ghost [SOLVED]
     https://github.com/wiibloke/TurboVerseVR/issues/9
     Agent: GPT-5.3-Codex | 0.875x/1.4x FS reference | replay data and timing.
     #26 - Ghost car
@@ -174,7 +174,7 @@ These are recommendations, not measured per-issue performance or exact quotes.
     New content is lower priority than fixing existing mini-games. Build the
     shared framework once, then add these in this order.
 
-20. #19 - Daily challenge and endless mode
+20. #19 - Daily challenge and endless mode [SOLVED]
     https://github.com/wiibloke/TurboVerseVR/issues/19
     Agent: GPT-5.3-Codex | 0.875x/1.4x FS reference | seeded runs and persistence.
     Useful for long-term replay after difficulty, objectives and ghost racing.

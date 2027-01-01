@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System;
 using UnityEngine;
 using UnityEngine.XR;
 using UnityEngine.EventSystems;
@@ -32,6 +33,18 @@ namespace TurboVerse
         private readonly bool[] connected=new bool[2];private QuestTier tier;private RaceMode demoReturn;
         private enum Screen { Home,Levels,Preview,Settings,Leaderboard,Result }
         private Screen screen;private readonly Leaderboard board=new Leaderboard();private char[] initials={'A','A','A'};private int initialCursor;private bool submitted;private const string Glyphs="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        [Serializable] private struct GhostSample { public float Time; public float Distance; public float Lateral; public int Branch; }
+        [Serializable] private sealed class GhostRun { public int Level; public int Seed; public float Finish; public GhostSample[] Samples; }
+        [Serializable] private sealed class GhostStore { public GhostRun[] Runs; }
+        private readonly List<GhostSample> activeGhostSamples=new List<GhostSample>();
+        private GhostRun loadedGhost;
+        private float ghostSampleTimer;
+        private const float GhostSampleStep=.2f;
+        private const string GhostKey="turbo.ghost.v1";
+        private RaceMode activeMode=RaceMode.ExplicitLevel;
+        private int activeSeed=1;
+        private bool endlessActive;
+        private int endlessStage;
         private void Awake()
         {
             primaryAction=new UnityEngine.InputSystem.InputAction("Fire",UnityEngine.InputSystem.InputActionType.Button,
@@ -121,8 +134,15 @@ namespace TurboVerse
                 if(race.IsDemo)input=DemoInput();
                 race.Tick(dt,input);
                 UpdateTransitionHaptics();
+                UpdateGhostRuntime(dt);
                 world.RenderRace(race);
-                if(race.Finished){if(race.IsDemo){ExitDemo();return;}running=false;screen=Screen.Result;audio.Stop();if(race.State==RaceState.Complete)SaveProgress();BeginResult();}
+                if(race.Finished)
+                {
+                    if(race.IsDemo){ExitDemo();return;}
+                    if(activeMode==RaceMode.Endless&&race.State==RaceState.Complete){AdvanceEndless();return;}
+                    if(race.State==RaceState.Complete)SaveGhostIfBest();
+                    running=false;screen=Screen.Result;audio.Stop();if(race.State==RaceState.Complete)SaveProgress();BeginResult();
+                }
             }
             if(!running)world.LevelView();
             if(!running&&screen!=Screen.Result) {world.Advance(dt,Time.time*2,0,false);world.MenuCamera();if(screen==Screen.Preview)world.SetLevel(selected);}
@@ -191,7 +211,7 @@ namespace TurboVerse
         {
             if(screen==Screen.Result&&result.Prompt){EnterInitials();return;}
             if(screen==Screen.Result&&(level!=0||vertical!=0))
-                result.Selection=result.Move(level!=0?level:vertical,race.State==RaceState.Complete&&!Progression.IsLast(race.Level)?3:2);
+                result.Selection=result.Move(level!=0?level:vertical,race.State==RaceState.Complete&&race.Mode!=RaceMode.DailyChallenge&&!Progression.IsLast(race.Level)?3:2);
             if(screen==Screen.Preview)menuState.Preview=ArcadeMenuState.MovePreview(menuState.Preview,level,vertical,CanPlaySelected());
             if(screen==Screen.Levels&&(level!=0||vertical!=0))selected=ArcadeMenuState.MoveLevel(selected,level,vertical);
             if(level!=0){if(screen==Screen.Home)menuState.Home=menuState.Move(menuState.Home,level,ArcadeMenuState.HomeCount);if(screen==Screen.Settings&&menuState.Option!=ArcadeMenuState.BackOption)ChangeSetting(level);}
@@ -213,9 +233,11 @@ namespace TurboVerse
         private void HomeAction(int action)
         {
             menuState.Home=action;menuState.ResetIdle();
-            if(action==2)screen=Screen.Levels;
-            else if(action==0)screen=Screen.Settings;
-            else screen=Screen.Leaderboard;
+            if(action==0)screen=Screen.Settings;
+            else if(action==1)screen=Screen.Leaderboard;
+            else if(action==2)screen=Screen.Levels;
+            else if(action==3)StartDaily();
+            else StartEndless();
         }
         private void LevelAction(int value)
         {
@@ -248,14 +270,29 @@ namespace TurboVerse
             if(settingsFromResult){settingsFromResult=false;screen=Screen.Result;return;}
             ReturnHome();
         }
-        private void StartRace(){if(!CanPlaySelected())return;BeginLoading(selected,()=>{race.Start(selected,RaceMode.ExplicitLevel,1);lastHapticDamage=race.Damage;running=true;preview=false;world.SetWorld(WorldKind.Real);world.Car.gameObject.SetActive(true);audio.PlayRace(selected);demoGuard=Time.unscaledTime+.3f;});}
+        private int DailySeed()=>int.Parse(System.DateTime.UtcNow.ToString("yyyyMMdd"));
+        private int DailyLevel()=>Mathf.Clamp((System.DateTime.UtcNow.DayOfYear%TrackData.CircuitCount)+1,1,TrackData.CircuitCount);
+        private int EndlessSeed()=>DailySeed()*37+13;
+        private void BeginRun(int level,RaceMode mode,int seed)
+        {
+            activeMode=mode;activeSeed=seed;endlessActive=mode==RaceMode.Endless;endlessStage=0;
+            BeginLoading(level,()=>{
+                race.Start(level,mode,seed);
+                board.Category=mode==RaceMode.DailyChallenge?LeaderboardCategory.Daily:mode==RaceMode.Endless?LeaderboardCategory.Endless:LeaderboardCategory.Campaign;
+                PrepareGhost(level,seed);
+                lastHapticDamage=race.Damage;running=true;preview=false;world.SetWorld(WorldKind.Real);world.Car.gameObject.SetActive(true);audio.PlayRace(level);demoGuard=Time.unscaledTime+.3f;
+            });
+        }
+        private void StartRace(){if(!CanPlaySelected())return;BeginRun(selected,RaceMode.ExplicitLevel,1);}
+        private void StartDaily(){selected=DailyLevel();BeginRun(selected,RaceMode.DailyChallenge,DailySeed());}
+        private void StartEndless(){selected=DailyLevel();BeginRun(selected,RaceMode.Endless,EndlessSeed());}
         private void StartResultRace()
         {
             selected=race.Level;BeginLoading(selected,()=>{running=true;preview=false;screen=Screen.Home;world.SetWorld(WorldKind.Real);world.Car.gameObject.SetActive(true);audio.PlayRace(selected);demoGuard=Time.unscaledTime+.3f;waitForFireRelease=true;});
         }
         private void PrimaryResult()
         {
-            if(race.State==RaceState.Over)race.Retry();
+            if(race.State==RaceState.Over||race.Mode==RaceMode.DailyChallenge)race.Retry();
             else if(Progression.IsLast(race.Level))race.RestartCampaign();
             else race.Next();
             lastHapticDamage=race.Damage;
@@ -311,10 +348,11 @@ namespace TurboVerse
         private void StartDemo(bool idleDemo)
         {
             demoReturn=idleDemo?RaceMode.AttractDemo:RaceMode.LevelPreviewDemo;
-            if(idleDemo){previousHome=selected;selected=menuState.NextDemo(Random.Range(0,20));}
+            if(idleDemo){previousHome=selected;selected=menuState.NextDemo(UnityEngine.Random.Range(0,20));}
             if(previousCamera<0)previousCamera=cameraMode;
-            var mode=idleDemo?menuState.NextCamera(Random.Range(0,ArcadeMenuState.CameraCount(menuState.Quality))):menuState.Quality==QualityPreset.Medium?ArcadeMenuState.CloseCamera:ArcadeMenuState.OverheadCamera;
+            var mode=idleDemo?menuState.NextCamera(UnityEngine.Random.Range(0,ArcadeMenuState.CameraCount(menuState.Quality))):menuState.Quality==QualityPreset.Medium?ArcadeMenuState.CloseCamera:ArcadeMenuState.OverheadCamera;
             menuState.BeginDemo(selected,mode);cameraMode=mode;world.SetCamera(cameraMode,immersive);
+            activeMode=demoReturn;activeSeed=1;endlessActive=false;
             race.Start(selected,demoReturn,1);lastHapticDamage=race.Damage;BeginLoading(selected,()=>{running=true;preview=true;world.Car.gameObject.SetActive(true);audio.PlayRace(selected);demoGuard=Time.unscaledTime+.3f;});
         }
         private void ExitDemo(){running=false;preview=false;race.Exit();world.Car.gameObject.SetActive(false);audio.PlayIntro();screen=demoReturn==RaceMode.LevelPreviewDemo?Screen.Preview:Screen.Home;if(demoReturn==RaceMode.AttractDemo){selected=previousHome;world.SetLevel(selected);}if(previousCamera>=0){cameraMode=previousCamera;world.SetCamera(cameraMode,immersive);previousCamera=-1;}menuState.ResetIdle();}
@@ -355,6 +393,7 @@ namespace TurboVerse
         public static float HapticAmplitude(GameEvent e,int damage)
         {
             if(e==GameEvent.Shoot)return .15f;
+            if(e==GameEvent.DriftTier)return .24f;
             return e==GameEvent.Collision&&damage>0?Mathf.Lerp(.22f,.75f,Mathf.Clamp01(damage/20f)):0;
         }
         public static bool IsHapticTransition(RacePhase phase,bool returning)
@@ -413,6 +452,99 @@ namespace TurboVerse
                 case GameEvent.SpaceRepair:return "SPACE BATTLE COMPLETE • "+RaceSimulation.BonusRepair+"% REPAIR";
                 default:return null;
             }
+        }
+        private void UpdateGhostRuntime(float dt)
+        {
+            if(race.IsDemo){race.GhostVisible=false;return;}
+            ghostSampleTimer+=dt;
+            if(ghostSampleTimer>=GhostSampleStep)
+            {
+                ghostSampleTimer=0;
+                activeGhostSamples.Add(new GhostSample{Time=race.RealElapsed,Distance=race.Distance,Lateral=race.Lateral,Branch=race.Branch});
+            }
+            if(loadedGhost?.Samples==null||loadedGhost.Samples.Length<2){race.GhostVisible=false;race.GhostDeltaSeconds=0;return;}
+            var sample=SampleGhost(race.RealElapsed,loadedGhost.Samples);
+            race.GhostVisible=sample.HasValue;
+            if(sample.HasValue)
+            {
+                race.GhostDistance=sample.Value.Distance;
+                race.GhostLateral=sample.Value.Lateral;
+                race.GhostBranch=sample.Value.Branch;
+                var ahead=sample.Value.Distance-race.Distance;
+                var speed=Mathf.Max(.1f,Mathf.Min(race.Speed,25)*.5525f*race.Drive);
+                race.GhostDeltaSeconds=-ahead/speed;
+            }
+            else race.GhostDeltaSeconds=0;
+        }
+        private static GhostSample? SampleGhost(float elapsed,GhostSample[] samples)
+        {
+            if(samples==null||samples.Length==0)return null;
+            if(elapsed<=samples[0].Time)return samples[0];
+            for(var i=1;i<samples.Length;i++)
+            {
+                if(elapsed>samples[i].Time)continue;
+                var a=samples[i-1];var b=samples[i];
+                var span=Mathf.Max(.001f,b.Time-a.Time);
+                var t=Mathf.Clamp01((elapsed-a.Time)/span);
+                return new GhostSample
+                {
+                    Time=elapsed,
+                    Distance=Mathf.Lerp(a.Distance,b.Distance,t),
+                    Lateral=Mathf.Lerp(a.Lateral,b.Lateral,t),
+                    Branch=t<.5f?a.Branch:b.Branch
+                };
+            }
+            return null;
+        }
+        private void PrepareGhost(int level,int seed)
+        {
+            ghostSampleTimer=0;
+            activeGhostSamples.Clear();
+            loadedGhost=FindGhost(level,seed);
+            race.GhostVisible=false;
+            race.GhostDeltaSeconds=0;
+        }
+        private GhostRun FindGhost(int level,int seed)
+        {
+            try
+            {
+                var json=PlayerPrefs.GetString(GhostKey,string.Empty);
+                if(string.IsNullOrEmpty(json))return null;
+                var store=JsonUtility.FromJson<GhostStore>(json);
+                if(store?.Runs==null)return null;
+                foreach(var run in store.Runs)if(run!=null&&run.Level==level&&run.Seed==seed&&run.Samples!=null&&run.Samples.Length>1)return run;
+            }
+            catch(Exception exception){Debug.LogWarning("Ghost load failed: "+exception.Message);}
+            return null;
+        }
+        private void SaveGhostIfBest()
+        {
+            if(race.IsDemo||race.State!=RaceState.Complete||activeGhostSamples.Count<2)return;
+            var run=new GhostRun{Level=race.Level,Seed=activeSeed,Finish=race.FinishTime,Samples=activeGhostSamples.ToArray()};
+            try
+            {
+                var json=PlayerPrefs.GetString(GhostKey,string.Empty);
+                var store=string.IsNullOrEmpty(json)?new GhostStore{Runs=new GhostRun[0]}:JsonUtility.FromJson<GhostStore>(json);
+                if(store==null||store.Runs==null)store=new GhostStore{Runs=new GhostRun[0]};
+                var runs=new List<GhostRun>(store.Runs);
+                var index=runs.FindIndex(existing=>existing!=null&&existing.Level==run.Level&&existing.Seed==run.Seed);
+                if(index>=0&&runs[index].Finish<=run.Finish)return;
+                if(index>=0)runs[index]=run;else runs.Add(run);
+                store.Runs=runs.ToArray();
+                PlayerPrefs.SetString(GhostKey,JsonUtility.ToJson(store));
+                PlayerPrefs.Save();
+            }
+            catch(Exception exception){Debug.LogWarning("Ghost save failed: "+exception.Message);}
+        }
+        private void AdvanceEndless()
+        {
+            SaveGhostIfBest();
+            endlessStage++;
+            var stageSeed=activeSeed+endlessStage*97;
+            var minLevel=Mathf.Clamp(1+endlessStage/2,1,TrackData.CircuitCount);
+            var span=TrackData.CircuitCount-minLevel+1;
+            var next=minLevel+Mathf.Abs(stageSeed)%Mathf.Max(1,span);
+            BeginRun(next,RaceMode.Endless,stageSeed);
         }
         private RaceInput ReadInput()
         {

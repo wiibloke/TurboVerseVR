@@ -18,7 +18,7 @@ namespace TurboVerse
         private readonly Button primary,homeResult,nextButton,settingsResult,trophyResult,allow,deny,closePrompt,save;
         private readonly Image[] resultActions=new Image[3];
         private readonly RectTransform flag;
-        private readonly Image[] flagCells=new Image[60],homeButtons=new Image[3],cards=new Image[Progression.Order.Length],rows=new Image[ArcadeMenuState.ControlCount];
+        private readonly Image[] flagCells=new Image[60],homeButtons=new Image[ArcadeMenuState.HomeCount],cards=new Image[Progression.Order.Length],rows=new Image[ArcadeMenuState.ControlCount];
         private readonly Text[] rowLabels=new Text[ArcadeMenuState.ControlCount],rowValues=new Text[ArcadeMenuState.ControlCount],cardNames=new Text[Progression.Order.Length],cardStatus=new Text[Progression.Order.Length];
         private readonly Button[] buttons=new Button[Progression.Order.Length];
         private readonly Button[,] volumes=new Button[3,2];
@@ -86,16 +86,20 @@ namespace TurboVerse
             music.GetComponent<Image>().raycastTarget=true;
             Text("Enable music label",music.GetComponent<RectTransform>(),0,0,205,28,"ENABLE MUSIC",19,White);
             music.gameObject.SetActive(false);
-            for(var i=0;i<3;i++)
+            for(var i=0;i<ArcadeMenuState.HomeCount;i++)
             {
-                var x=i==0?-500:i==1?500:0;var y=i==2?-120:390;
-                var name=i==0?"Settings":i==1?"Leaderboard":"Race";
-                var button=Graphic(name,home,x,y,i==2?322:160,i==2?97:76,i==2?cell:plate,Color.white);
+                var name=i==0?"Settings":i==1?"Leaderboard":i==2?"Race":i==3?"Daily":"Endless";
+                var button=Graphic(name,home,
+                    i==0?-500:i==1?500:i==2?0:i==3?-250:250,
+                    i==2?-120:i<2?390:-255,
+                    i==2?322:i<2?160:230,
+                    i==2?97:76,
+                    i==2?cell:plate,Color.white);
                 button.raycastTarget=true;
                 homeButtons[i]=button;
                 var icon=Graphic(name+" icon",button.rectTransform,0,i==2?0:12,i==2?0:42,i==2?0:42,ring,White);
                 if(i==0)Wheel(icon);else if(i==1)Trophy(icon);else icon.gameObject.SetActive(false);
-                var text=Text(name+" label",button.rectTransform,0,i==2?0:-18,i==2?270:145,i==2?62:22,i==2?"RACE":name.ToUpperInvariant(),i==2?40:17,White);
+                var text=Text(name+" label",button.rectTransform,0,i==2?0:-18,i==2?270:i<2?145:190,i==2?62:22,i==2?"RACE":name.ToUpperInvariant(),i==2?40:17,White);
                 text.fontStyle=FontStyle.BoldAndItalic;
             }
             flag=Rect("Checkered flag",home,0,-120,284,88);
@@ -247,7 +251,7 @@ namespace TurboVerse
 
         public void Bind(Action<int> homeAction,Action<int> levelAction,Action<int> optionAction)
         {
-            for(var i=0;i<3;i++)
+            for(var i=0;i<ArcadeMenuState.HomeCount;i++)
             {
                 var value=i;var button=homeButtons[i].gameObject.AddComponent<Button>();
                 button.onClick.AddListener(()=>homeAction(value));
@@ -300,7 +304,7 @@ namespace TurboVerse
             course.text=ArcadeMenuState.Course(level);
             idle.text=state.IdleRemaining<=5&&state.Idle>0?"DEMO STARTS IN "+state.IdleRemaining:string.Empty;
             music.gameObject.SetActive(muted);
-            for(var i=0;i<3;i++){homeButtons[i].color=i==2?new Color(0,0,0,0):White;if(i<2)Mark(homeButtons[i],i==state.Home);}
+            for(var i=0;i<ArcadeMenuState.HomeCount;i++){homeButtons[i].color=i==2?new Color(0,0,0,0):White;if(i!=2)Mark(homeButtons[i],i==state.Home);}
             raceOutline.gameObject.SetActive(state.Home==2);
             var active=state.Quality!=QualityPreset.Medium;
             if(flagAnimated!=active){flagAnimated=active;painted=-1;}
@@ -388,12 +392,14 @@ namespace TurboVerse
             Frame();
             root.gameObject.SetActive(true);veil.gameObject.SetActive(true);veil.color=new Color(.025f,.045f,.085f,.62f);
             home.gameObject.SetActive(false);levels.gameObject.SetActive(false);options.gameObject.SetActive(false);preview.gameObject.SetActive(false);result.gameObject.SetActive(true);
-            var over=race.State==RaceState.Over;var final=Progression.IsLast(race.Level)&&race.State==RaceState.Complete;var split=!over&&!final;
+            var over=race.State==RaceState.Over;var final=Progression.IsLast(race.Level)&&race.State==RaceState.Complete;var split=!over&&!final&&race.Mode!=RaceMode.DailyChallenge;
             dock.sizeDelta=new Vector2(split?1100:620,285);left.anchoredPosition=new Vector2(split?-265:0,0);right.gameObject.SetActive(split);
-            resultTitle.text=over?(race.Drag&&race.Damage<100?"RIVAL WINS":"GAME OVER"):final?"CAMPAIGN COMPLETE":race.Drag?"DRAG RACE WON":"LEVEL COMPLETE";
+            resultTitle.text=over?(race.Drag&&race.Damage<100?"RIVAL WINS":"GAME OVER"):final?"CAMPAIGN COMPLETE":race.Mode==RaceMode.DailyChallenge?"DAILY CHALLENGE CLEAR":race.Mode==RaceMode.Endless?"ENDLESS STAGE CLEAR":race.Drag?"DRAG RACE WON":"LEVEL COMPLETE";
             resultScore.text="LEVEL SCORE: "+RaceResult.Score(race.DisplayedLevelScore)+" • TOTAL: "+RaceResult.Score(race.DisplayedScore);
             resultScore.fontSize=22;
-            resultLevel.text=ArcadeMenuState.Course(race.Level);
+            var rival=race.RivalDeltaSeconds==0?string.Empty:" • RIVAL "+(race.RivalDeltaSeconds<=0?"WIN ":"LOSS ")+(race.RivalDeltaSeconds>=0?"+":"")+race.RivalDeltaSeconds.ToString("0.0")+"s";
+            var ghost=race.GhostDeltaSeconds==0?string.Empty:" • GHOST "+(race.GhostDeltaSeconds>=0?"+":"")+race.GhostDeltaSeconds.ToString("0.0")+"s";
+            resultLevel.text=ArcadeMenuState.Course(race.Level)+rival+ghost;
             bonusTitle.transform.parent.gameObject.SetActive(!over);
             if(!over)
             {
@@ -403,7 +409,7 @@ namespace TurboVerse
                 bonusPoints.text=RaceResult.Signed(display.Points);
                 bonusDetail.text=(race.Drag?"AVERAGE x"+race.DragAverage.ToString("0.0")+" • ":"")+"TARGET "+RaceResult.Clock(time.TargetTime)+" • FINISH "+RaceResult.Clock(race.FinishTime)+(display.Complete&&time.Seconds!=0?" • "+Mathf.Abs(time.Seconds)+"s "+(time.Bonus?"FASTER":"SLOWER"):"");
             }
-            primary.transform.Find("Primary result action label").GetComponent<Text>().text=over?"RETRY LEVEL":final?"RESTART CAMPAIGN":"NEXT LEVEL";
+            primary.transform.Find("Primary result action label").GetComponent<Text>().text=over||race.Mode==RaceMode.DailyChallenge?"RETRY LEVEL":final?"RESTART CAMPAIGN":"NEXT LEVEL";
             for(var i=0;i<3;i++)Mark(resultActions[i],i==flow.Selection);
             if(split)
             {

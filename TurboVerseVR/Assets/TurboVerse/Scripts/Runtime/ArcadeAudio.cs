@@ -138,7 +138,7 @@ namespace TurboVerse
                 e==GameEvent.Pickup?(pickup=="health"?1040:pickup=="shield"?820:pickup=="turbo"?1180:920):e==GameEvent.Enemy?210:
                 e==GameEvent.RoadBonus?1260:e==GameEvent.TrafficWarning?1480:e==GameEvent.Cyclone?140:e==GameEvent.AmmoDrop?560:e==GameEvent.World?520:e==GameEvent.BreakerCar?620:
                 e==GameEvent.BreakerHit||e==GameEvent.SpaceHit||e==GameEvent.MazeWall?160:e==GameEvent.BreakerRelease?480:e==GameEvent.SpaceEnemyShoot?360:
-                e==GameEvent.BreakerMiss?110:e==GameEvent.BreakerRow?980:e==GameEvent.SpaceStart?880:e==GameEvent.SpaceReturn?700:e==GameEvent.BreakerReward||e==GameEvent.SpaceBonus||e==GameEvent.MazeFinish?1320:e==GameEvent.MazeJunction?760:e==GameEvent.MazeBoost?1180:e==GameEvent.MazeLoop?420:e==GameEvent.MazeCrash?90:0;
+                e==GameEvent.BreakerMiss?110:e==GameEvent.BreakerRow?980:e==GameEvent.SpaceStart?880:e==GameEvent.SpaceReturn?700:e==GameEvent.BreakerReward||e==GameEvent.SpaceBonus||e==GameEvent.MazeFinish?1320:e==GameEvent.MazeJunction?760:e==GameEvent.MazeBoost?1180:e==GameEvent.MazeLoop?420:e==GameEvent.MazeCrash?90:e==GameEvent.DriftTier?1180:0;
             if(frequency>0)Tone(frequency);
         }
         private void Tone(float frequency)

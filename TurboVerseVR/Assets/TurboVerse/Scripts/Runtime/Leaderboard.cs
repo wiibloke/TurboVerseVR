@@ -6,6 +6,7 @@ using UnityEngine;
 
 namespace TurboVerse
 {
+    public enum LeaderboardCategory { Campaign,Daily,Endless }
     [Serializable]
     public struct LeaderboardEntry
     {
@@ -20,12 +21,25 @@ namespace TurboVerse
         public const int Size = 10, MaxScore = 999999999;
         private const string ConsentKey = "turbo.leaderboard.consent", DataKey = "turbo.leaderboard.v1";
         public static string FilePath=>Path.Combine(Application.persistentDataPath,"turboverse-leaderboard.json");
-        private readonly List<LeaderboardEntry> entries = new List<LeaderboardEntry>();
-        public IReadOnlyList<LeaderboardEntry> Entries => entries;
+        private readonly Dictionary<LeaderboardCategory,List<LeaderboardEntry>> entriesByCategory=
+            new Dictionary<LeaderboardCategory,List<LeaderboardEntry>>
+            {
+                {LeaderboardCategory.Campaign,new List<LeaderboardEntry>()},
+                {LeaderboardCategory.Daily,new List<LeaderboardEntry>()},
+                {LeaderboardCategory.Endless,new List<LeaderboardEntry>()}
+            };
+        public LeaderboardCategory Category { get; set; } = LeaderboardCategory.Campaign;
+        public IReadOnlyList<LeaderboardEntry> Entries => entriesByCategory[Category];
         public bool? Consent { get; private set; }
         public string LastError { get; private set; } = string.Empty;
 
-        [Serializable] private sealed class Store { public int Version = 1; public List<LeaderboardEntry> Entries = new List<LeaderboardEntry>(); }
+        [Serializable] private sealed class Store
+        {
+            public int Version = 2;
+            public List<LeaderboardEntry> Entries = new List<LeaderboardEntry>();
+            public List<LeaderboardEntry> Daily = new List<LeaderboardEntry>();
+            public List<LeaderboardEntry> Endless = new List<LeaderboardEntry>();
+        }
 
         public static bool ValidInitials(string value)
         {
@@ -37,6 +51,7 @@ namespace TurboVerse
         public bool Qualifies(int score)
         {
             if (score <= 0 || score > MaxScore) return false;
+            var entries=Entries;
             return entries.Count < Size || score > entries[entries.Count - 1].Score;
         }
 
@@ -50,6 +65,7 @@ namespace TurboVerse
         {
             initials = initials?.ToUpperInvariant();
             if (Consent != true || !ValidInitials(initials) || !Qualifies(score) || level<1 || level>20 || played<1 || played>level) return false;
+            var entries=entriesByCategory[Category];
             foreach (var e in entries) if (e.Initials == initials && e.Score == score) return false;
             var entry=new LeaderboardEntry { Initials = initials, Score = score, Level = level, Played = played, Date = when.ToString("yyyy-MM-dd HH:mm",CultureInfo.InvariantCulture) };
             entries.Add(entry);
@@ -67,7 +83,8 @@ namespace TurboVerse
             string deleteError=null;
             if (!value)
             {
-                entries.Clear();PlayerPrefs.DeleteKey(DataKey);
+                foreach(var category in entriesByCategory.Values)category.Clear();
+                PlayerPrefs.DeleteKey(DataKey);
                 try{if(File.Exists(FilePath))File.Delete(FilePath);}
                 catch(Exception exception){deleteError="LEADERBOARD DELETE FAILED: "+exception.Message;}
             }
@@ -78,31 +95,46 @@ namespace TurboVerse
 
         public void Load()
         {
-            entries.Clear();
+            foreach(var category in entriesByCategory.Values)category.Clear();
             Consent = PlayerPrefs.HasKey(ConsentKey) ? PlayerPrefs.GetInt(ConsentKey) == 1 : (bool?)null;
             if (Consent != true) return;
             try
             {
                 var json=File.Exists(FilePath)?File.ReadAllText(FilePath):PlayerPrefs.GetString(DataKey,"{}");
                 var store = JsonUtility.FromJson<Store>(json);
-                if (store?.Entries == null) return;
-                foreach (var e in store.Entries)
-                    if (ValidEntry(e)&&!entries.Exists(old=>old.Initials==e.Initials&&old.Score==e.Score)) entries.Add(e);
-                entries.Sort((a, b) => b.Score.CompareTo(a.Score));
-                if(entries.Count>Size)entries.RemoveRange(Size,entries.Count-Size);
+                if (store == null) return;
+                LoadCategory(LeaderboardCategory.Campaign,store.Entries);
+                LoadCategory(LeaderboardCategory.Daily,store.Daily);
+                LoadCategory(LeaderboardCategory.Endless,store.Endless);
             }
-            catch (Exception exception) { LastError = "LEADERBOARD READ FAILED: " + exception.Message; entries.Clear(); }
+            catch (Exception exception)
+            {
+                LastError = "LEADERBOARD READ FAILED: " + exception.Message;
+                foreach(var category in entriesByCategory.Values)category.Clear();
+            }
+        }
+        private void LoadCategory(LeaderboardCategory category,List<LeaderboardEntry> source)
+        {
+            var entries=entriesByCategory[category];
+            if(source==null)return;
+            foreach(var e in source)
+                if(ValidEntry(e)&&!entries.Exists(old=>old.Initials==e.Initials&&old.Score==e.Score))entries.Add(e);
+            entries.Sort((a,b)=>b.Score.CompareTo(a.Score));
+            if(entries.Count>Size)entries.RemoveRange(Size,entries.Count-Size);
         }
 
         private bool Save()
         {
             try
             {
-                if(Consent==true&&entries.Count>0)
+                var campaign=entriesByCategory[LeaderboardCategory.Campaign];
+                var daily=entriesByCategory[LeaderboardCategory.Daily];
+                var endless=entriesByCategory[LeaderboardCategory.Endless];
+                if(Consent==true&&(campaign.Count>0||daily.Count>0||endless.Count>0))
                 {
                     var path=FilePath;var folder=Path.GetDirectoryName(path);
                     if(!Directory.Exists(folder))Directory.CreateDirectory(folder);
-                    var json=JsonUtility.ToJson(new Store{Entries=entries});
+                    var json=JsonUtility.ToJson(new Store{Entries=campaign,Daily=daily,Endless=endless});
                     var temp=path+".tmp";File.WriteAllText(temp,json);
                     if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
                     PlayerPrefs.DeleteKey(DataKey);

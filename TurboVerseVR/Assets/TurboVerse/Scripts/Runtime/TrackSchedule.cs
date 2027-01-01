@@ -87,6 +87,15 @@ namespace TurboVerse
         public static float Stretch(int level)=>level>=1&&level<=TrackData.CircuitCount?2f:1f;
         public static float Length(int level)=>Distance*Stretch(level);
         public static float Duration(int level)=>RaceSimulation.RaceDuration*Stretch(level);
+        private static readonly float[] RivalPace={
+            .985f,.98f,.978f,.975f,.972f,.97f,.968f,.965f,.962f,.96f,
+            .958f,.956f,.954f,.952f,.95f,.948f,.946f,.944f,.942f,.94f
+        };
+        public static float RivalParSeconds(int level)
+        {
+            var clamped=Mathf.Clamp(level,1,TrackData.CircuitCount)-1;
+            return Duration(level)*RivalPace[clamped];
+        }
         public static readonly float[] SplitStarts={585f,1462.5f,2281.5f};
         public static readonly int[] Gears={1,2,3,4,6,8};
         public static readonly float[] BonusAt={840,1900};

@@ -124,4 +124,24 @@ public sealed class LeaderboardTests
         Assert.IsFalse(board.Add("BAD",500,20,21,DateTime.Now));
         Assert.IsFalse(board.Qualifies(Leaderboard.MaxScore+1));
     }
+
+    [Test]
+    public void DailyAndEndlessCategoriesStoreSeparateTopTens()
+    {
+        var board=new Leaderboard();board.Load();board.SetConsent(true);
+        board.Category=LeaderboardCategory.Daily;
+        Assert.IsTrue(board.Add("DAY",1200,5,5,DateTime.Now));
+        board.Category=LeaderboardCategory.Endless;
+        Assert.IsTrue(board.Add("END",800,7,7,DateTime.Now));
+        board.Category=LeaderboardCategory.Campaign;
+        Assert.IsTrue(board.Add("CAM",600,3,3,DateTime.Now));
+        var reloaded=new Leaderboard();reloaded.Load();
+        reloaded.Category=LeaderboardCategory.Daily;
+        Assert.AreEqual(1,reloaded.Entries.Count);
+        Assert.AreEqual("DAY",reloaded.Entries[0].Initials);
+        reloaded.Category=LeaderboardCategory.Endless;
+        Assert.AreEqual("END",reloaded.Entries[0].Initials);
+        reloaded.Category=LeaderboardCategory.Campaign;
+        Assert.AreEqual("CAM",reloaded.Entries[0].Initials);
+    }
 }

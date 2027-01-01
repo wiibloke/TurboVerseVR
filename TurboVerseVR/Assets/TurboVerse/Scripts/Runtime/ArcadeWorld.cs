@@ -31,7 +31,7 @@ namespace TurboVerse
         private ArcadeCars.Model player;
         private ArcadeCars cars;
         private readonly CarHandling handling=new CarHandling();
-        private Transform sky,sun,sunHalo,moon,nightStars,previewRoot,flame,shield,traffic;
+        private Transform sky,sun,sunHalo,moon,nightStars,previewRoot,flame,shield,traffic,ghostCar;
         private Material skyMaterial;
         private Texture2D horizon,nebula;
         private TrackDefinition theme;
@@ -198,6 +198,8 @@ namespace TurboVerse
             Car=new GameObject("Player car").transform;
             Car.SetParent(transform,false);
             player=new ArcadeCars.Model(cars,Car,0);
+            ghostCar=Shape(transform,"Ghost car",PrimitiveType.Cube,ArcadeArt.Material(new Color(.35f,.86f,1,.28f),true,true),new Vector3(0,.8f,8),new Vector3(1.7f,.95f,3.8f)).transform;
+            ghostCar.gameObject.SetActive(false);
             traffic=new GameObject("Road traffic").transform;
             traffic.SetParent(transform,false);
             for (var i=0;i<rivals.Length;i++)
@@ -497,6 +499,7 @@ namespace TurboVerse
             sky.gameObject.SetActive(!hidden||drag);
             if (hidden)
             {
+                ghostCar.gameObject.SetActive(false);
                 road.RenderEntryOnly(tunnelOnly?race:null);
                 road.ClearGate();
                 gate.Render(road,0,0,false,false,1);
@@ -625,6 +628,14 @@ namespace TurboVerse
                 // A tailgater flashes alternate sides; the others show the side they are about to move to.
                 var side=enemy.Style==TrafficStyle.Tailgater?Mathf.FloorToInt(enemy.Clock*3)%2*2-1:enemy.Style==TrafficStyle.BrakeChecker?0:-enemy.Side;
                 rival.Signal(warning,side);
+            }
+            var ghostActive=race.GhostVisible&&!race.IsDemo&&race.GhostDistance>race.Distance-5&&race.GhostDistance<race.Distance+170;
+            ghostCar.gameObject.SetActive(ghostActive);
+            if(ghostActive)
+            {
+                road.Place(ghostCar,race.GhostDistance,race.GhostLateral,.82f,race.GhostBranch);
+                var heading=road.Heading(race.GhostDistance,race.GhostBranch,true);
+                ghostCar.rotation=Quaternion.Euler(road.Pitch(race.GhostDistance,race.GhostBranch),heading*Mathf.Rad2Deg,0);
             }
             for (var i=0;i<shots.Length;i++)
             {

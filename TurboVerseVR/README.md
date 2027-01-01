@@ -59,6 +59,11 @@ controller or on a gamepad to unlock PLAY for all courses for the current
 session. This works from the home screen, selector and course map without
 changing saved campaign progress. Tab in the Editor remains a debug toggle.
 
+The home menu now also includes **Daily Challenge** and **Endless** launch
+buttons. Daily runs use a deterministic UTC-date seed and rotating level.
+Endless chains seeded runs with increasing minimum level pressure and keeps its
+leaderboard separate from campaign and daily scores.
+
 Options are focused on controls and quality: controller hand, steering assist,
 camera mode, quality, comfort vignette, controller vibration, speed units (MPH
 or KPH, saved), recenter, reset settings, volumes and **Combat**. Acceleration
@@ -79,6 +84,12 @@ during the transition into a mini-game; it stays off during mini-game play.
 Reset settings keeps campaign progress and leaderboard scores.
 On Quest, startup and **Recenter View** align your current horizontal gaze
 with the course ahead. Menus stay aligned to the course when you look around.
+
+Race HUD now shows drift charge/boost tiers and ghost deltas. Sustained road
+drift builds a three-tier meter; releasing into a straight line triggers a
+tiered boost burst with haptic tier pulses. Seeded runs record a personal-best
+ghost per level+seed, render it as a translucent car, and show live +/- delta.
+The result panel also reports rival pace win/loss time delta.
 
 The supplied 29-second intro is separate from race music and effects. It
 plays on home, does not loop, and resets when returning home or starting a
