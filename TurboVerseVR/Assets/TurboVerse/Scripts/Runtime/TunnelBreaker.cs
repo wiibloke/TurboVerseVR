@@ -26,11 +26,12 @@ namespace TurboVerse
         public BreakerDifficulty(int level)
         {
             var stage = Mathf.Clamp((level - 2) / 4f, 0, 4);
-            Speed = 34 + stage * 4; Interval = .32f - stage * .025f; Gap = .4f - stage * .05f;
-            Spread = 3.5f + stage * 1.5f; Funnel = TunnelBreaker.PaddleHalfBase - stage * .4f; StartZ = -34 + stage * 2;
-            FireInterval = 3.2f - stage * .55f; FireSpeed = 14 + stage * 3.5f;
+            // Harder levels get faster and busier, but the cars stay close enough together to be caught.
+            Speed = 34 + stage * 3; Interval = .32f - stage * .01f; Gap = .4f - stage * .05f;
+            Spread = 3.5f + stage * .8f; Funnel = TunnelBreaker.PaddleHalfBase - stage * .25f; StartZ = -34 + stage * 1;
+            FireInterval = 3.2f - stage * .3f; FireSpeed = 14 + stage * 2f;
             FireSequence = stage < 2 ? 2 : stage < 4 ? 1 : 0;
-            Weave = 1.2f + stage * .85f; Frequency = 1.3f + stage * .45f;
+            Weave = 1.2f + stage * .3f; Frequency = 1.3f + stage * .25f;
         }
     }
 
@@ -41,6 +42,8 @@ namespace TurboVerse
         public const float PaddleZ = PlayerZ - 1.8f, FunnelZ = PlayerZ - 3.5f, CarWidth = 2.1f, CarDepth = 2.8f;
         public const int Columns = 10, Rows = 8, CarScore = 10, RowScore = 100, PerfectScore = 1000, MaxHits = 3, ShotLimit = 16;
         public const float ResultDuration = .65f, ReturnSpinDuration = 1.1f, RoadLength = 160, RoadCenterZ = -50, RoadDashSpacing = 6;
+        // How much of the paddle's width counts towards reaching the next car (one half-width at each end).
+        private const float StretchOfPaddle = 1.5f;
         public const float EntryDuration = 1.7f, TravelDuration = .8f, RoadBoost = 7, RoadSpeed = 25 * .65f * RoadBoost;
 
         public static readonly string[] Sequences =
@@ -118,7 +121,27 @@ namespace TurboVerse
             return lane * new BreakerDifficulty(level).Spread;
         }
 
-        public static float CarX(int level, int sequence, int index, float age)
+        public static float CarX(int level, int sequence, int index, float age) =>
+            PathX(level, sequence, index, age) * Reach(level, sequence);
+
+        /// <summary>Narrows a wave only as far as needed for the paddle to get from each car to the next in time.</summary>
+        public static float Reach(int level, int sequence)
+        {
+            var d = new BreakerDifficulty(level);
+            var arrival = (FunnelZ - d.StartZ) / d.Speed;
+            var widest = 0f;
+            var previous = PathX(level, sequence, 0, arrival);
+            for (var i = 1; i < Columns; i++)
+            {
+                var x = PathX(level, sequence, i, arrival);
+                widest = Mathf.Max(widest, Mathf.Abs(x - previous));
+                previous = x;
+            }
+            var possible = PaddleSpeed * d.Interval + d.Funnel * StretchOfPaddle;
+            return widest > possible ? possible / widest : 1;
+        }
+
+        private static float PathX(int level, int sequence, int index, float age)
         {
             var d = new BreakerDifficulty(level);
             var phase = index * 1.7f + sequence * .9f;
@@ -179,7 +202,7 @@ namespace TurboVerse
             Cars[spawned % Cars.Length] = new BreakerCar
             {
                 Active = true, Motion = true, Row = Sequence, Index = spawned,
-                X = Lane(Level, Sequence, spawned), Z = d.StartZ,
+                X = CarX(Level, Sequence, spawned, 0), Z = d.StartZ,
             };
             spawned++;
         }

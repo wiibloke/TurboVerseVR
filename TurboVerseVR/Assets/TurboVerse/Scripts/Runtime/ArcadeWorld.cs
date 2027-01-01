@@ -19,6 +19,7 @@ namespace TurboVerse
         private readonly GameObject[] hexes=new GameObject[RaceSimulation.PickupCount];
         private readonly Transform[] cyclones=new Transform[3],roadBonuses=new Transform[2];
         private WeatherEffects weather;
+        private DamageEffects damageEffects;
         private Material jetMaterial;
         private static readonly int CarScroll=Shader.PropertyToID("_TVCarScroll");
         private MovingRoad road;
@@ -206,6 +207,7 @@ namespace TurboVerse
             }
             BuildRoadEffects();
             weather=new WeatherEffects(transform);
+            damageEffects=new DamageEffects(Car);
             for(var i=0;i<cyclones.Length;i++)
             {
                 var root=new GameObject("Cyclone "+i).transform;root.SetParent(traffic,false);
@@ -430,6 +432,7 @@ namespace TurboVerse
             road.Render(distance,1);
             traffic.gameObject.SetActive(false);
             roadside.Visible(false);
+            damageEffects.Hide();
             Car.position=new Vector3(lateral,0,8);
             foreach(var jet in jets)jet.gameObject.SetActive(false);
             Rig.position=new Vector3(0,3.25f,-1);
@@ -530,6 +533,9 @@ namespace TurboVerse
             else if(front&&!race.InMiniGame)Rig.position=FrontPosition()-SeatEye;
             else if(drag)Rig.position=new Vector3(handling.CameraX,ChaseHeight,ChaseZ)-SeatEye;
             else if(!spaceCamera)Rig.position=RoadChasePosition();
+            // After the cameras have moved, so the discs face the final view.
+            if(race.InMiniGame||hidden&&!drag)damageEffects.Hide();
+            else damageEffects.Render(race.DamageTier,race.VisualTime,View.transform);
         }
 
         private float ChaseHeight=>roadRig.y>=10?roadRig.y:roadRig.y>3?3.25f:2.05f;

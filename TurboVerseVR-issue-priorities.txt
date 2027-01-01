@@ -54,16 +54,16 @@ These are recommendations, not measured per-issue performance or exact quotes.
    Fix the apparent random road transition when returning from Neon.
    Agent: GPT-5.3-Codex | 0.875x/1.4x FS reference | trace world/road state.
 
-4. #34 - Existing Space and Funnel mini-games
+4. #34 - Existing Space and Funnel mini-games [SOLVED]
    https://github.com/wiibloke/TurboVerseVR/issues/34
    Make harder versions completable with skill. Fix existing content before
    adding new mini-games.
    Agent: Claude Sonnet 5.6 | 1.0x FS reference | gameplay logic and regressions.
 
-5. #35 - Incoming damage too weak
+5. #35 - Incoming damage too weak [SOLVED]
    https://github.com/wiibloke/TurboVerseVR/issues/35
    Agent: Claude Sonnet 5.6 | 1.0x FS reference | damage/feedback balance.
-   #13 - Repairs and persistent damage
+   #13 - Repairs and persistent damage [SOLVED]
    https://github.com/wiibloke/TurboVerseVR/issues/13
    Agent: Claude Sonnet 5.6 | 1.0x FS reference | repair/handling state.
    Make enemy fire, vehicles and walls matter, then tune repair scarcity and

@@ -31,7 +31,13 @@ namespace TurboVerse
         public const float TurboDuration=3;
         public float Turbo {get;private set;} public float TurboPower {get;private set;} public bool TurboActive=>Turbo>0; public float JumpHeight=>0;
         public float CornerLoad {get;private set;} public float CornerDrag {get;private set;}
-        public float SpeedFraction=>Mathf.Clamp01(Mathf.Min(Speed,25)*Drive/(25f*TrackSchedule.Gears[TrackSchedule.Gears.Length-1]));
+        public float SpeedFraction=>Mathf.Clamp01(Mathf.Min(Speed,25)*Drive*SpeedPenalty/(25f*TrackSchedule.Gears[TrackSchedule.Gears.Length-1]));
+        public const int DamageScale=2,HealthRepair=30,BonusRepair=50;
+        private static readonly float[] TierSpeed={1,.92f,.84f,.75f},TierResponse={1,.8f,.65f,.5f};
+        /// <summary>0 below 25% damage, then 1, 2 and 3 from 25%, 50% and 75%.</summary>
+        public int DamageTier=>Mathf.Min(3,Damage/25);
+        public float SpeedPenalty=>TierSpeed[DamageTier];
+        public float SteeringResponse=>TierResponse[DamageTier];
         public float SteeringVelocity {get;private set;} public float Cornering {get;private set;} public float BendPush {get;private set;} public float Drift {get;private set;} public float Recovery {get;private set;} public float CrashAge {get;private set;}
         public float VisualTime {get;private set;} public float MiniTime {get;private set;} public float PhaseTime {get;private set;}
         public int FireEncountered {get;private set;} public int FireCollected {get;private set;} public int FireBoosts {get;private set;}
@@ -292,7 +298,10 @@ namespace TurboVerse
             }
         }
         public SplitProfile Split(float distance) {var active=false;foreach(var z in Schedule.Splits)if(distance>=z.At-110&&distance<=z.At+z.Length+110){active=true;if(lastSplit!=z.Id){lastSplit=z.Id;branchChosen=false;}if(!branchChosen&&distance<z.At){Branch=Lateral<0?-1:1;branchChosen=true;}if(TrackSchedule.Feature(Level,z.Id).HasValue)Branch=1;}if(!active)branchChosen=false;return TrackSchedule.Profile(distance,Level,Branch,World);}
-        public void ApplyDamage(int amount) {if(amount<=0||IsDemo)return;if(Shield>0)return;Damage=Mathf.Clamp(Damage+amount,0,100);SpeedGear=Mathf.Max(0,SpeedGear-TrackSchedule.Impact(amount));Drive=Mathf.Min(Drive,SpeedMultiplier);if(SpeedGear==0)Speed=Mathf.Min(Speed,13);Event?.Invoke(GameEvent.Collision);if(Damage>=100&&CrashAge==0){CrashAge=.001f;Event?.Invoke(GameEvent.Crash);}}
+        public void ApplyDamage(int amount) =>ApplyDamage(amount,TrackSchedule.Impact(amount));
+        // A road hit costs DamageScale times its strength in damage, but only its strength in lost gears.
+        private void Hit(int strength) =>ApplyDamage(strength*DamageScale,TrackSchedule.Impact(strength));
+        private void ApplyDamage(int amount,int gears) {if(amount<=0||IsDemo)return;if(Shield>0)return;Damage=Mathf.Clamp(Damage+amount,0,100);SpeedGear=Mathf.Max(0,SpeedGear-gears);Drive=Mathf.Min(Drive,SpeedMultiplier);if(SpeedGear==0)Speed=Mathf.Min(Speed,13);Event?.Invoke(GameEvent.Collision);if(Damage>=100&&CrashAge==0){CrashAge=.001f;Event?.Invoke(GameEvent.Crash);}}
         public void Repair(int amount) {Damage=Mathf.Clamp(Damage-Mathf.Max(0,amount),0,100);}
         private void CheckObstacles(float previous)
         {
@@ -305,7 +314,7 @@ namespace TurboVerse
                 HitObstacles.Add(o.Id);collisionCooldown=1.1f;Lateral-=o.Side*.8f;Speed*=.8f;
                 if(Shield>0)continue;
                 var damage=o.Kind==0?12:o.Kind==1?18:16;
-                ApplyDamage(damage);Event?.Invoke(GameEvent.Obstacle);return;
+                Hit(damage);Event?.Invoke(GameEvent.Obstacle);return;
             }
         }
         public void AddPickup(int points,int fire=0) {Score+=Mathf.Max(0,points);scoreProgress+=Mathf.Max(0,points);if(fire>0)AddFire(fire);}
@@ -327,7 +336,7 @@ namespace TurboVerse
             LastPickup=p.Kind;
             if(p.Kind=="speed"){SpeedGear=Mathf.Min(5,SpeedGear+1);AddPickup(50);}
             else if(p.Kind=="fire"){FireEncountered++;FireCollected++;AddFire();AddPickup(50);}
-            else if(p.Kind=="health"){Repair(50);AddPickup(50);}
+            else if(p.Kind=="health"){Repair(HealthRepair);AddPickup(50);}
             else if(p.Kind=="shield"){Shield=5;AddPickup(50);}
             else if(p.Kind=="turbo"){Turbo=TurboDuration;AddPickup(50);}
             else if(p.Kind=="ammo"){FireEncountered++;FireCollected++;AddFire();AddPickup(50);}
@@ -342,7 +351,7 @@ namespace TurboVerse
             wallCooldown=.7f;Lateral=side*(boundary-.45f);
             SteeringVelocity=-side*Mathf.Max(2,Mathf.Abs(SteeringVelocity)*.45f);
             Speed*=.72f;CornerLoad=CornerDrag=0;
-            ApplyDamage(8);
+            Hit(8);
         }
 
         private void CheckRail(float at)
@@ -423,7 +432,7 @@ namespace TurboVerse
                 {
                     e.Target=e.X<Lateral?-4.8f:4.8f;e.Timer=1.5f;e.Z+=e.FromBehind||e.Z>8?.8f:-2;
                     collisionCooldown=1.1f;
-                    if(Shield<=0)ApplyDamage(1+Mathf.FloorToInt(rng.Next()*10));
+                    if(Shield<=0)Hit(1+Mathf.FloorToInt(rng.Next()*10));
                 }
                 if(Afterburner && e.Branch==Branch && Mathf.Abs(e.Height-playerHeight)<1.5f &&
                     e.Position.y>9.8f && e.Position.y<9.8f+FlameLength && Mathf.Abs(e.Position.x-Lateral)<.9f+FlameWidth*.5f)
@@ -509,7 +518,7 @@ namespace TurboVerse
                 if(s.Branch==Branch && Mathf.Abs(s.Height-(playerHeight+.9f))<1.5f && collisionCooldown<=0 &&
                     Crossed(s.PreviousPosition-player,s.Position-player,1.2f,1.2f))
                 {
-                    ApplyDamage(s.Kind==0?2:s.Kind==1?4:8);
+                    Hit(s.Kind==0?2:s.Kind==1?4:8);
                     collisionCooldown=1.1f;s.Active=false;
                 }
                 if(s.Age>12||s.Z>35||s.Z<-100)s.Active=false;
@@ -612,8 +621,9 @@ namespace TurboVerse
         }
         // Full lateral steering at low speed, calmer and heavier to turn in at top gear.
         public static float SteerLimit(float speedFraction)=>11*Mathf.Lerp(1,.7f,speedFraction);
+        // Damage makes the car slower to turn in. Centring is unaffected, so it never keeps veering.
         private void UpdateSteering(float dt,float steer,float speedFraction=0)=>
-            SteeringVelocity=Mathf.MoveTowards(SteeringVelocity,steer*SteerLimit(speedFraction),(steer==0?Mathf.Lerp(85,55,speedFraction):Mathf.Lerp(75,42,speedFraction))*dt);
+            SteeringVelocity=Mathf.MoveTowards(SteeringVelocity,steer*SteerLimit(speedFraction),(steer==0?Mathf.Lerp(85,55,speedFraction):Mathf.Lerp(75,42,speedFraction)*SteeringResponse)*dt);
         // The road bends away under a car that holds its heading: the outward drift is the bend times the
         // travel speed over a short heading-hold distance, so an unsteered car meets the outside rail in every
         // real bend. Full lock still holds the line at all but the fastest speeds in the tightest bends.
@@ -632,7 +642,7 @@ namespace TurboVerse
         {
             var speed=Mathf.Min(Speed,25)*.5525f;
             var travel=speed*Drive*(1-CornerDrag);
-            return TurboPower>0?Mathf.Max(travel,speed*Mathf.Lerp(Drive,16,TurboPower*TurboPower*TurboPower)):travel;
+            return (TurboPower>0?Mathf.Max(travel,speed*Mathf.Lerp(Drive,16,TurboPower*TurboPower*TurboPower)):travel)*SpeedPenalty;
         }
         private void AdvanceEntry(float dt,RaceInput input)
         {
@@ -713,7 +723,7 @@ namespace TurboVerse
                 if(!m.Done)return;
                 BreakerWon=Maze.Won;BreakerResult=Maze.Won?BreakerEnd.None:Maze.Reason==MazeEnd.Exit?BreakerEnd.Exit:BreakerEnd.Time;SteeringVelocity=0;
                 // Reaching the chequered flag always repairs the car.
-                if(BreakerWon){Damage=0;BreakerReward="repair";Event?.Invoke(GameEvent.BreakerReward);}
+                if(BreakerWon){Repair(BonusRepair);BreakerReward="repair";Event?.Invoke(GameEvent.BreakerReward);}
                 Phase=RacePhase.TunnelBreakerTravel;BreakerReturning=true;PhaseTime=0;return;
             }
             if(Phase==RacePhase.TunnelBreaker)
@@ -723,7 +733,7 @@ namespace TurboVerse
                 if(e.Miss)Event?.Invoke(GameEvent.BreakerMiss);if(e.Release)Event?.Invoke(GameEvent.BreakerRelease);if(e.Hit)Event?.Invoke(GameEvent.BreakerHit);
                 if(!e.Done)return;
                 BreakerWon=Breaker.Won;BreakerResult=Breaker.Reason;SteeringVelocity=0;
-                if(BreakerWon){if(Damage>0){Damage=0;BreakerReward="repair";}else{FireEncountered++;FireCollected++;AddFire();BreakerReward="fire";}Event?.Invoke(GameEvent.BreakerReward);}
+                if(BreakerWon){if(Damage>0){Repair(BonusRepair);BreakerReward="repair";}else{FireEncountered++;FireCollected++;AddFire();BreakerReward="fire";}Event?.Invoke(GameEvent.BreakerReward);}
                 Phase=RacePhase.TunnelBreakerTravel;BreakerReturning=true;PhaseTime=0;return;
             }
             var wasCompleted=SpaceGame.Completed;var steer=input.Steering;var shoot=input.Fire;if(IsDemo)steer=SpaceGame.DemoSteer(out shoot);
@@ -732,7 +742,7 @@ namespace TurboVerse
             if(s.Pickup){FireCollected+=s.PickupPower;FireEncountered+=s.PickupPower;AddFire(s.PickupPower);FireMultiplier=Mathf.Max(FireMultiplier,SpaceGame.Fire);Event?.Invoke(GameEvent.Pickup);}
             if(s.Kill)Event?.Invoke(GameEvent.Enemy);if(s.Bonus>0)Event?.Invoke(GameEvent.SpaceBonus);if(s.Collision){SpaceFailed=true;Event?.Invoke(GameEvent.SpaceCollision);}
             if(s.Hit)Event?.Invoke(GameEvent.SpaceHit);if(s.EnemyShot)Event?.Invoke(GameEvent.SpaceEnemyShoot);
-            if(SpaceGame.Completed&&!wasCompleted){Damage=0;Event?.Invoke(GameEvent.SpaceRepair);}
+            if(SpaceGame.Completed&&!wasCompleted){Repair(BonusRepair);Event?.Invoke(GameEvent.SpaceRepair);}
             if(s.Done)
             {
                 AdvanceRoad(Mathf.Max(0,Entry.ReturnAt-Distance));
@@ -827,7 +837,7 @@ namespace TurboVerse
                 {
                     c.Active=false;collisionCooldown=.8f;
                     Turbo=0;Speed=Mathf.Min(Speed,18);
-                    if(!IsDemo&&Shield<=0)ApplyDamage(12);else{Drive=Mathf.Max(1,Drive*.6f);Event?.Invoke(GameEvent.Collision);}
+                    if(!IsDemo&&Shield<=0)Hit(12);else{Drive=Mathf.Max(1,Drive*.6f);Event?.Invoke(GameEvent.Collision);}
                     continue;
                 }
                 if(after<-40)c.Active=false;

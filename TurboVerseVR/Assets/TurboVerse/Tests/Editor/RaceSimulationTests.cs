@@ -172,7 +172,7 @@ public sealed class RaceSimulationTests
             for(var e=0;e<race.EnemyShots.Length;e++)race.EnemyShots[e].Active=false;
         }
         Assert.IsTrue(race.HitObstacles.Contains(1));
-        Assert.AreEqual(18,race.Damage);
+        Assert.AreEqual(36,race.Damage);
         race.Start(2);
         Assert.AreEqual(0,race.HitObstacles.Count);
     }
@@ -254,11 +254,47 @@ public sealed class RaceSimulationTests
         Assert.AreEqual(0,race.Damage);
         race.EnemyShots[1].Height=0;
         race.Step(RaceSimulation.FixedStep,new RaceInput());
-        Assert.AreEqual(2,race.Damage);
+        Assert.AreEqual(4,race.Damage);
     }
 
     [Test]
-    public void CollectedAmmoExpiresAndRepairRestoresFiftyDamage()
+    public void RoadHitsCostTwiceTheHullButNoExtraGears()
+    {
+        var race=new RaceSimulation();race.Start(1);
+        typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.SpeedGear)).SetValue(race,5);
+        race.EnemyShots[0]=new Projectile {Active=true,Kind=2,Branch=1,Z=8};
+        race.Step(RaceSimulation.FixedStep,new RaceInput());
+        Assert.AreEqual(16,race.Damage);
+        Assert.AreEqual(5-TrackSchedule.Impact(8),race.SpeedGear);
+    }
+
+    [TestCase(24,0)] [TestCase(25,1)] [TestCase(50,2)] [TestCase(75,3)] [TestCase(99,3)]
+    public void DamageTiersCostTopSpeedAndSteeringResponseButNeverPullTheCar(int damage,int tier)
+    {
+        RaceSimulation Drive(int hull,float steer,out float travelled)
+        {
+            var race=new RaceSimulation();race.Start(1);
+            // Set the hull directly: an impact would also cost gears and speed.
+            typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Damage)).SetValue(race,hull);
+            var from=race.Distance;
+            for(var i=0;i<6;i++)race.Step(RaceSimulation.FixedStep,new RaceInput(steer,true,false,false));
+            travelled=race.Distance-from;
+            return race;
+        }
+        var turning=Drive(damage,1,out var distance);
+        var healthy=Drive(0,1,out var full);
+        Assert.AreEqual(tier,turning.DamageTier);
+        Assert.AreEqual(full*turning.SpeedPenalty,distance,.01f);
+        if(tier==0){Assert.AreEqual(healthy.SteeringVelocity,turning.SteeringVelocity,.001f);return;}
+        Assert.Less(turning.SteeringVelocity,healthy.SteeringVelocity);
+        Assert.Less(OpenRoadInstruments.Readout(turning,4,false),OpenRoadInstruments.Readout(healthy,4,false));
+        var straight=Drive(damage,0,out _);
+        Assert.AreEqual(0,straight.SteeringVelocity);
+        Assert.AreEqual(0,straight.Lateral,.001f);
+    }
+
+    [Test]
+    public void CollectedAmmoExpiresAndRepairRestoresThirtyDamage()
     {
         var race=new RaceSimulation();
         race.Start(1);
@@ -266,7 +302,7 @@ public sealed class RaceSimulationTests
         race.Pickups[0]=new Pickup {Active=true,Kind="health",At=1};
         race.Pickups[1]=new Pickup {Active=true,Kind="ammo",At=1};
         race.Step(RaceSimulation.FixedStep,new RaceInput(0,false,false,true));
-        Assert.AreEqual(10,race.Damage);
+        Assert.AreEqual(30,race.Damage);
         Assert.AreEqual(100,race.Score);
         Assert.AreEqual("FIREPOWER x2",ArcadeGame.EventMessage(race,GameEvent.Pickup));
         Assert.AreEqual(2,System.Array.FindAll(race.Shots,s=>s.Active).Length);

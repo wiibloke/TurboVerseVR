@@ -321,7 +321,7 @@ namespace TurboVerse
             var targets=level>=6?new[]{42,94,142}:new[]{42,112};foreach(var target in targets)Pickups.Add(new PickupSchedule{Time=target-5.5f,Kind="shield"});
             var fire=28+Jitter(rng,8);Pickups.Add(new PickupSchedule{Time=Mathf.Clamp(fire,1,RaceSimulation.RaceDuration-5),Kind="fire"});
             if(level%3==1)Pickups.Add(new PickupSchedule{Time=Mathf.Clamp(110+Jitter(rng,8),1,RaceSimulation.RaceDuration-5),Kind="fire"});
-            var health=level<=5?new[]{75}:level<=12?new[]{65,130}:new[]{55,105,155};
+            var health=level<=12?new[]{90}:new[]{65,140};
             foreach(var target in health){var desired=target+Jitter(rng,4);var best=desired;var score=float.MaxValue;for(var candidate=target-14;candidate<=target+14;candidate+=2){var value=Mathf.Abs(candidate-desired)*.15f;foreach(var junction in Junctions)value+=Mathf.Pow(Mathf.Max(0,8-Mathf.Abs(junction.At/stretch/16.25f-candidate)),2);foreach(var p in Pickups)value+=Mathf.Pow(Mathf.Max(0,3-Mathf.Abs(p.Time-candidate)),2);if(value<score){score=value;best=candidate;}}Pickups.Add(new PickupSchedule{Time=best,Kind="health"});}
             Pickups.Add(new PickupSchedule { Time=TurboPosition(level,rng)/TrackSchedule.Pace, Kind="turbo" });
             if(stretch!=1)for(var i=0;i<Pickups.Count;i++){var p=Pickups[i];p.Time*=stretch;Pickups[i]=p;}

@@ -40,6 +40,168 @@ public sealed class MiniGameTests
         Assert.IsFalse(breaker.Perfect);
     }
 
+    // The two players below use only what a person has: the same speed as the controls, a 0.1 second reaction
+    // delay, and what is on screen. The attract-mode autopilot is faster, so it cannot show this.
+    private const int ReactionFrames = 6;
+
+    [TestCase(2)] [TestCase(6)] [TestCase(10)] [TestCase(14)] [TestCase(18)]
+    public void BreakerCanBeClearedPerfectlyAtPlayerSpeed(int level)
+    {
+        var game = new TunnelBreaker();
+        game.Start(level);
+        var seen = new Queue<float>();
+        for (var t = 0f; t < TunnelBreaker.Duration + 5 && game.Phase == BreakerPhase.Playing; t += Dt)
+        {
+            seen.Enqueue(BreakerAim(game));
+            var target = seen.Count > ReactionFrames ? seen.Dequeue() : 0;
+            game.Step(Dt, Mathf.Clamp((target - game.PaddleX) * 4, -1, 1));
+        }
+        Assert.AreEqual(TunnelBreaker.Columns * TunnelBreaker.Rows, game.Collected, $"rows {game.ClearedRows} hits {game.Hits} {game.Reason}");
+        Assert.IsTrue(game.Perfect);
+    }
+
+    private static float BreakerAim(TunnelBreaker game)
+    {
+        var first = game.IncomingCar;
+        if (first < 0) return game.PaddleX;
+        var target = game.IncomingTarget;
+        var next = -1;
+        for (var i = 0; i < game.Cars.Length; i++)
+            if (i != first && game.Cars[i].Active && (next < 0 || game.Cars[i].Z > game.Cars[next].Z)) next = i;
+        var slack = game.PaddleHalf * .8f;
+        if (next >= 0) target = Mathf.Clamp(game.Cars[next].X, target - slack, target + slack);
+        foreach (var shot in game.Shots)
+        {
+            if (!shot.Active) continue;
+            var time = (TunnelBreaker.PlayerZ - shot.Z) / shot.Vz;
+            if (time < 0 || time > .5f) continue;
+            var x = shot.X + shot.Vx * time;
+            var there = game.PaddleX + Mathf.Clamp(target - game.PaddleX, -TunnelBreaker.PaddleSpeed * time, TunnelBreaker.PaddleSpeed * time);
+            if (Mathf.Abs(x - there) < 1.6f) target = x + (there >= x ? 2 : -2);
+        }
+        return target;
+    }
+
+    [TestCase(4)] [TestCase(8)] [TestCase(12)] [TestCase(16)] [TestCase(20)]
+    public void SpaceBattleCanBeClearedPerfectlyAtPlayerSpeed(int level)
+    {
+        var best = 0;
+        // Enemy paths and fire vary between attempts, so a good player gets several.
+        for (var attempt = 1; attempt <= 20 && best < SpaceBattle.Sequences.Length * SpaceBattle.EnemyCount; attempt++)
+        {
+            var random = new System.Random(attempt);
+            var game = new SpaceBattle(() => (float)random.NextDouble());
+            game.Start(1, level);
+            var seen = new Queue<float>();
+            for (var t = 0f; t < 200 && game.Active; t += Dt)
+            {
+                seen.Enqueue(SpaceAim(game));
+                var target = seen.Count > ReactionFrames ? seen.Dequeue() : 0;
+                game.Step(Dt, Mathf.Clamp((target - game.PlayerX) * 3, -1, 1), true);
+            }
+            best = Mathf.Max(best, game.Kills);
+        }
+        Assert.AreEqual(SpaceBattle.Sequences.Length * SpaceBattle.EnemyCount, best);
+    }
+
+    [Test]
+    public void SpaceEnemiesArrivingFromBehindPassBesideTheShip()
+    {
+        for (var ship = -SpaceBattle.Limit; ship <= SpaceBattle.Limit; ship += 2.5f)
+        {
+            var game = new SpaceBattle(() => .5f) { Demo = true };
+            game.Start(8, 20);
+            for (var i = 0; i < 600 && game.Phase != SpacePhase.Battle; i++) game.Step(Dt, 0, false);
+            typeof(SpaceBattle).GetProperty(nameof(SpaceBattle.Sequence)).SetValue(game, SpaceBattle.BehindWave);
+            game.PlayerX = ship;
+            var checkedCount = 0;
+            for (var i = 0; i < 360; i++)
+            {
+                game.Step(Dt, 0, false);
+                foreach (var enemy in game.Enemies)
+                {
+                    if (!enemy.Active || enemy.Age > 1) continue;
+                    checkedCount++;
+                    Assert.Greater(Mathf.Abs(enemy.X - ship), SpaceBattle.CollisionRadius + 2, $"ship {ship} enemy {enemy.Index}");
+                }
+            }
+            Assert.Greater(checkedCount, 0);
+        }
+    }
+
+    // Where the enemy will be, as a player who has learned the formation would judge it.
+    private static Vector2 SpaceFuture(SpaceBattle game, SpaceEnemy enemy, float seconds)
+    {
+        var d = SpaceDifficulty.ForSequence(game.Level, game.Sequence);
+        var now = SpaceBattle.Position(game.Sequence, enemy.Index, enemy.Age, enemy.Target, enemy.Jitter, d.Accuracy);
+        var later = SpaceBattle.Position(game.Sequence, enemy.Index, enemy.Age + seconds * d.Pace, enemy.Target, enemy.Jitter, d.Accuracy);
+        return new Vector2(enemy.X, enemy.Z) + later - now;
+    }
+
+    private static float SpaceAim(SpaceBattle game)
+    {
+        if (game.Phase != SpacePhase.Battle) return 0;
+        var aims = new List<Vector2>();
+        var urgent = new Vector2(0, -1);
+        var urgentValue = -1f;
+        foreach (var enemy in game.Enemies)
+        {
+            if (!enemy.Active) continue;
+            var point = new Vector2(enemy.X, enemy.Z);
+            for (var k = 0; k < 3; k++)
+                point = SpaceFuture(game, enemy, Mathf.Clamp((SpaceBattle.PlayerZ - 2 - point.y) / SpaceBattle.ShotSpeed, 0, .9f));
+            if (point.y >= SpaceBattle.PlayerZ - 3) continue;
+            var soon = SpaceFuture(game, enemy, .35f);
+            var urgency = 1 + Mathf.Clamp01((enemy.Z + 40) / 45) * 3 + (soon.y > SpaceBattle.PlayerZ - 4 || soon.y < -62 ? 3 : 0);
+            aims.Add(new Vector2(point.x, urgency));
+            var value = urgency - Mathf.Abs(point.x - game.PlayerX) * .04f;
+            if (value > urgentValue) { urgentValue = value; urgent = new Vector2(point.x, urgency); }
+        }
+        // Between waves, wait where the named formation starts.
+        var ready = aims.Count > 0 ? urgent.x : Mathf.Clamp(SpaceBattle.Position(game.Sequence, 0, 1.8f, 0).x, -14, 14);
+        var reach = game.Fire >= 8 ? 4f : 1.2f;
+        float best = game.PlayerX, bestScore = float.MinValue;
+        for (var x = -SpaceBattle.Limit; x <= SpaceBattle.Limit; x += .5f)
+        {
+            var score = -Mathf.Abs(x - game.PlayerX) * .03f - Mathf.Abs(x - ready) * .5f;
+            foreach (var aim in aims) if (Mathf.Abs(aim.x - x) < reach) score += aim.y * .5f;
+            foreach (var enemy in game.Enemies)
+            {
+                if (!enemy.Active || enemy.Z < -30) continue;
+                for (var s = .04f; s <= .4f; s += .04f)
+                {
+                    var p = SpaceFuture(game, enemy, s);
+                    var travel = Mathf.Clamp(x - game.PlayerX, -SpaceBattle.Speed * s, SpaceBattle.Speed * s);
+                    if (Mathf.Abs(p.y - SpaceBattle.PlayerZ) < 2.8f && Mathf.Abs(p.x - game.PlayerX - travel) < SpaceBattle.CollisionRadius + .4f) score -= 60;
+                }
+            }
+            foreach (var shot in game.EnemyShots)
+            {
+                if (!shot.Active || shot.Vz == 0) continue;
+                var time = (SpaceBattle.PlayerZ - shot.Z) / shot.Vz;
+                if (time < 0 || time > .8f) continue;
+                var travel = Mathf.Clamp(x - game.PlayerX, -SpaceBattle.Speed * time, SpaceBattle.Speed * time);
+                if (Mathf.Abs(shot.X + shot.Vx * time - game.PlayerX - travel) < 1.6f) score -= 45;
+            }
+            if (score > bestScore) { bestScore = score; best = x; }
+        }
+        return best;
+    }
+
+    [Test]
+    public void WinningAMiniGameRepairsHalfTheHullNotAllOfIt()
+    {
+        var race = new RaceSimulation();
+        race.Start(2);
+        typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Phase)).SetValue(race, RacePhase.TunnelBreaker);
+        typeof(RaceSimulation).GetProperty(nameof(RaceSimulation.Damage)).SetValue(race, 80);
+        race.Breaker.Start(2);
+        for (var i = 0; i < 60 * 60 && !race.BreakerWon; i++)
+            race.Step(Dt, new RaceInput(Mathf.Clamp((BreakerAim(race.Breaker) - race.Breaker.PaddleX) * 4, -1, 1), false, false, false));
+        Assert.IsTrue(race.BreakerWon);
+        Assert.AreEqual(80 - RaceSimulation.BonusRepair, race.Damage);
+    }
+
     [Test]
     public void SimulationToUnityMappingPlacesOncomingObjectsAheadOfTheCar()
     {
@@ -92,15 +254,14 @@ public sealed class MiniGameTests
             Assert.IsTrue(race.BreakerWon);
             CollectionAssert.Contains(events, GameEvent.BreakerReward);
             StringAssert.StartsWith("TUNNEL BREAKER CLEAR", ArcadeGame.EventMessage(race, GameEvent.BreakerEnd));
-            Assert.AreEqual(0, race.Damage);
-        }
+            Assert.AreEqual(0, race.Damage);}
         else if (expected == RacePhase.Maze)
         {
             Assert.IsTrue(race.BreakerWon, "demo should drive the correct route to the flag");
             CollectionAssert.Contains(events, GameEvent.MazeFinish);
             Assert.GreaterOrEqual(race.Maze.Score, MazeRun.FinishBonus);
             StringAssert.StartsWith("ISLAND MAZE CLEAR", ArcadeGame.EventMessage(race, GameEvent.BreakerEnd));
-            StringAssert.EndsWith("DAMAGE CLEARED", ArcadeGame.EventMessage(race, GameEvent.BreakerEnd));
+            StringAssert.EndsWith("50% REPAIR", ArcadeGame.EventMessage(race, GameEvent.BreakerEnd));
             CollectionAssert.Contains(events, GameEvent.BreakerReward);
             Assert.AreEqual(0, race.Damage, "winning the maze repairs the car");
         }

@@ -196,7 +196,7 @@ namespace TurboVerse
                 case GameEvent.MazeCrash:notifications.Push(key,"BONUS OVER",race.Maze.Reason==MazeEnd.DeadEnd?"DEAD END":race.Maze.Reason==MazeEnd.Walls?"5 WALL HITS":"TIME UP","warning");break;
                 case GameEvent.MazeFinish:notifications.Push(key,"ISLAND MAZE CLEAR","+"+race.Maze.Score,"mini");break;
                 case GameEvent.BreakerReward:notifications.Push(key,race.Entry!=null&&race.Entry.Maze?"ISLAND MAZE CLEAR":"TUNNEL BREAKER CLEAR",race.BreakerReward.ToUpperInvariant(),"mini");break;
-                case GameEvent.SpaceRepair:notifications.Push(key,"SPACE BATTLE CLEAR","DAMAGE REPAIRED","mini");break;
+                case GameEvent.SpaceRepair:notifications.Push(key,"SPACE BATTLE CLEAR",RaceSimulation.BonusRepair+"% REPAIR","mini");break;
             }
         }
         private Sprite PickupArt(string kind,WorldKind world)

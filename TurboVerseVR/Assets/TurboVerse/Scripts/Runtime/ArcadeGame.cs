@@ -373,7 +373,7 @@ namespace TurboVerse
                 case GameEvent.MazeLoop:return "LOOPED BACK TO START • BONUS OVER";
                 case GameEvent.MazeWall:return "WALL HIT • "+race.Maze.WallHits+"/"+MazeRun.MaxWallHits;
                 case GameEvent.MazeCrash:return race.Maze.Reason==MazeEnd.DeadEnd?"DEAD END • BONUS OVER":race.Maze.Reason==MazeEnd.Walls?"5 WALL HITS • BONUS OVER":"TIME UP • BONUS OVER";
-                case GameEvent.BreakerEnd:if(race.Entry!=null&&race.Entry.Maze)return race.BreakerWon?"ISLAND MAZE CLEAR • +"+race.Maze.Score+" • DAMAGE CLEARED":"ISLAND MAZE • BONUS ENDED";var b=race.Breaker;return race.BreakerWon?"TUNNEL BREAKER CLEAR • +"+b.Score+(b.Perfect?" • PERFECT":"")+" • "+(race.BreakerReward=="repair"?"DAMAGE CLEARED":"FIRE BOOST"):"BONUS ENDED • "+(race.BreakerResult==BreakerEnd.Hits?"3 SHOTS HIT":race.BreakerResult==BreakerEnd.Exit?"TUNNEL EXIT":"TIME UP");
+                case GameEvent.BreakerEnd:if(race.Entry!=null&&race.Entry.Maze)return race.BreakerWon?"ISLAND MAZE CLEAR • +"+race.Maze.Score+" • "+RaceSimulation.BonusRepair+"% REPAIR":"ISLAND MAZE • BONUS ENDED";var b=race.Breaker;return race.BreakerWon?"TUNNEL BREAKER CLEAR • +"+b.Score+(b.Perfect?" • PERFECT":"")+" • "+(race.BreakerReward=="repair"?RaceSimulation.BonusRepair+"% REPAIR":"FIRE BOOST"):"BONUS ENDED • "+(race.BreakerResult==BreakerEnd.Hits?"3 SHOTS HIT":race.BreakerResult==BreakerEnd.Exit?"TUNNEL EXIT":"TIME UP");
                 case GameEvent.SpaceCollision:return "SPACE BATTLE INCOMPLETE • BACK TO THE ROAD";
                 case GameEvent.SpaceMiss:return null;
                 case GameEvent.SpaceRepair:return "SPACE BATTLE COMPLETE • DAMAGE CLEARED";

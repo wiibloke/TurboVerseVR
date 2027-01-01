@@ -9,7 +9,7 @@ namespace TurboVerse
     {
         public bool Active, Shot;
         public int Index, Variant;
-        public float X, Z, PreviousX, PreviousZ, Age, Target, Jitter, FireTimer, Heading;
+        public float X, Z, PreviousX, PreviousZ, Age, Target, Jitter, FireTimer, Heading, Pass;
     }
 
     public struct SpaceBullet { public bool Active; public float X, Z, Vx; }
@@ -40,7 +40,8 @@ namespace TurboVerse
         public static SpaceDifficulty ForSequence(int level, int sequence)
         {
             var b = new SpaceDifficulty(level); var w = Mathf.Clamp(sequence, 0, SpaceBattle.Sequences.Length - 1);
-            return new SpaceDifficulty(b.Pace * (.75f + w * .085f), b.SpawnInterval + w * .055f, Mathf.Min(1, b.Accuracy + w * .035f),
+            // Later waves add numbers, fire and spacing; the speed-up stops early enough to stay readable.
+            return new SpaceDifficulty(b.Pace * (.75f + Mathf.Min(w, SpaceBattle.PaceWaves) * .085f), b.SpawnInterval + w * .055f, Mathf.Min(1, b.Accuracy + w * .035f),
                 b.Tracking + w * .15f, b.FireInterval * (1 - w * .045f), b.FireGap, b.ProjectileSpeed + w * 1.2f, b.Spread);
         }
     }
@@ -52,6 +53,9 @@ namespace TurboVerse
         public const int EnemyCount = 10, EnemyScore = 10, SequenceBonus = 100, PerfectBonus = 1000, MaxHits = 3, EnemyProjectilePool = 64;
         public const float RampLength = 58, RampRise = 24, RampAfter = 24, LaunchDuration = 1.5f, FlightDuration = 3.5f, CameraTransition = .65f;
         public const float RampLane = 2.8f, RampCollectionRadius = 1.8f, CollisionRadius = 1.65f, CollisionReturn = 1.2f, SuccessReturn = 1.5f, HitInvulnerability = .7f;
+        public const int PaceWaves = 2, BehindWave = 6;
+        /// <summary>Enemies arriving from behind pass this far to the side; they reach the ship too fast to dodge.</summary>
+        public const float BehindClearance = 5;
 
         public static readonly string[] Sequences =
         {
@@ -229,13 +233,13 @@ namespace TurboVerse
                     if (t < 2.5f) return new Vector2(lane * .9f, 24 - t * 28);
                     var p = Mathf.Clamp01((t - 2.5f) / 1.1f); var x = lane * .9f + side * 10 * p;
                     if (t < 3.6f) return new Vector2(x, -46 + p * 9);
-                    return Attack(t, 3.6f, lane * .9f + side * 10, -37, .45f, target, accuracy);
+                    return Attack(t, 3.6f, lane * .9f + side * 10, -37, .36f, target, accuracy);
                 }
                 default:
                 {
                     if (t < 1.8f) return new Vector2(lane * .85f, -65 + t * 28);
                     if (t < 3) return new Vector2(lane * .85f + side * (t - 1.8f) * 10, -14.6f + (t - 1.8f) * 5);
-                    var position = Attack(t, 3, lane * .85f + side * 12, -8.6f, .62f, target, accuracy);
+                    var position = Attack(t, 3, lane * .85f + side * 12, -8.6f, .42f, target, accuracy);
                     return position + (index % 3 == 2 ? Loop(t, 3.1f, side, 3) : Vector2.zero);
                 }
             }
@@ -266,6 +270,15 @@ namespace TurboVerse
             for (var i = 0; i < Enemies.Length; i++) Enemies[i].Active = false;
             for (var i = 0; i < Bullets.Length; i++) Bullets[i].Active = false;
             for (var i = 0; i < EnemyShots.Length; i++) EnemyShots[i].Active = false;
+        }
+
+        private static float PassOffset(float x, float player)
+        {
+            var gap = x - player;
+            if (Mathf.Abs(gap) >= BehindClearance) return 0;
+            var side = gap < 0 ? -1 : 1;
+            if (Mathf.Abs(player + side * BehindClearance) > Limit) side = -side;
+            return player + side * BehindClearance - x;
         }
 
         private static float[] Fan(int fire) => fire >= 8 ? Fan8 : fire >= 4 ? Fan4 : fire >= 2 ? Fan2 : Fan1;
@@ -324,6 +337,8 @@ namespace TurboVerse
                 var ahead = Position(Sequence, enemy.Index, .05f, enemy.Target, enemy.Jitter, d.Accuracy);
                 enemy.X = enemy.PreviousX = position.x; enemy.Z = enemy.PreviousZ = position.y;
                 enemy.Heading = Heading(ahead.x - position.x, ahead.y - position.y);
+                enemy.Pass = Sequence == BehindWave ? PassOffset(position.x, PlayerX) : 0;
+                enemy.X = enemy.PreviousX = position.x + enemy.Pass;
                 Enemies[Spawned] = enemy; Spawned++;
             }
             var basic = Difficulty;
@@ -336,7 +351,8 @@ namespace TurboVerse
                 if (enemy.Age >= 2.2f && enemy.Age - dt * d.Pace < 2.2f) enemy.Target = PlayerX;
                 else if (enemy.Age > 2.2f && d.Tracking > 0) enemy.Target += (PlayerX - enemy.Target) * (1 - Mathf.Exp(-dt * d.Tracking));
                 var position = Position(Sequence, enemy.Index, enemy.Age, enemy.Target, enemy.Jitter, d.Accuracy);
-                enemy.X = position.x; enemy.Z = position.y;
+                // The sideways pass eases away once the enemy is well ahead of the ship.
+                enemy.X = position.x + enemy.Pass * (1 - Mathf.Clamp01((enemy.Age - 1) / 1.5f)); enemy.Z = position.y;
                 enemy.Heading = Heading(enemy.X - enemy.PreviousX, enemy.Z - enemy.PreviousZ, enemy.Heading);
                 if (!Demo && EnemyCollision(PlayerX, enemy.X, enemy.Z, enemy.PreviousX, enemy.PreviousZ))
                 {

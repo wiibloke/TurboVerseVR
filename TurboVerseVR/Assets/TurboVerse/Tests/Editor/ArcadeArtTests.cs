@@ -256,7 +256,7 @@ public sealed class ArcadeArtTests
             Assert.AreEqual(0,race.Damage);
             lateral.SetValue(race,wall-.85f+.2f);
             race.Step(RaceSimulation.FixedStep,new RaceInput());
-            Assert.AreEqual(8,race.Damage);
+            Assert.AreEqual(16,race.Damage);
             Assert.Less(race.SteeringVelocity,0);
         }
         finally{Object.DestroyImmediate(go);}

@@ -218,9 +218,26 @@ Hold A or X (Space on desktop) to fire every 0.2 seconds. Release the button
 used to select Race before firing. Cyan hexagons mark upgrades, not coins:
 lightning advances one gear, a bullet fan or dropped ammunition increases
 firepower (x2, x4, x8), a shield grants five seconds of immunity, and the
-spanner repairs up to 50 damage. A normal TURBO pickup boosts to x16 for
+spanner repairs up to 30 damage. There is one spanner per level up to level
+12 and two from level 13. A normal TURBO pickup boosts to x16 for
 three seconds without replacing the underlying gear. Red-ringed mines are
 hazards; shoot them or steer clear.
+
+### Damage
+
+Enemy fire does 4, 8 or 16 damage (bullet, missile, mine), traffic contact
+2-20, a barrier 16, roadside objects 24-36 and drag traffic 24. A hit costs
+gears according to half its damage. Damage carries into the next level, and
+Retry starts with none. It takes a cumulative toll, shown by smoke and flames
+from the bonnet; steering centres as quickly as before and never pulls.
+
+| Damage | Top speed | Steering response | Visual |
+| --- | --- | --- | --- |
+| 25% or more | 92% | 80% | Light smoke |
+| 50% or more | 84% | 65% | Thick smoke |
+| 75% or more | 75% | 50% | Black smoke and flames |
+
+Winning any bonus mini-game repairs 50 damage.
 
 Handling is grounded: bends push the car toward the outside edge in proportion
 to bend angle and speed (stronger on later levels and loose surfaces, 20%
@@ -270,7 +287,7 @@ order across all three mini-games.
 
 The video also shows overhead TERRA/NEON gantries, SPLIT AHEAD and JUMP
 AHEAD/HOLD GAS boards, roadside SLOW signs, red traffic signals and hay bales.
-Roadside impacts deal 12 (hay), 18 (signal) and 16 (sign) damage; shields
+Roadside impacts deal 24 (hay), 36 (signal) and 32 (sign) damage; shields
 prevent damage but not the physical slowdown. The finish gantry and tiled
 line are visible near the end of each race.
 The reference captures `level-01-junction.png`, `level-01-obstacle.png`,
@@ -299,9 +316,13 @@ and volley use staged gameplay states, not headset recordings.
 
 ## Game features
 
-Tunnel Breaker and Space Battle are C# ports of the original `breaker.ts` and
-`space.ts`, using the original overhead cameras on desktop (XR moves only the
-rig). The leaderboard is a local top 10 (3 initials, score, level, date)
+Tunnel Breaker and Space Battle began as C# ports of the original `breaker.ts`
+and `space.ts`, using the original overhead cameras on desktop (XR moves only
+the rig). Their harder levels are tuned so that a player can still clear every
+car or enemy: Tunnel Breaker narrows a wave only where the paddle could not get
+from one car to the next, and in Space Battle the late waves stop speeding up,
+their dives are slower and raiders from behind pass beside the ship. EditMode
+tests play both games with the player's speed and a 0.1 second reaction delay. The leaderboard is a local top 10 (3 initials, score, level, date)
 stored in the game's persistent JSON file only after explicit consent;
 revoking consent deletes it. Settings cover controller hand, acceleration and
 steering assists, music/effects volume and the persisted Quest 3 / Quest 2
@@ -320,7 +341,7 @@ holding against a wall does not repeatedly count as a hit.
 Boost pads (x8 for 2.2 s) sit on some correct roads. The time
 limit is the correct route at x4 plus a small
 margin. Reaching the checkered FINISH scores 10000 + 100 per whole second
-left and clears all car damage. Each return adds two junctions, tightens the clock and adds dead ends.
+left and repairs 50 damage. Each return adds two junctions, tightens the clock and adds dead ends.
 Tunnel Breaker (levels 2, 6, ...) also gets harder on each return.
 `-executeMethod TurboVerse.Editor.TurboVerseCapture.CaptureMaze` writes desktop
 and simulated headset maze views for levels 3 and 19 to `Builds/Maze`.

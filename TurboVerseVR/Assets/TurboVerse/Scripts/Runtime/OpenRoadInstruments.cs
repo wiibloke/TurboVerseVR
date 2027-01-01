@@ -164,7 +164,7 @@ namespace TurboVerse
 
         public static float Readout(RaceSimulation race,float multiplier,bool kph)
         {
-            var mph=Mathf.Min(race.Speed,25)/25*multiplier*MphPerMultiplier*(1-race.CornerDrag);
+            var mph=Mathf.Min(race.Speed,25)/25*multiplier*MphPerMultiplier*(1-race.CornerDrag)*race.SpeedPenalty;
             return kph?mph*KphPerMph:mph;
         }
 
